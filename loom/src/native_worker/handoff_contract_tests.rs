@@ -58,6 +58,8 @@ fn invocation() -> Invocation {
         effort: "xhigh".to_string(),
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc::now(),
+        subagents: false,
+        subagents_off: None,
     };
     let dir = create_invocation(&work, &manifest, BRIEF).expect("create invocation");
     Invocation { _tmp: tmp, dir }

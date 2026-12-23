@@ -86,6 +86,10 @@ impl AcpMachine {
             wire::Update::Text(text) => slot.text.push(&text),
             wire::Update::Tool => slot.text.tool_started(),
             wire::Update::Usage(snapshot) => {
+                // NS7: per-call rows came first and count this turn; a snapshot would count it again.
+                if self.children.own_calls_counted(&slot.turn_id) {
+                    return Vec::new();
+                }
                 let delta = snapshot.minus(slot.usage);
                 if delta.is_zero() {
                     return Vec::new();

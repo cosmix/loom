@@ -12,6 +12,7 @@ pub(super) fn config() -> AcpConfig {
         effort: "high".into(),
         task_text: TASK.into(),
         client_version: "test-version".into(),
+        subagents: false,
     }
 }
 

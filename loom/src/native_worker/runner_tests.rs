@@ -81,6 +81,8 @@ impl Fx {
             effort: "xhigh".to_string(),
             deadline_secs: 1500,
             created_at,
+            subagents: false,
+            subagents_off: None,
         };
         let dir = create_invocation(&self.work, &manifest, b"brief").expect("record");
         (invocation_id, dir)
@@ -339,6 +341,8 @@ fn queued_after(fx: &Fx, pred: &str, age_secs: i64) -> PathBuf {
         effort: "high".to_string(),
         deadline_secs: 1500,
         created_at: Utc::now() - chrono::Duration::seconds(age_secs),
+        subagents: false,
+        subagents_off: None,
     };
     let after = [crate::native_worker::model::Predecessor {
         provider: Provider::Codex,

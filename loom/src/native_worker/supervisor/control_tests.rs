@@ -25,6 +25,8 @@ fn record() -> (TempDir, PathBuf) {
         effort: "high".into(),
         deadline_secs: 60,
         created_at: Utc::now(),
+        subagents: false,
+        subagents_off: None,
     };
     let dir = store::create_invocation(work.path(), &manifest, brief).unwrap();
     (work, dir)

@@ -314,6 +314,8 @@ pub(super) fn seed_native_invocation(fx: &Fixture, unit: &str) -> String {
         effort: "xhigh".to_string(),
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc::now(),
+        subagents: false,
+        subagents_off: None,
     };
     store::create_invocation(&fx.work_dir, &manifest, b"brief").unwrap();
     manifest.invocation_id

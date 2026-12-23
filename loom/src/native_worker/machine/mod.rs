@@ -15,6 +15,7 @@ use super::protocol::{
 use handoff::Handoff;
 use messages::MessageBook;
 
+pub mod children;
 mod handoff;
 pub(in crate::native_worker) mod messages;
 #[cfg(test)]
@@ -114,6 +115,7 @@ pub struct Machine {
     handoff: Handoff,
     messages: MessageBook,
     report: ReportAccumulator,
+    children: children::Children,
 }
 
 impl Machine {
@@ -130,6 +132,7 @@ impl Machine {
             handoff: Handoff::Idle,
             messages: MessageBook::default(),
             report: ReportAccumulator::new(),
+            children: Default::default(),
         }
     }
 
@@ -285,3 +288,9 @@ pub(in crate::native_worker) fn bounded_method(mut method: String) -> String {
     method.truncate(method.floor_char_boundary(MAX_REFUSED_METHOD_BYTES));
     method
 }
+
+#[cfg(test)]
+mod throttle_contract_tests;
+
+#[cfg(test)]
+mod children_contract_tests;

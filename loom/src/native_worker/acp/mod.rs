@@ -21,6 +21,7 @@ use prompts::{Held, Slot, SlotKind};
 use report::Report;
 
 mod answers;
+mod children;
 mod close;
 mod prompts;
 mod report;
@@ -49,6 +50,7 @@ pub struct AcpConfig {
     /// The whole first prompt, built by the supervisor.
     pub task_text: String,
     pub client_version: String,
+    pub subagents: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -109,6 +111,7 @@ pub struct AcpMachine {
     cancel_sent: bool,
     handoff: Handoff,
     messages: MessageBook,
+    children: children::Children,
 }
 
 impl AcpMachine {
@@ -125,6 +128,7 @@ impl AcpMachine {
             cancel_sent: false,
             handoff: Handoff::Idle,
             messages: MessageBook::default(),
+            children: Default::default(),
         }
     }
 
@@ -207,9 +211,12 @@ impl AcpMachine {
         }
         self.phase = Phase::AwaitInit;
         let version = self.config.client_version.clone();
+        let subagents = self.config.subagents;
         vec![
             Action::ArmStartupDeadline,
-            self.request(Request::Initialize, |id| wire::initialize(id, &version)),
+            self.request(Request::Initialize, |id| {
+                wire::initialize(id, &version, subagents)
+            }),
         ]
     }
 
@@ -219,7 +226,29 @@ impl AcpMachine {
                 Some(request) => self.on_response(id, request, result),
                 None => Vec::new(),
             },
-            Incoming::Notification { method, params } => self.on_notification(&method, &params),
+            Incoming::Notification { method, params } => {
+                // `on_notification` (`acp/prompts.rs`) returns the usage-snapshot actions.
+                let mut actions = self.on_notification(&method, &params);
+                // Child sessions and per-call usage on this worker's stream (NS5, NS7, NS8).
+                // The flag: usage snapshots of the turn are journaled already.
+                let turn = self
+                    .slots
+                    .first()
+                    .map(|slot| (slot.turn_id.clone(), !slot.usage.is_zero()));
+                let lane = (self.config.model.clone(), self.config.effort.clone());
+                actions.extend(
+                    self.children.on_notification(
+                        &self.session_id,
+                        turn.as_ref()
+                            .map(|(id, snapshots)| (id.as_str(), *snapshots)),
+                        (&lane.0, &lane.1),
+                        &method,
+                        &params,
+                        no_throttle_marker,
+                    ),
+                );
+                actions
+            }
             Incoming::ServerRequest { id, method, params } => vec![
                 Action::Send(wire::server_reply(&id, &method, &params)),
                 Action::Persist(NativeEvent::ServerRequestRefused {
@@ -315,3 +344,18 @@ impl AcpMachine {
         )
     }
 }
+
+/// The marker table's stand-in for the children modules.
+/// Inert: no marker table until replaced by stage throttle-signals.
+fn no_throttle_marker(_code: Option<&str>, _text: &str) -> bool {
+    false
+}
+
+#[cfg(test)]
+mod throttle_contract_tests;
+
+#[cfg(test)]
+mod wire_contract_tests;
+
+#[cfg(test)]
+mod children_contract_tests;

@@ -31,6 +31,8 @@ fn manifest(unit: &str, created_at: DateTime<Utc>) -> NativeManifest {
         effort: "high".to_string(),
         deadline_secs: 1500,
         created_at,
+        subagents: false,
+        subagents_off: None,
     }
 }
 

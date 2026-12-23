@@ -49,6 +49,7 @@ impl RealFixture {
             pkg.join("loom"),
             None,
             "inv-test".to_string(),
+            false,
         );
         Self {
             _dirs: vec![home_tmp, w_tmp, pkg_tmp],

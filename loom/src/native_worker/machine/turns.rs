@@ -62,6 +62,15 @@ impl Machine {
         if self.state != State::InTurn {
             return Vec::new();
         }
+        // A notification of another thread belongs to a child of this worker (NS5, NS8).
+        if let Some(actions) = self.children.on_notification(
+            self.thread_id.as_deref(),
+            method,
+            params,
+            no_throttle_marker,
+        ) {
+            return actions;
+        }
         match wire::parse_notification(method, params) {
             wire::Notification::TurnStarted { thread_id, turn_id }
                 if self.thread_id.as_deref() == Some(&thread_id) =>
@@ -186,6 +195,12 @@ impl Machine {
         });
         self.handoff = Handoff::AwaitInterrupted;
         let mut actions = vec![Action::Persist(NativeEvent::DeadlineExpired)];
+        // NS9: each live child's turn is interrupted before the parent's.
+        for (thread_id, turn_id) in self.children.live_turns() {
+            actions.push(self.request(Pending::TurnInterrupt, |id| {
+                wire::turn_interrupt(id, &thread_id, &turn_id)
+            }));
+        }
         actions.extend(self.interrupt_and_grace());
         actions
     }
@@ -217,4 +232,10 @@ impl Machine {
             Vec::new()
         }
     }
+}
+
+/// The marker table's stand-in for the children modules.
+/// Inert: no marker table until replaced by stage throttle-signals.
+fn no_throttle_marker(_code: Option<&str>, _text: &str) -> bool {
+    false
 }

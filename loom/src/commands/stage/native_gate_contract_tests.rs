@@ -34,6 +34,8 @@ fn manifest(work: &Path, stage: &str, unit: &str, invocation: &str) -> NativeMan
         effort: "xhigh".to_string(),
         deadline_secs: 1500,
         created_at: Utc::now(),
+        subagents: false,
+        subagents_off: None,
     }
 }
 

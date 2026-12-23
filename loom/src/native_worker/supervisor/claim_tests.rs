@@ -27,6 +27,8 @@ fn queued_record() -> (tempfile::TempDir, PathBuf) {
         effort: "high".to_string(),
         deadline_secs: 1500,
         created_at: Utc::now(),
+        subagents: false,
+        subagents_off: None,
     };
     let after = [Predecessor {
         provider: Provider::Codex,

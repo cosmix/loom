@@ -74,6 +74,8 @@ fn agy_usage_is_collected_per_stage_and_never_becomes_a_thread() {
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: chrono::Utc::now(),
         provider: Provider::Agy,
+        subagents: false,
+        subagents_off: None,
     };
     let dir = create_invocation(root.path(), &manifest, b"brief").unwrap();
     let mut log = EventLog::open(&dir).unwrap();
@@ -90,6 +92,7 @@ fn agy_usage_is_collected_per_stage_and_never_becomes_a_thread() {
             cache_write: 3,
             output: 4,
             thought: 1,
+            child: None,
         },
     ] {
         log.append(event).unwrap();

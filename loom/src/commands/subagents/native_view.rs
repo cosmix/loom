@@ -116,7 +116,7 @@ pub(super) fn status_in(
 
 fn status_json(state: &NativeUnitState) -> Value {
     let manifest = &state.manifest;
-    json!({
+    let mut value = json!({
         "unit_id": manifest.unit_id, "stage_id": manifest.stage_id,
         "invocation_id": manifest.invocation_id, "phase": state.phase,
         "outcome": state.outcome, "outcome_reason": state.outcome_reason,
@@ -125,7 +125,15 @@ fn status_json(state: &NativeUnitState) -> Value {
         "cancel_requested": state.cancel_requested, "last_progress_at": state.last_progress_at,
         "report": state.report, "messages": state.messages,
         "after": state.after, "startable_since": state.startable_since,
-    })
+    });
+    if manifest.subagents || manifest.subagents_off.is_some() {
+        value["subagents"] =
+            json!({"on": manifest.subagents, "off_reason": manifest.subagents_off});
+    }
+    if !state.children.is_empty() {
+        value["children"] = json!(state.children);
+    }
+    value
 }
 
 fn status_text(state: &NativeUnitState, out: &mut dyn Write) -> Result<()> {
@@ -149,6 +157,12 @@ fn status_text(state: &NativeUnitState, out: &mut dyn Write) -> Result<()> {
     writeln!(out, "model: {}", manifest.model)?;
     writeln!(out, "effort: {}", manifest.effort)?;
     writeln!(out, "thread: {}", state.thread_id.as_deref().unwrap_or("-"))?;
+    if manifest.subagents {
+        writeln!(out, "subagents: on")?;
+    }
+    if let Some(line) = index::children_line(&state.children) {
+        writeln!(out, "{line}")?;
+    }
     writeln!(
         out,
         "cancel requested: {}",
@@ -300,14 +314,14 @@ fn write_result(
 ) -> Result<()> {
     let manifest = &state.manifest;
     if as_json {
-        writeln!(
-            out,
-            "{}",
-            json!({"unit_id": manifest.unit_id, "invocation_id": manifest.invocation_id,
+        let mut value = json!({"unit_id": manifest.unit_id, "invocation_id": manifest.invocation_id,
             "phase": state.phase, "outcome": state.outcome,
             "complete": state.report.as_ref().is_some_and(|report| report.complete),
-            "truncated": truncated, "report": report})
-        )?;
+            "truncated": truncated, "report": report});
+        if !state.children.is_empty() {
+            value["children"] = json!(state.children);
+        }
+        writeln!(out, "{}", value)?;
     } else {
         write!(out, "{report}")?;
         if truncated {
@@ -315,6 +329,12 @@ fn write_result(
                 writeln!(out)?;
             }
             writeln!(out, "[truncated: showing the first {} bytes of the report; run again with --full for all of it]", report.len())?;
+        }
+        if let Some(line) = index::children_line(&state.children) {
+            if !truncated && !report.ends_with('\n') {
+                writeln!(out)?;
+            }
+            writeln!(out, "{line}")?;
         }
     }
     Ok(())

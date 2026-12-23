@@ -23,6 +23,8 @@ pub(super) fn manifest(unit: &str, serial: u8, at: i64) -> NativeManifest {
         effort: "high".into(),
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc.timestamp_opt(at, 0).unwrap(),
+        subagents: false,
+        subagents_off: None,
     }
 }
 
@@ -52,6 +54,15 @@ fn terminal() -> NativeEvent {
     NativeEvent::Terminal {
         outcome: Outcome::Succeeded,
         reason: "done".into(),
+    }
+}
+
+fn child(id: &str, title: Option<&str>, parent: Option<&str>, live: bool) -> NativeEvent {
+    NativeEvent::Child {
+        id: id.into(),
+        title: title.map(str::to_owned),
+        parent: parent.map(str::to_owned),
+        live,
     }
 }
 
@@ -122,6 +133,78 @@ fn fold_first_terminal_wins() {
     let state = folded(&[terminal(), later]);
     assert_eq!(state.outcome, Some(Outcome::Succeeded));
     assert_eq!(state.outcome_reason.as_deref(), Some("done"));
+}
+
+#[test]
+fn the_newest_throttle_event_is_folded() {
+    let events = records(&[
+        running(),
+        NativeEvent::Throttled { will_retry: false },
+        NativeEvent::Throttled { will_retry: true },
+    ]);
+    let state = fold(manifest("unit", 1, 0), &events);
+    assert_eq!(state.throttle, Some((events[2].at, true)));
+    assert_eq!(state.phase, Phase::Running);
+}
+
+#[test]
+fn a_child_is_folded_and_ends_with_the_invocation() {
+    use crate::native_worker::model::NativeChild;
+
+    let events = records(&[
+        child("c1", Some("a"), None, true),
+        child("c1", None, None, false),
+        child("c2", None, Some("c1"), true),
+        terminal(),
+    ]);
+    let state = fold(manifest("unit", 1, 0), &events);
+    assert_eq!(
+        state.children,
+        [
+            NativeChild {
+                id: "c1".into(),
+                title: Some("a".into()),
+                parent: None,
+                live: false,
+                ended: true,
+                first_seen: events[0].at,
+            },
+            NativeChild {
+                id: "c2".into(),
+                title: None,
+                parent: Some("c1".into()),
+                live: false,
+                ended: false,
+                first_seen: events[2].at,
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_child_that_runs_again_is_not_ended() {
+    let mut events = vec![
+        child("c1", None, None, true),
+        child("c1", None, None, false),
+        child("c1", None, None, true),
+    ];
+    let state = folded(&events);
+    assert!(state.children[0].live);
+    assert!(!state.children[0].ended);
+
+    events.push(child("c1", None, None, false));
+    let state = folded(&events);
+    assert!(!state.children[0].live);
+    assert!(state.children[0].ended);
+}
+
+#[test]
+fn a_child_event_after_terminal_changes_nothing() {
+    let mut events = vec![child("c1", None, None, true), terminal()];
+    let children = folded(&events).children;
+    events.push(child("c1", Some("late"), None, true));
+    events.push(child("c2", None, Some("c1"), true));
+    assert_eq!(folded(&events).children, children);
 }
 
 #[test]

@@ -28,6 +28,7 @@ fn usage_line() -> String {
             cache_write: 30,
             output: 50,
             thought: 20,
+            child: None,
         },
     )
 }

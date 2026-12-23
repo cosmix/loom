@@ -33,6 +33,8 @@ fn state(
             effort: "xhigh".to_string(),
             deadline_secs: 1500,
             created_at: last_progress_at,
+            subagents: false,
+            subagents_off: None,
         },
         phase,
         outcome: outcome.map(|(outcome, _)| outcome),
@@ -45,6 +47,8 @@ fn state(
         messages: Vec::new(),
         after: Vec::new(),
         startable_since: last_progress_at,
+        throttle: None,
+        children: Vec::new(),
     }
 }
 

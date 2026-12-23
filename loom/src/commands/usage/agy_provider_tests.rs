@@ -27,6 +27,8 @@ fn seed(work: &Path, stage: &str, serial: u8, turns: &[Turn]) {
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc::now(),
         provider: WorkerProvider::Agy,
+        subagents: false,
+        subagents_off: None,
     };
     let dir = create_invocation(work, &manifest, b"brief").expect("invocation");
     let mut log = EventLog::open(&dir).expect("journal");
@@ -40,6 +42,7 @@ fn seed(work: &Path, stage: &str, serial: u8, turns: &[Turn]) {
             cache_write: *cache_write,
             output: *output,
             thought: *thought,
+            child: None,
         })
         .expect("usage");
     }

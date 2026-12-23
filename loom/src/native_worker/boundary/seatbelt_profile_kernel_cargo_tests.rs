@@ -58,6 +58,7 @@ fn boundary(root: &Path, worktree: &Path, loom: PathBuf) -> (BoundarySpec, UnixL
         loom,
         Some(cache),
         crate::native_worker::ids::mint_invocation_id().expect("an invocation id"),
+        false,
     );
     (spec, proxy)
 }

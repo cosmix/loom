@@ -76,6 +76,7 @@ pub struct NativeUsage {
     pub cache_write: u64,
     pub output: u64,
     pub thought: u64,
+    pub child: Option<String>,
 }
 
 /// Every `Usage` event of every agy invocation of `records`, by time, invocation, sequence.
@@ -95,6 +96,7 @@ pub fn usage_in(records: &StageRecords) -> Vec<NativeUsage> {
                     cache_write,
                     output,
                     thought,
+                    child,
                 } => Some(NativeUsage {
                     unit_id: unit.manifest.unit_id.clone(),
                     invocation_id: unit.manifest.invocation_id.clone(),
@@ -109,6 +111,7 @@ pub fn usage_in(records: &StageRecords) -> Vec<NativeUsage> {
                     cache_write: *cache_write,
                     output: *output,
                     thought: *thought,
+                    child: child.clone(),
                 }),
                 _ => None,
             })

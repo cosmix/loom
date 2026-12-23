@@ -22,6 +22,8 @@ fn manifest(unit: &str, inv: &str, brief: &[u8]) -> NativeManifest {
         effort: "high".into(),
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc::now(),
+        subagents: false,
+        subagents_off: None,
     }
 }
 

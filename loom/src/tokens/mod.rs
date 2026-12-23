@@ -5,6 +5,7 @@ pub(crate) mod accumulate;
 mod agy_line;
 mod anchor;
 mod checkpoint;
+pub mod children;
 mod claude_line;
 pub mod codex_line;
 mod discover;
@@ -43,3 +44,6 @@ pub use tracker::{
     final_scan, scan_pass, spawn_token_tracker, FinalScan, CHECKPOINT_FILE, TRACKER_INTERVAL_SECS,
 };
 pub use tracker_handle::TokenTracker;
+
+#[cfg(test)]
+mod discover_children_contract_tests;

@@ -27,6 +27,8 @@ impl Fixture {
             effort: "xhigh".into(),
             deadline_secs: NATIVE_DEADLINE_SECS,
             created_at: Utc::now(),
+            subagents: false,
+            subagents_off: None,
         };
         let dir = create_invocation(&self.work, &manifest, BRIEF).expect("create invocation");
         let mut log = EventLog::open(&dir).expect("open event log");

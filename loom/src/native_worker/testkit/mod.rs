@@ -72,6 +72,8 @@ fn invocation_with(provider: Provider, model: &str, effort: &str) -> Invocation 
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc::now(),
         provider,
+        subagents: false,
+        subagents_off: None,
     };
     let dir = create_invocation(&work, &manifest, BRIEF).expect("create invocation");
     Invocation {

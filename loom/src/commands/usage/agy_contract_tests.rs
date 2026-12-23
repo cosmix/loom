@@ -31,6 +31,8 @@ fn seed_agy(work: &Path) {
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: chrono::Utc::now(),
         provider: WorkerProvider::Agy,
+        subagents: false,
+        subagents_off: None,
     };
     let dir = create_invocation(work, &manifest, b"brief").expect("agy invocation");
     let mut log = EventLog::open(&dir).expect("open journal");
@@ -47,6 +49,7 @@ fn seed_agy(work: &Path) {
         cache_write: 30,
         output: 50,
         thought: 20,
+        child: None,
     })
     .expect("usage");
 }

@@ -23,6 +23,8 @@ pub(crate) fn seed_active_worker(work_dir: &Path, stage_id: &str, unit: &str) {
         effort: "xhigh".into(),
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: chrono::Utc::now(),
+        subagents: false,
+        subagents_off: None,
     };
     create_invocation(work_dir, &manifest, b"brief").unwrap();
 }

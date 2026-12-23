@@ -27,6 +27,7 @@ mod native_hidden;
 mod native_provider_contract_tests;
 mod native_start;
 mod native_view;
+mod probe;
 mod render;
 mod summary;
 mod table;
@@ -122,9 +123,20 @@ pub enum SubagentsCommand {
         #[arg(long)]
         json: bool,
 
+        /// Wait on the stage unit queue.
+        #[arg(long, conflicts_with_all = ["workers", "session", "stall_secs", "dir"])]
+        queue: bool,
+
         /// Removed legacy transcript-directory form; retained only for migration errors
         #[arg(long, hide = true)]
         dir: Option<PathBuf>,
+    },
+
+    /// Probe whether a native provider reports its subagents.
+    Probe {
+        /// codex or agy
+        #[arg(long, value_parser = ["codex", "agy"])]
+        provider: String,
     },
 
     /// Run one native worker; the daemon starts it, never a session
@@ -184,6 +196,7 @@ pub fn execute(args: SubagentsArgs) -> Result<()> {
             timeout,
             stall_secs,
             json,
+            queue,
             dir,
         } => wait::run(wait::WatchRequest {
             workers,
@@ -192,7 +205,9 @@ pub fn execute(args: SubagentsArgs) -> Result<()> {
             stall_secs,
             json,
             legacy_dir: dir,
+            queue,
         }),
+        SubagentsCommand::Probe { provider } => finish(probe::run(&provider)?),
         SubagentsCommand::Supervise { dir } => native_hidden::supervise(dir),
         SubagentsCommand::WorkerExec {
             proxy_socket,

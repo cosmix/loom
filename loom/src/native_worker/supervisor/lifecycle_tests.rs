@@ -106,6 +106,8 @@ fn admitted_record(work_dir: &Path, worktree: &Path) -> PathBuf {
         effort: "low".to_string(),
         deadline_secs: DEADLINE_SECS,
         created_at: Utc::now(),
+        subagents: false,
+        subagents_off: None,
     };
     store::create_invocation(work_dir, &manifest, BRIEF).expect("create invocation")
 }

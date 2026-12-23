@@ -25,6 +25,8 @@ fn seed_as(work: &Path, unit: &str, serial: u8, provider: Provider) -> PathBuf {
         effort: "xhigh".into(),
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc.timestamp_opt(i64::from(serial), 0).unwrap(),
+        subagents: false,
+        subagents_off: None,
     };
     store::create_invocation(work, &manifest, b"brief").unwrap()
 }

@@ -5,6 +5,10 @@ use std::path::PathBuf;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+#[path = "model_event.rs"]
+mod event;
+pub use event::NativeChild;
+
 pub use super::ids::{
     EOF_GRACE_SECS, INTERRUPT_GRACE_SECS, MAX_BRIEF_BYTES, MAX_FRAME_BYTES, MAX_MESSAGE_BYTES,
     MAX_PREDECESSORS, MAX_QUEUED_MESSAGES, MAX_QUEUED_PER_STAGE, MAX_RECORD_BYTES,
@@ -99,6 +103,14 @@ pub struct NativeManifest {
     pub created_at: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Provider::is_codex")]
     pub provider: Provider,
+    /// Whether this worker was launched with subagents on (NS2). Written only
+    /// when `true`; an absent field reads `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub subagents: bool,
+    /// Why subagents are off for this run, as `loom subagents status` prints it;
+    /// `None` while they are on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagents_off: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -203,6 +215,24 @@ pub enum NativeEvent {
         cache_write: u64,
         output: u64,
         thought: u64,
+        /// The child session whose call this was; `None` for the worker's own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        child: Option<String>,
+    },
+    /// The provider reported a throttle. will_retry: the provider retries by itself.
+    Throttled {
+        will_retry: bool,
+    },
+    /// A subagent of this worker started (`live`) or ended or went idle.
+    Child {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        /// The child that started this one, where the stream names one; `None` for a
+        /// child of the worker itself, and where the stream does not say.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent: Option<String>,
+        live: bool,
     },
     Message {
         message_id: String,
@@ -233,46 +263,6 @@ pub enum NativeEvent {
     OwnershipUnverified {
         detail: String,
     },
-}
-
-impl NativeEvent {
-    /// Whether the event settles the invocation; these may use the journal's reserve.
-    pub fn is_settlement(&self) -> bool {
-        matches!(
-            self,
-            Self::Terminal { .. }
-                | Self::OwnershipReleased { .. }
-                | Self::OwnershipUnverified { .. }
-        )
-    }
-
-    /// Cuts the free text of a settlement event so its JSON-escaped form is at most
-    /// `SETTLEMENT_TEXT_BYTES` (control characters escape to six bytes), keeping
-    /// each settlement record near that size however the text is spelled. A settling
-    /// invocation writes at most three such records (terminal, release, operator
-    /// release), which `SETTLEMENT_RESERVE_BYTES` holds. Other events are unchanged.
-    pub fn clamp_settlement_text(mut self) -> Self {
-        let text = match &mut self {
-            Self::Terminal { reason, .. } => reason,
-            Self::OwnershipReleased { by } => by,
-            Self::OwnershipUnverified { detail } => detail,
-            _ => return self,
-        };
-        let mut escaped = 0;
-        let cut = text.char_indices().find_map(|(index, ch)| {
-            escaped += json_escaped_len(ch);
-            (escaped > SETTLEMENT_TEXT_BYTES).then_some(index)
-        });
-        if let Some(cut) = cut {
-            text.truncate(cut);
-        }
-        self
-    }
-}
-
-/// Bytes `ch` takes inside a JSON string literal, as `serde_json` writes it.
-fn json_escaped_len(ch: char) -> usize {
-    serde_json::to_string(&ch).map_or(ch.len_utf8(), |json| json.len() - 2)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -364,6 +354,10 @@ pub struct NativeUnitState {
     pub after: Vec<Predecessor>,
     /// When the unit could first start: `manifest.created_at`, or the `Dequeued` time.
     pub startable_since: DateTime<Utc>,
+    /// Time and will_retry of the newest throttle event of this invocation.
+    pub throttle: Option<(DateTime<Utc>, bool)>,
+    /// The invocation's children, in order of their first journal event.
+    pub children: Vec<NativeChild>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

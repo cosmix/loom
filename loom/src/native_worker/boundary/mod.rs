@@ -17,6 +17,7 @@
 //! and everything Codex starts, in a fresh session (`macos`). The writable
 //! roots are the worktree and a private invocation root under the stage
 //! cache (`private_root`) holding the temp directory and the Codex home copy.
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -96,6 +97,7 @@ pub struct BoundarySpec {
 impl BoundarySpec {
     /// `codex app-server` from `codex_program` with the host Codex home
     /// `codex_home` ([`ProviderLaunch::codex`]).
+    #[allow(clippy::too_many_arguments)]
     pub fn codex(
         worktree: PathBuf,
         codex_home: PathBuf,
@@ -104,10 +106,11 @@ impl BoundarySpec {
         loom_program: PathBuf,
         stage_cache: Option<crate::stage_cache::StageCache>,
         invocation: String,
+        subagents: bool,
     ) -> Self {
         Self {
             worktree,
-            launch: ProviderLaunch::codex(codex_home, codex_program),
+            launch: ProviderLaunch::codex(codex_home, codex_program, subagents),
             proxy_socket,
             loom_program,
             stage_cache,
@@ -223,6 +226,14 @@ pub(super) const APP_SERVER_ARGS: [&str; 5] = [
     "stdio://",
 ];
 
+/// The `codex app-server` arguments; `subagents` turns the provider's
+/// multi-agent feature on (NS2).
+/// Inert: does what the tree does at 62beb743c until replaced by stage native-subagents.
+pub(super) fn app_server_args(subagents: bool) -> Vec<OsString> {
+    let _ = subagents;
+    APP_SERVER_ARGS.map(OsString::from).into()
+}
+
 /// Start the launch's provider behind the loom launcher inside the real
 /// boundary.
 pub(crate) fn spawn(spec: &BoundarySpec) -> anyhow::Result<SpawnedBoundary> {
@@ -332,3 +343,6 @@ mod read_roots_contract_tests;
 
 #[cfg(test)]
 mod agy_contract_tests;
+
+#[cfg(test)]
+mod launch_switch_contract_tests;

@@ -15,7 +15,9 @@ const UNSUPPORTED_MESSAGE: &str = "method not supported by loom native worker";
 /// The only server request loom answers with a result.
 pub(super) const PERMISSION_METHOD: &str = "session/request_permission";
 
-pub(super) fn initialize(id: u64, client_version: &str) -> Value {
+/// Inert: sends today's frame until replaced by stage native-subagents.
+pub(super) fn initialize(id: u64, client_version: &str, subagents: bool) -> Value {
+    let _ = subagents;
     json!({"jsonrpc": "2.0", "id": id, "method": "initialize", "params": {
         "protocolVersion": 1,
         "clientCapabilities": {},

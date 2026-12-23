@@ -23,6 +23,7 @@ fn usage_event(turn: &str) -> NativeEvent {
         cache_write: 0,
         output: 10,
         thought: 0,
+        child: None,
     }
 }
 

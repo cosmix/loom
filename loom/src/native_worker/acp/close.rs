@@ -57,6 +57,13 @@ impl AcpMachine {
         });
         self.handoff = Handoff::AwaitCancelled;
         let mut actions = vec![Action::Persist(NativeEvent::DeadlineExpired)];
+        // NS9: every live child that advertises cancel is cancelled first.
+        actions.extend(
+            self.children
+                .cancellable_live()
+                .iter()
+                .map(|child| Action::Send(wire::cancel(child))),
+        );
         actions.extend(self.cancel_and_grace());
         actions
     }

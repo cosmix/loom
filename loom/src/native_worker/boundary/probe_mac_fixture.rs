@@ -130,6 +130,7 @@ impl Fixture {
             self.loom_program.clone(),
             Some(self.cache.clone()),
             invocation,
+            false,
         ))
     }
 

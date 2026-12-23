@@ -207,6 +207,7 @@ fn launch_spec(
                 loom_program,
                 Some(stage_cache),
                 invocation,
+                manifest.subagents,
             );
             Ok((spec, None))
         }
