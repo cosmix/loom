@@ -16,9 +16,9 @@ The evidence behind every figure and decision is in [doc/evidence/execution-rebu
 | --- | --- | --- |
 | 1. Tail and shape | Merged and installed (`DONE-PLAN-tail-and-shape.md`). | Nothing. |
 | 2. Verification core | Merged on 2026-12-22 (`DONE-PLAN-verification-core.md`) and installed. | Its operator checks ("After this plan is installed"). |
-| 3. Compiled plans | Written on 2026-12-20 at 3d7d3271f: `PLAN-compiled-plans.md`, briefs under `doc/plans/briefs/compiled-plans/`; it passes `loom plan verify --strict`. Eleven implementation stages, depth four. Cross-checked by the team on 2026-12-20 against plan 1 and this file: thirteen findings in a first pass, twelve folded in by its author and one rejected with a reason (a criterion whose runner selects zero tests already fails at the gate); a second pass over the ownership of six stages and the rewritten briefs found no path in two rows and four small mismatches between a brief and its row, which its author fixed. The `/pressure` command was not run on it. Not dry-run. | `loom plan verify --strict`, the dry run, a pressure round and the commit. The dependency-reason markers are removed. |
+| 3. Compiled plans | Merged on 2026-12-23 (`DONE-PLAN-compiled-plans.md`) and installed. | Nothing. |
 | 4. Native units and admission | Merged on 2026-12-23 (`DONE-PLAN-native-units-and-admission.md`) and installed. | Its "Operator checks after the run". |
-| 5. Cleanup | Written on 2026-12-20 at 3d7d3271f, revised on 2026-12-23 at a70818d95 with a stage `cleanup-code`: `PLAN-rebuild-cleanup.md`, briefs under `doc/plans/briefs/rebuild-cleanup/`. It passes `loom plan verify --strict`; a pressure round ran on 2026-12-23; not dry-run, by the operator's decision. | Its run, then the operator's install. |
+| 5. Cleanup | Merged on 2026-12-23 (`DONE-PLAN-rebuild-cleanup.md`). What it left open is in `doc/loom/knowledge/concerns/rebuild-cleanup-followups.md`. | The operator's install, while no plan runs in any project. |
 
 Whoever writes, runs or merges a plan updates this table and corrects any section the merge made untrue.
 
