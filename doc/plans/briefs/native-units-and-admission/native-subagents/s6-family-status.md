@@ -4,7 +4,7 @@ Read `doc/plans/briefs/native-units-and-admission/common.md` (section "Stage `na
 
 Lane: agy helium, effort high; common.md rule 13 binds you, about 20 minutes. Starts with s1 to s5.
 
-Statements about the repository were read at 62beb743c. Read each file again at the stage base and anchor every edit by symbol name or an `rg -F` sentinel, never by line number. Every provider form below is a claim from the provider's documentation, read on 2026-12-20 and never observed: every fixture you build from it carries the comment `// constructed from <source>, 2026-12-20; not observed`, and carries each field's real forms where the reader meets them: present, explicit `null` and absent (an explicit `null` reads as absent; `doc/loom/knowledge/mistakes/refactor-stragglers.md`, "Shared parsers need real source and provider forms"). The first real capture is the user's `loom subagents probe`; where it differs, the gate fails closed (NS4). Nothing you write caps, delays or waits for work.
+Statements about the repository were read at 62beb743c. Read each file again at the stage base and anchor every edit by symbol name or an `rg -F` sentinel, never by line number. Every provider form below is a claim from the provider's documentation, read on 2026-12-20 and never observed, unless its section names the program version it was read at: every fixture you build from a claim carries the comment `// constructed from <source>, 2026-12-20; not observed`, and carries each field's real forms where the reader meets them: present, explicit `null` and absent (an explicit `null` reads as absent; `doc/loom/knowledge/mistakes/refactor-stragglers.md`, "Shared parsers need real source and provider forms"). The first real capture is the user's `loom subagents probe`; where it differs, the gate fails closed (NS4). Nothing you write caps, delays or waits for work.
 
 ## Goal
 
@@ -50,7 +50,7 @@ followed, when any child is not `ended`, by `Incomplete: the provider's stream r
 ## Check before reporting
 
 ```bash
-cargo test --manifest-path loom/Cargo.toml --lib native_worker::index::children
+cargo test --manifest-path loom/Cargo.toml --lib native_worker::index
 cargo test --manifest-path loom/Cargo.toml --lib orchestrator::scheduling_report
 cargo test --manifest-path loom/Cargo.toml --lib commands::subagents::native_cli_view_tests
 rustfmt --edition 2021 --check loom/src/native_worker/index_children.rs loom/src/native_worker/index_children_tests.rs loom/src/orchestrator/scheduling_report_subagents.rs

@@ -2,7 +2,7 @@
 
 Read `doc/plans/briefs/native-units-and-admission/common.md`, `queue-skeleton/shared-types.md` and `claude-units/skeleton-surface.md` first. Statements about the tree were read at 3d7d3271f; the stage base holds the skeleton and plans 1 to 3. Read every file named below again at the stage base and anchor edits by symbol name or by a sentinel for `rg -F`, never by line number.
 
-Lane: opus (agent loom-senior-software-engineer). About 22 minutes. Wave 1, beside b-guard-shell. Workers c, d, e and f start when you return.
+Lane: opus (agent loom-senior-software-engineer). About 22 minutes. Wave 1, beside b-guard-shell and g-worker-ends. Workers d, e and f start when you return, c-bind when g-worker-ends has returned too.
 
 ## Goal
 
@@ -15,7 +15,7 @@ Items CU2 (the claim by rename: two spawns never take one unit), CU3 (the claim 
 
 ## Read first
 
-- `loom/src/units/token.rs` at the stage base: `ClaimToken`, `admitted_dir`, `claimed_dir`, `write`, `admitted`, `claimed`, and the private reader the skeleton uses for one token file. Reuse that reader for the read-back in `claim`; name it in your report.
+- `loom/src/units/token.rs` at the stage base: `ClaimToken`, `admitted_dir`, `claimed_dir`, `write`, `admitted`, `claimed`, and the private reader the skeleton uses for one token file. `write` removes `claimed/<unit-id>.json` before it writes the admitted file, so a new attempt's token never stands beside the last one's. Reuse that reader for the read-back in `claim`; name it in your report.
 - `loom/src/units/queue.rs`: the unit id validator (`is_unit_id` in skeleton-surface.md section 1; it returns a bool) and `stage_dir`.
 - `loom/src/fs/safe_fs.rs` (read at 3d7d3271f): `safe_open_dirfd(work_dir)` opens the root with `O_NOFOLLOW`; `safe_rename_in_workdir(dirfd, from, to)` in `fs/safe_fs/write.rs` renames two relative paths beneath that dirfd and refuses a symlink in any component; `safe_create_dir_all_in_workdir(dirfd, relpath, mode)`.
 - `loom/src/fs/safe_read.rs`: `open_regular_no_follow(root, relpath, flags) -> Result<Option<File>>` (`Ok(None)` when absent; refuses a symlink, a hard link or a FIFO), `is_not_found(&anyhow::Error)`.

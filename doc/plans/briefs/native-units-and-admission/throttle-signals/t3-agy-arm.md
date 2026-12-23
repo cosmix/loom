@@ -20,7 +20,7 @@ Read only, never edited: `acp/mod.rs`, `acp/close.rs`, `acp/prompts.rs`, `acp/te
 
 Read each again before editing and anchor by symbol name, never by line number.
 
-- `acp/answers.rs` (247 lines at 30ecfcef1, read again there: the commit before it added one arm to `steer_refused`):
+- `acp/answers.rs` (262 lines after plans 1 to 3; its end now also holds `pub(super) fn usage_action`):
   - `AcpMachine::on_prompt_answer(&mut self, id: u64, result: Result<Value, RpcError>)` calls `self.on_prompt_err(slot, newest, &error.message)` for an error.
   - `fn on_prompt_err(&mut self, slot: Slot, newest: bool, message: &str) -> Vec<Action>`: a `Steer` slot goes to `steer_refused`; a non-newest answer is ignored; a `Handoff` slot expires with "turn refused: {message}"; a `Task` or `NextTurn` slot of a closing worker awaiting its cancel begins the hand-off; any other `Task` or `NextTurn` slot calls `self.decide(self.end_decision(Outcome::Failed, format!("session/prompt failed: {message}")))`.
   - `fn steer_refused(&mut self, message_id: &str, newest: bool, message: &str)`: reports the steer refused; when it was the newest and no prompt is outstanding, `match self.held.take()` has three arms: a held answer concludes; `None if self.closed.is_some() && self.handoff == Handoff::AwaitCancelled` begins the hand-off (a cancelled steer prompt that answers with an error; the arm of 30ecfcef1); the last `None` ends the run with the same `session/prompt failed: {message}` decision.
@@ -60,7 +60,7 @@ Read each again before editing and anchor by symbol name, never by line number.
 
    Import `crate::units::throttle::classify_text`. The skeleton left a private `no_throttle_marker` in `acp/mod.rs`, passed to the children module's call; `acp/mod.rs` is not your file, and the stage's main agent puts `classify_text` there and deletes the function before you start.
 
-Only the two branches that end the run with "session/prompt failed" mark a throttle. An older prompt's error that the reducer ignores, a refused steer that does not end the run, the hand-off's refusal, and a cancelled steer prompt that answers with an error while the worker closes mark nothing. The failure reason text stays byte for byte `session/prompt failed: <message>`. `answers.rs` ends near 260 lines.
+Only the two branches that end the run with "session/prompt failed" mark a throttle. An older prompt's error that the reducer ignores, a refused steer that does not end the run, the hand-off's refusal, and a cancelled steer prompt that answers with an error while the worker closes mark nothing. The failure reason text stays byte for byte `session/prompt failed: <message>`. `answers.rs` ends near 280 lines.
 
 In `test_support.rs` add `pub(super) fn err_code(id: u64, code: i64, message: &str) -> Input` (the body `err` has now, with `code`) and rewrite `err` as `err_code(id, -32000, message)`.
 
@@ -88,7 +88,7 @@ Run them in the foreground. Every test of `acp/tests.rs` and `acp/tests_steer.rs
 
 - `acp/tests.rs` is at 392 lines: put every new test in `tests_throttle.rs`.
 - `decide` may store the decision and return only `ArmGrace` while older prompts are outstanding; the `Throttled` persist is still returned now, before the eventual `Teardown`.
-- Keep `on_prompt_err` and `steer_refused` under 50 lines each (24 and 22 at 3d7d3271f).
+- Keep `on_prompt_err` and `steer_refused` under 50 lines each (24 and 27 lines after plans 1 to 3).
 - Never mark a throttle in `on_prompt_ok`: a `stopReason` is no error answer.
 - Never classify `agent_message_chunk` text or the report: an agent can write about a rate limit without being throttled.
 

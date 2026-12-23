@@ -86,7 +86,7 @@ No arm ends the unit, arms a timer or sends a frame. A `willRetry` error never f
 - `a_failed_turn_naming_no_marker_has_no_mark`: the same with message `"provider failed"`: no `Throttled` in `persisted`, teardown unchanged.
 - `a_cancelled_unit_still_marks_a_throttled_failure`: on `active()`, `Input::Cancel { reason: "stop" }`, then the throttled `turn/completed` above: `Throttled { will_retry: false }` is persisted and the teardown is `(Outcome::Cancelled, "stop")`.
 
-Edit `tests_cancel.rs`: rename `unknown_turn_status_and_error_notifications_are_ignored` to `unknown_turn_status_is_ignored` and delete its `error` notification assertion; keep the `inProgress` assertion and `assert!(!machine.is_finished())`. Report this as an intended integrity event: the deleted assertion pinned the dropped notification that TH1 removes; `a_retried_error_persists_a_throttle_and_keeps_running` replaces it.
+Edit `tests_cancel.rs`: rename `unknown_turn_status_and_error_notifications_are_ignored` to `unknown_turn_status_is_ignored` and delete its `error` notification assertion; keep the `inProgress` assertion and `assert!(!machine.is_finished())`. Report this as an intended integrity event: the deleted assertion pinned the dropped notification that TH1 removes; `a_retried_throttle_persists_a_mark_and_keeps_running` replaces it.
 
 ## Check before reporting
 

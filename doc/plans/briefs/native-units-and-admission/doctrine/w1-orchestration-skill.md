@@ -17,11 +17,11 @@ Items DOC1, DOC2 and DOC3 for the orchestration skill and the signal's units sec
 - `loom/src/orchestrator/signals/tests_doctrine_blocks.rs` (BLOCK_B literal)
 - `loom/src/orchestrator/signals/tests_doctrine.rs` (the tests that pin BLOCK_B to the codex model constants and the navigation-kit test)
 - `loom/src/orchestrator/signals/tests_doctrine_waiting.rs` (BLOCK_C literal and its fragment test)
-- `loom/src/orchestrator/signals/units_section.rs` and its tests, only if plan 3 built it (see step 6)
+- `loom/src/orchestrator/signals/units_section.rs` and `loom/src/orchestrator/signals/units_section_tests.rs` (step 7)
 
 ## Read first
 
-- The skill: `## Rule 6 — Subagents` (table, ownership table, the paragraph that starts `**Checking on subagents:` which is BLOCK_C, the `**2-level cap:` paragraph, `` With an `EXECUTION PLAN` block ``, `After each wave of workers returns`), `## Rule 7 — Model allocation` (points 1 to 5 are BLOCK_B, then the the paragraph `` A signal's `## Model Budget` `Routing:` line ``), `## Plan version 2 stages` (review loop steps 1 and 2, `Review order (plan v2)`).
+- The skill: `## Rule 6 — Subagents` (table, ownership table, the paragraph that starts `**Checking on subagents:` which is BLOCK_C, the `**2-level cap:` paragraph, the paragraph that starts `Staff a stage from the units section of its signal`, `After each wave of workers returns`), `## Rule 7 — Model allocation` (points 1 to 5 are BLOCK_B, then the the paragraph `` A signal's `## Model Budget` `Routing:` line ``), `## Plan version 2 stages` (review loop steps 1 and 2, `Review order (plan v2)`).
 - `tests_doctrine_blocks.rs`: `BLOCK_B` (a raw literal, Rule 7 points 1 to 5 byte for byte), `RETIRED_PHRASES`. `tests_doctrine.rs`: `block_b_agrees_across_every_surface`, `block_b_names_codex_sol`, `block_b_names_codex_astra`, `codex_navigation_kit_signal_doctrine_names_the_kit`. `tests_doctrine_waiting.rs`: `BLOCK_C` and `block_c_names_the_foreground_default_and_the_handback`.
 - `loom/src/orchestrator/signals/exploration_doctrine_contract_tests.rs` cuts BLOCK_B out of `tests_doctrine_blocks.rs` by its source text (`const BLOCK_B: &str = r#"`): keep that opening and the closing `"#;` exactly.
 
@@ -37,18 +37,23 @@ Run each with `rg -nF -e '<phrase>' skills/loom-orchestration/SKILL.md loom/src/
 | `CODEX (effort high)` … `boilerplate and simple unit tests to haiku` | BLOCK_B point 3 | `tests_doctrine.rs::block_b_agrees_across_every_surface`, `block_b_names_codex_sol`, `block_b_names_codex_astra`; `exploration_doctrine_contract_tests.rs` (w6) | Step 2 |
 | `Native workers write first implementations only` … `Never skip a tier or rerun one on the same failure` | BLOCK_B point 4 | same | Step 2 |
 | `` A signal's `## Model Budget` `Routing:` line directs lane choice `` | SKILL.md after Rule 7 point 5 | none | Step 5 |
-| `Flat fan-out (default)`, `≤~6 worker tasks`, `spawn ALL in ONE message`, `After each wave of workers returns` | SKILL.md Rule 6 | `delegation_doctrine_contract_tests.rs` pins `COORDINATOR ROLE` and `share a design decision`: keep both | Step 4 |
+| `**Flat fan-out** (default)`, `≤~6 worker tasks`, `Staff a stage from the units section`, `After each wave of workers returns` | SKILL.md Rule 6 | `delegation_doctrine_contract_tests.rs` pins `COORDINATOR ROLE` and `share a design decision`: keep both | Step 4 |
+
+Size: the skill is 29,585 bytes at HEAD against `ORCHESTRATION_SKILL_MAX_BYTES` 29,793 (`tests_size.rs`), 208 bytes of headroom. The edits of this brief, applied to a copy of the file at 92a48901c, give 32,180 bytes: 2,595 more than the file and 2,387 past the ceiling. Do not cut text to fit; w6 sets the ceiling to the measured size. A result more than about 300 bytes away from 32,180 means an edit was missed or a surface changed: say which in the report.
+
+The frozen contracts of the merged plans also require on the skill `one worker per independent piece` (Rule 7 point 3), `review comes first and the gate after it` and `The gate runs itself` (`tail_shape_doctrine_contract_tests.rs`).
 
 ## The change
 
 1. **Order of work.** Do steps 2 and 3 first, in the skill and its pin file together, then run the scoped tests, then the rest.
 2. **BLOCK_B (skill Rule 7 and `tests_doctrine_blocks.rs`, byte for byte the same).**
-   a. Point 3: delete the span from `CODEX (effort ` to just before `SONNET (loom-software-engineer`. Keep every sentence of the span that holds `gpt-6-luna for mechanical work only` or `gemini-helium` (plan 1's contract `floor-lanes-name-luna-and-helium-with-a-stated-reason` needs them in this file); delete the rest, including the bounded-exploration sentence, the model-by-tier sentences, the `AGY (effort high)` sentences and the fallback `Otherwise terra-, sol-, helium- and neon-tier work goes to sonnet`. Put this in its place:
+   a. Point 3: delete the span from `CODEX (effort ` to just before `SONNET (loom-software-engineer`. The span holds the bounded-exploration sentence, the model-by-tier sentences, the `AGY (effort high)` sentences and the fallback `Otherwise terra-, luna-, sol-, helium- and neon-tier work goes to sonnet`. The text below keeps `gpt-6-luna for mechanical work only`, which plan 1's contract (`tail_shape_doctrine_contract_tests.rs`) needs in this file, and names the two floor models. Put this in its place:
 
    ```text
    CODEX and AGY units are the daemon's: it starts each on the lane its unit
-   names, and you never start one or pick its model, effort or number. No lane
-   is first or default; list order means nothing.
+   names, and you never start one or pick its model, effort or number. The floor
+   lanes are gpt-6.1-terra and gemini-helium, and gpt-6-luna for mechanical work
+   only. No lane is first or default; list order means nothing.
    ```
 
    b. Point 4: at the stage base plan 1 has replaced the 62beb743c wording with one paragraph that starts `A native unit whose own attempt fails its checks, or that returned no usable work, is started again one rung up on its own provider` and ends `starts at sonnet and never returns to that lane.`; when it is present, that paragraph is the passage to delete. When the 62beb743c wording stands instead, delete from `Native workers write first implementations only` to `applies only to a job that returned no usable work.` Either way keep `Never skip a tier or rerun one on the same failure.` If plan 1's ladder sentences are present (`is started again one rung up on its own provider`, `goes one rung up on its own provider (luna, terra, sol, astra)`, `a failed unit moves up its own provider's ladder; fixes of returned work go to a Claude worker`), delete them too: the paragraph below replaces them and keeps the phrases `one rung up` and `luna, terra, sol, astra` that plan 1's contract requires. Append after `Never skip a tier or rerun one on the same failure.`:
@@ -65,7 +70,9 @@ Run each with `rg -nF -e '<phrase>' skills/loom-orchestration/SKILL.md loom/src/
    exception that the daemon queues. A fix of returned work goes to Claude.
    The daemon holds work back only on a signal of the provider itself: a
    rate-limit, quota or overload response backs that provider off, and it
-   grows back as workers end cleanly; a quota window past
+   grows back as workers end cleanly. A unit
+   whose attempt a provider throttle ended is started again after 60 s, and
+   after 120 s when a throttle ends it a second time. A quota window past
    `ceilings.shift_percent` (default 75) moves new eligible units to another
    licensed provider with headroom and stops nothing. A ceiling on a
    provider's running workers is the user's to set (`ceilings.claude_workers`,
@@ -100,32 +107,37 @@ Harvest each worker's terminal report exactly once. Never re-arm the watch and n
 2. **Exit 2** — the deadline passed with nothing for you to do. Run the watch again.
 3. **Exit 4** — another wait of this session exists. Wait for it; start no second one.
 4. **Exit 5** — the queue is unreadable, the stage has none, or the wait was interrupted by a restart. Run the watch once more; a second exit 5 means stop spawning and report it.
-5. **Exit 7** — the queue is drained: every unit passed and its reviews are done. Go on to the stage's tail (Rule 4).
-6. **Exit 8** — an entry needs a decision: a unit that failed at the top of its ladder (`exhausted`), a unit whose check failed while other units wrote and could not be confirmed in three quiet runs (`undecided`; the line names the file with both outputs, and the unit was charged nothing), or a unit held by the stage-start check. Write a brief and take an exhausted or undecided unit over with `loom subagents start --unit-id <its id> --brief <path>`; release a held unit with `loom stage units amend`.
+5. **Exit 7** — the queue is drained: every unit passed and the daemon's reviews are done. Go on to the stage's tail (Rule 4). A re-review due after this is yours: spawn `loom-code-reviewer` yourself, briefed from `loom stage review status <stage-id>`.
+6. **Exit 8** — an entry needs a decision: a unit that failed at the top of its ladder (`exhausted`), a unit whose check could not be judged (`undecided`: its confirmation runs were overlapped by other writers, or its check jobs ended without running the command; the line names the file with the details, and the unit was charged nothing), a unit the daemon cannot start (`cannot start: <text>`), or a unit held by the stage-start check. Write a brief and take an exhausted, undecided or cannot-start unit over with `loom subagents start --unit-id <its id> --brief <path>`; release a held unit with `loom stage units amend`.
 
-The queue watch is the one watch you run again; the `--worker` watch below is never re-armed.
+The watch also prints `stray: <path>` for a changed path no unit owns: review it. The queue watch is the one watch you run again; the `--worker` watch below is never re-armed.
 
-To have a review finding or a gate failure fixed, write one brief and run `loom subagents start --unit-id <id> --brief <absolute path>`, alone in its own Bash call; add `--mechanical` when every finding is mechanical, and `--check <command>` once for each command that proves the fix. The daemon queues the fix on Claude and the watch names it. A new id adds a fix, the id of an exhausted unit takes that unit over, and an id that names any other unit is refused. `Explore`, `loom-logic-prober` and `loom-advisor` spawns need no queue entry. Only the stage's main agent, or a lead engineer it spawned, creates Claude subagents.
+To have a review finding or a gate failure fixed, write one brief and run `loom subagents start --unit-id <id> --brief <absolute path>`, alone in its own Bash call; add `--mechanical` when every finding is mechanical, and `--check <command>` once for each command that proves the fix. Then read the verdict in your next Bash call with `loom request status <id> --wait 90`, before you run the watch again: until the daemon has queued the fix the watch still answers as before, and a refusal is shown only there. The daemon queues the fix on Claude and the watch names it. A new id adds a fix, the id of an exhausted, undecided or cannot-start unit takes that unit over, and an id that names any other unit is refused. `Explore`, `loom-logic-prober` and `loom-advisor` spawns need no queue entry. Only the stage's main agent, or a lead engineer it spawned, creates Claude subagents.
    ```
 
-   - `Flat fan-out (default)` row, When cell: append `; in a stage with no unit queue`. Leave the other rows and both preambles untouched.
+   - `**Flat fan-out** (default)` row, When cell: append `; in a stage with no unit queue`. Leave the other rows and both preambles untouched.
    - In the `**2-level cap:**` paragraph delete the sentences from `` On a stage listing codex or agy in `implementers` `` through `feeds the re-split.` and write in their place: `A native Codex or agy unit is the daemon's: it starts one from the queue. A native unit has a 1500 s deadline; one that passes it ends timed out and is queued again one rung up with its partial tree.` Keep `Native tiers: Rule 7 point 3.` only if point 3 still names the native tiers; otherwise delete it. `1500 s deadline` must remain in the skill (`limits_contract_tests.rs`).
-   - `` With an `EXECUTION PLAN` block, parse ALL assignments ``: prefix `In a stage with no unit queue, `. 
-   - `After each wave of workers returns, the main agent compiles the tree once before the next wave or the gate.` becomes `After each wave of workers returns (in a daemon-run stage, when the watch reports the queue drained), the main agent compiles the tree once before the gate.`
+   - Replace the whole paragraph that starts `Staff a stage from the units section of its signal` by the text below. A stage with no unit queue staffs Claude workers only, and the words `units section` stay in the skill (`compiled_plans_doctrine_contract_tests.rs::stage_session_staffs_from_units`, which also retires the older `EXECUTION PLAN` wording, already gone).
+
+   ```text
+A stage whose signal has a units section is run from the queue above. In a stage with no unit queue, staff Claude workers only: one per independent piece, by agent type (haiku `loom-software-developer`, sonnet `loom-software-engineer`, opus `loom-senior-software-engineer`, or `loom-lead-engineer` for a sub-system), independent ones in ONE message; it has no native lane. A held unit of the units section is not started: read its failures, run `loom stage units amend <stage> <unit> [--owns <path>]... [--creates <symbol>]... [--changes <symbol>]...` with only the failed claim's flags (each replaces that whole list; repeat kept entries); the queue takes it once it is released. A worker proves its work with its `check` commands via `loom test [--timeout-secs <n>] -- <command>`. Every prompt carries preamble, assignment, files, acceptance, task detail.
+   ```
+
+   - `After each wave of workers returns, the main agent compiles the tree once before the next wave or the gate.` (it ends `before the next wave or the gate.`) becomes `After each wave of workers returns (in a daemon-run stage, when the watch reports the queue drained), the main agent compiles the tree once before the gate.`
 5. **Rule 7 tail.** Replace the paragraph `` A signal's `## Model Budget` `Routing:` line directs lane choice; it never overrides `implementers`, a lane-unavailable instruction or the tier this rule names. `` by:
 
    ```text
 A signal's `## Model Budget` section shows each provider's fresh quota windows and directs nothing: the daemon moves new eligible units to another licensed provider when a window passes `ceilings.shift_percent`.
    ```
 
-6. **Plan version 2 review loop (skill, inside the sentences that stand).** Step 1, after `the guard refuses a mismatch.` add `In a daemon-run stage the daemon queues each review (its scope is the unit's due files) and the watch names it: spawn it as named.` Step 2, after `Send all findings of a round to ONE fix worker before ONE re-review on the follow-up model.` add `In a daemon-run stage the fix worker is a fix request: `loom subagents start --unit-id <id> --brief <path>`.` In `**Review order (plan v2):**`, after `One fix worker handles all findings and failed criteria` add `(a fix request in a daemon-run stage)`.
-7. **The signal's units section (only when `loom/src/orchestrator/signals/units_section.rs` exists at the stage base; `rg -n append_units_section loom/src`).** Plan 3's text tells the session to staff from the section, one worker per unit on the unit's lane. In a daemon-run stage the section lists the units for orientation and the queue decides when each starts. Replace that staffing sentence (find it with `rg -nF 'one worker per unit' loom/src/orchestrator/signals`) by:
+6. **Plan version 2 review loop (skill, inside the sentences that stand).** Step 1, after `the guard refuses a mismatch.` add `In a daemon-run stage the daemon queues the reviews (scoped ones per unit, then one unscoped review) and the watch names each: spawn it as named. After the watch has exited 7, spawn each re-review yourself, briefed from loom stage review status.` with the command in backticks. Step 2, after `Send all findings of a round to ONE fix worker before ONE re-review on the follow-up model.` add `In a daemon-run stage the fix worker is a fix request: `loom subagents start --unit-id <id> --brief <path>`.` Leave the `**Review order (plan v2):**` paragraph byte for byte: it is `BLOCK_E` of `tests_doctrine_v2.rs`.
+7. **The signal's units section (`loom/src/orchestrator/signals/units_section.rs`, `append_units_section`).** The section holds no staffing sentence (that sentence is in the skill, step 4). Its `INTRO` const says the daemon refuses to start a held unit as a native unit and the spawn guard denies a Claude spawn that names its brief; this plan removes `refuse_held_unit` and `_unit_claims.sh`, so the sentence becomes `A held unit failed its claim check at stage start: nothing starts it until an amendment releases it (advisory: the main agent doing the work itself is not stopped).`, and in `held_bullet` `` ` and start it again.`` becomes `` `; the queue takes it once it is released.`` Keep `is held:` and the `loom stage units amend <stage> <unit>` command: the frozen test `unit_claims/contract_tests.rs::signal_lists_a_held_unit` and `units_section_tests.rs` read them. Add to `INTRO`:
 
    ```text
-The units below are listed for orientation. The daemon's queue decides when each one starts, on which provider and rung: spawn what the queue names, as named (`loom subagents watch --queue`; Rule 6 of the loom-orchestration skill has the exits). You never pick a tier, a provider or a number of workers.
+   The units below are listed for orientation. The daemon's queue decides when each one starts, on which provider and rung: spawn what the queue names, as named (`loom subagents watch --queue`; Rule 6 of the loom-orchestration skill has the exits). You never pick a tier, a provider or a number of workers. After the watch exits 7 you spawn each re-review yourself, briefed from `loom stage review status`.
    ```
 
-   Keep the per-unit lines (id, lane, owned paths, `after`). Add to the section's tests one assertion that the rendered section contains `spawn what the queue names, as named` and none of `start it`, `one worker per unit`. If the file is absent at the stage base, skip this step and say so: w6's contract C1 then renders the phrase from the template and the skill only.
+   Keep the per-unit rows. The section is capped at `MAX_BYTES` and drops the rows that no longer fit: the test in `units_section_tests.rs` that renders 40 units must still list `u-39`; when the longer `INTRO` pushes it out, shorten `INTRO` and leave the cap and the test. Add to `units_section_tests.rs` one assertion that the rendered section contains `spawn what the queue names, as named` and none of `start it`, `one worker per unit`.
 8. **Dead text.** After the edits search the skill for `--provider`, `--after`, `codex:`, `agy:`, `6 workers`, `Routing`, `wave`. Each remaining hit is either a Claude-only use (`wave` for foreground Claude spawns is allowed in Rule 6 text kept for integration-verify) or an edit you missed; list the hits left in the report.
 
 ## Tests
@@ -137,6 +149,8 @@ No new test file. The edited pins above must pass: `tests_doctrine_waiting`, `te
 ```bash
 cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::tests_doctrine
 cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::tests_doctrine_waiting
+cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::units_section
+cargo test --manifest-path loom/Cargo.toml --lib unit_claims::contract_tests::signal_lists_a_held_unit
 rustfmt --edition 2021 --check loom/src/orchestrator/signals/tests_doctrine.rs loom/src/orchestrator/signals/tests_doctrine_blocks.rs loom/src/orchestrator/signals/tests_doctrine_waiting.rs
 wc -c skills/loom-orchestration/SKILL.md
 ```

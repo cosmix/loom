@@ -66,25 +66,11 @@ Start {
 },
 ```
 
-`deny_unknown_fields` stays, so a payload naming `provider`, `model`, `effort` or `after` is refused. `decode_payload`'s `WorkerControl` arm calls a new private `decode_worker`: decode, then for `Start` refuse a unit id `is_unit_id` rejects (`a fix request's unit_id must be a unit id`) and any `check_refusal` text. `Message` and `Cancel` keep `provider`. The enum doc becomes `Stage-session commands: a fix request, and messages and cancels to native workers.`
+`deny_unknown_fields` stays, so a payload naming `provider`, `model`, `effort` or `after` is refused. `decode_payload`'s `WorkerControl` arm calls a new private `decode_worker`: decode, then for `Start` refuse a unit id `is_unit_id` rejects (`a fix request's unit_id must be a unit id`) and any `check_refusal` text. `Message` and `Cancel` keep `provider`. The `AmendUnit` variant (`loom stage units amend`) stays as it is. The enum doc becomes `Stage-session commands: a fix request, a unit claim amend, and messages and cancels to native workers.`
 
 4. `commands/subagents/mod.rs`: delete `mod fix_lane;` and the `#[cfg(test)] mod native_cli_fix_lane_contract_tests;` pair; the doc of `Start` becomes `/// Ask the daemon for a fix unit on Claude from a stage session: \`--unit-id\`, \`--brief\`, optional \`--mechanical\` and \`--check\`.`. Delete the three fix-lane files.
 
-5. `native_view.rs`, the subagent and children lines of stage `native-subagents` (its design; the line text and `index::children_line` are that stage's, a stub returning `None` in your worktree). A unit without children and with subagents off by default prints exactly what it prints today, so the key list of `status_text_and_json_fields` and the bytes of `result_full_prints_everything` stay as they are (apart from your removal of `after`).
-   - `status_text`, after the `thread:` line:
-
-```rust
-if state.manifest.subagents {
-    writeln!(out, "subagents: on")?;
-}
-if let Some(line) = index::children_line(&state.children) {
-    writeln!(out, "{line}")?;
-}
-```
-
-   - `status_json`: `let mut value = json!({..});` then `if state.manifest.subagents || state.manifest.subagents_off.is_some() { value["subagents"] = json!({"on": state.manifest.subagents, "off_reason": state.manifest.subagents_off}); }` and `if !state.children.is_empty() { value["children"] = json!(state.children); }`; return `value`.
-   - `write_result`, text branch, after the truncation note: `if let Some(line) = index::children_line(&state.children) { if !truncated && !report.ends_with('\n') { writeln!(out)?; } writeln!(out, "{line}")?; }`; JSON branch: the `children` key as in `status_json`.
-   - A run with subagents off prints no new text line; its reason is in the JSON. Tests in `native_cli_view_tests.rs`: `status_prints_subagents_on_for_a_run_launched_with_them` (manifest `subagents: true`: the text holds `subagents: on`, the JSON `subagents.on` true) and `status_json_carries_the_off_reason` (`subagents_off: Some("no probe yet")`: JSON `subagents.off_reason`; the text has no `subagents:` line). The `children:` line's text belongs to stage `native-subagents` (`children_line`); you test only that nothing prints while it answers `None`.
+5. `native_view.rs`, the subagent and children lines of stage `native-subagents`: the skeleton (worker n5) already wrote them in `status_text`, `status_json` and `write_result`. Add no line. A unit without children and with subagents off by default prints exactly what it prints today, so the key list of `status_text_and_json_fields` and the bytes of `result_full_prints_everything` stay as they are (apart from your removal of `after`). Add two tests in `native_cli_view_tests.rs`: `status_prints_subagents_on_for_a_run_launched_with_them` (manifest `subagents: true`: the text holds `subagents: on`, the JSON `subagents.on` true) and `status_json_carries_the_off_reason` (`subagents_off: Some("no probe yet")`: JSON `subagents.off_reason`; the text has no `subagents:` line). The `children:` line's text belongs to stage `native-subagents` (`index::children_line`, a stub returning `None` in your worktree); you test only that nothing prints while it answers `None`.
 
 6. `native_view.rs`: delete the `"after"` key of `status_json` (keep `startable_since`), the `write_after_line(state, out)?` call and the `write_after_line` function. They read `NativeUnitState.after`, which worker m1 deletes in wave 3.
 

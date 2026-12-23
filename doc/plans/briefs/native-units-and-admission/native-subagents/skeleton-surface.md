@@ -28,9 +28,9 @@ The registry tests, the docs pins and the web configuration fixture gain the row
 The supervisor is a separate process (`loom subagents supervise --dir <invocation dir>`, spawned by `native_worker/runner.rs`). It learns model and effort from `manifest.json` (`supervisor/session.rs::driver_for`), never from its arguments. The launch decision travels the same way: the daemon decides at admission and writes it into the manifest; the supervisor obeys it. `native_worker/model.rs`, `NativeManifest`, two fields last:
 
 ```rust
-/// Whether this worker was launched with subagents on (NS2). An absent
-/// field reads `false`: such a run was launched without them.
-#[serde(default)]
+/// Whether this worker was launched with subagents on (NS2). Written only
+/// when `true`; an absent field reads `false`.
+#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 pub subagents: bool,
 /// Why subagents are off for this run, as `loom subagents status` prints it;
 /// `None` while they are on.
@@ -38,7 +38,7 @@ pub subagents: bool,
 pub subagents_off: Option<String>,
 ```
 
-Every literal `NativeManifest { .. }` gains `subagents: false, subagents_off: None,` (`rg -n "NativeManifest \{" loom/src loom/tests`: about 45 sites, nearly all tests, plus `admission.rs::admit_start` and `testkit/{mod,seed}.rs`).
+Every literal `NativeManifest { .. }` gains `subagents: false, subagents_off: None,` (`rg -n "NativeManifest \{" loom/src loom/tests`: about 50 sites, nearly all tests, plus `admission.rs::admit_start` and `testkit/{mod,seed}.rs`).
 
 The line stage `native-lane` writes, in `admission_unit.rs::admit_unit` step 7 (brief `native-lane/u1-admit-unit.md`), before building the manifest:
 
@@ -64,14 +64,23 @@ use crate::native_worker::model::{NativeChild, Provider};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum ProbeVerdict { Pass, Fail }
+pub enum ProbeVerdict {
+    Pass,
+    /// The capture lacks something NS2 asks for, or a real unit voided a pass.
+    Fail,
+    /// The probe did not get an answer (network, quota, login, deadline): it says
+    /// nothing of the provider, and the daemon tries again after 6 hours.
+    NotRun,
+}
 
 /// What a probe saw of one child, scrubbed: no provider id is kept.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProbeChild {
     /// `child-1`, `child-2`, .. in the order the stream named them.
     pub name: String,
+    /// The stream reported it running at least once.
     pub started: bool,
+    /// The stream's last report of it was an end.
     pub ended: bool,
     /// What it was asked was reported (a title or a description).
     pub asked: bool,
@@ -90,11 +99,14 @@ pub struct ProbeRecord {
     pub loom_version: String,
     pub probed_at: DateTime<Utc>,
     pub verdict: ProbeVerdict,
-    /// Every NS2 condition the capture did not meet; empty on `Pass`.
+    /// Every NS2 condition the capture did not meet, or why the probe did not run;
+    /// empty on `Pass`.
     pub reasons: Vec<String>,
     pub children: Vec<ProbeChild>,
-    /// The scrubbed capture: `<loom user dir>/native-probes/<provider>-capture.jsonl`.
-    pub capture: PathBuf,
+    /// The scrubbed capture: `<loom user dir>/native-probes/<provider>-capture.jsonl`;
+    /// `None` when no worker ran.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture: Option<PathBuf>,
 }
 
 /// What the probe hands the gate: the reducers' folded children and the
@@ -103,6 +115,9 @@ pub struct ProbeRecord {
 pub struct ProbeFacts {
     pub provider: Provider,
     pub children: Vec<NativeChild>,
+    /// Every `Child` event of the run in journal order, as (id, live): the fold
+    /// keeps no history, and only the order shows which children ran together.
+    pub lives: Vec<(String, bool)>,
     pub tokens: Vec<crate::tokens::children::ChildTokens>,
     /// The stream log was cut at its cap.
     pub log_capped: bool,
@@ -158,22 +173,26 @@ use crate::native_worker::subagent_gate::ProbeRecord;
 
 /// The provider log of a probe run made shareable: every absolute path and
 /// home-relative path becomes `<path>`, every id (a UUID anywhere, the value
-/// of any key named `id` or ending in `Id`) becomes `<id-N>`, the same value
-/// the same N; numbers, booleans, `null` and absent keys are kept as they are.
+/// of any key named `id` or ending in `Id`, `Ids` or `_id`, a key that is itself a
+/// UUID) becomes `<id-N>`, the same value the same N; numbers, booleans, `null` and
+/// absent keys are kept as they are.
 pub fn scrub_capture(log: &str) -> String { todo!("replaced by stage native-subagents") }
 
-/// Runs the probe of `provider` and saves and returns its record.
+/// Runs the probe of `provider` and saves and returns its record. Refused while the
+/// user's key of the provider is off, and while another probe of it runs on this
+/// installation, whoever starts it.
 pub fn run_probe(provider: Provider) -> anyhow::Result<ProbeRecord> { todo!("replaced by stage native-subagents") }
 
-/// NS3: starts one background probe of `provider` when none ran for the
-/// installed version of its program; returns at once.
+/// NS3: starts one background probe of `provider` when the installed version of its
+/// program has no verdict yet; returns at once.
 /// Inert: starts nothing until replaced by stage native-subagents.
 pub fn ensure_probed(_provider: Provider) {}
 
 /// NS2 on a real unit, called by the daemon when a native unit's worker has
-/// ended: when the unit ran with subagents on and its provider wrote a
-/// record that belongs to no worker or journalled child of the stage, the
-/// provider's passing record is voided. Never fails or delays a unit.
+/// ended: when the unit ran with subagents on and its provider wrote a record of
+/// that unit's own session that is neither the worker nor one of its journalled
+/// children, the provider's passing record is voided. No other unit's records are
+/// read. Never fails or delays a unit.
 /// Inert: does nothing until replaced by stage native-subagents.
 pub fn audit_unit(_work_dir: &std::path::Path, _stage_id: &str, _unit_id: &str) {}
 ```
@@ -190,7 +209,7 @@ Probe {
 },
 ```
 
-dispatched to `probe::run(&provider)`, and `mod probe;` with a new file `loom/src/commands/subagents/probe.rs` holding `pub(super) fn run(provider: &str) -> anyhow::Result<i32> { todo!("replaced by stage native-subagents") }`. The relay and hook guards that refuse `loom subagents` subcommands inside a stage session need no change: the daemon starts the probe (NS3) and the user may run it by hand; a stage session never does.
+dispatched to `probe::run(&provider)`, and `mod probe;` with a new file `loom/src/commands/subagents/probe.rs` holding `pub(super) fn run(provider: &str) -> anyhow::Result<i32> { todo!("replaced by stage native-subagents") }`. The relay and hook guards that refuse `loom subagents` subcommands inside a stage session need no change: `probe::run` itself refuses inside a stage session, as `supervise` does (worker s5). The daemon starts the probe (NS3) and the user may run it by hand.
 
 ## 5. The tokens of a child (new file `loom/src/tokens/children.rs`; stage native-subagent-tokens)
 
@@ -226,17 +245,17 @@ pub fn unreported_units(_work_dir: &Path) -> u64 {
     0
 }
 
-/// NS2, completeness: the thread ids of the rollouts under the sessions root
-/// that were written in `cwd` at or after `since` and are not in `known` (the
-/// parent thread and its journalled children). `None`: it cannot tell (no
-/// rollout of `cwd` names a thread of `known`, or the working directory field
-/// is absent), which fails the gate.
+/// NS2, completeness: the thread ids of the rollouts of `thread`'s session tree that
+/// are neither `thread` nor in `children`. A rollout belongs to the tree when the
+/// `session_id` of its first row equals `thread`. `None`: it cannot tell (the rollout
+/// of `thread` is missing, or its first row names no session), which fails the gate.
+/// `since`: when the worker started; it only bounds the walk.
 /// Inert: returns `None` until replaced by stage native-subagent-tokens.
 pub fn foreign_rollouts(
     _codex_sessions_root: Option<&Path>,
-    _cwd: &Path,
     _since: chrono::DateTime<chrono::Utc>,
-    _known: &[String],
+    _thread: &str,
+    _children: &[String],
 ) -> Option<Vec<String>> {
     None
 }
@@ -250,7 +269,7 @@ pub fn child_tokens(work_root: &Path, codex_sessions_root: Option<&Path>, stage_
 
 ## 6. The launch (NS2)
 
-`boundary/mod.rs` keeps `APP_SERVER_ARGS` and adds, inert:
+`boundary/mod.rs` keeps `APP_SERVER_ARGS` with its five arguments and adds, inert (stage `native-subagents` changes the off form too, brief `s1-launch-switch.md`; the skeleton starts Codex exactly as its base does):
 
 ```rust
 /// The `codex app-server` arguments; `subagents` turns the provider's
@@ -262,7 +281,7 @@ pub(super) fn app_server_args(subagents: bool) -> Vec<OsString> {
 }
 ```
 
-`BoundarySpec::codex` gains a last parameter `subagents: bool`, passed to `ProviderLaunch::codex(codex_home, codex_program, subagents)` in `boundary/launch_spec.rs`, which sets `args: super::app_server_args(subagents)`. Other callers pass `false`: `boundary/{codex_home_tests,read_roots_contract_tests,seatbelt_profile_kernel_tests,seatbelt_profile_kernel_cargo_tests,probe_mac_fixture}.rs`; `codex_home_tests.rs::argv_disables_multi_agent` keeps passing.
+`BoundarySpec::codex` gains a last parameter `subagents: bool` (put `#[allow(clippy::too_many_arguments)]` on it: it then takes 8 arguments), passed to `ProviderLaunch::codex(codex_home, codex_program, subagents)` in `boundary/launch_spec.rs`, which sets `args: super::app_server_args(subagents)`. Other callers pass `false`: `boundary/{codex_home_tests,read_roots_contract_tests,seatbelt_profile_kernel_tests,seatbelt_profile_kernel_cargo_tests,probe_mac_fixture}.rs`; `codex_home_tests.rs::argv_disables_multi_agent` keeps passing.
 
 agy: `AcpConfig` gains `pub subagents: bool` (last); literals `acp/test_support.rs::config` and `loom/tests/agy_acp_contracts.rs::config` take `false`. `AcpMachine::on_start` calls `wire::initialize(id, &version, self.config.subagents)`; `acp/wire.rs::initialize` gains `subagents: bool` with today's body, `let _ = subagents;` as its first line, and the doc line `/// Inert: sends today's frame until replaced by stage native-subagents.`
 
@@ -276,11 +295,15 @@ Child {
     id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     title: Option<String>,
+    /// The child that started this one, where the stream names one; `None` for a
+    /// child of the worker itself, and where the stream does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    parent: Option<String>,
     live: bool,
 },
 ```
 
-`NativeEvent::Usage` gains, last: `#[serde(default, skip_serializing_if = "Option::is_none")] child: Option<String>,` (the child session whose call this was; `None` for the worker's own). Its literals (`acp/answers.rs::completion_events`, tests) take `child: None`; `index_jobs.rs::usage_in` destructures it and `NativeUsage` gains `pub child: Option<String>` filled from it.
+`NativeEvent::Usage` gains, last: `#[serde(default, skip_serializing_if = "Option::is_none")] child: Option<String>,` (the child session whose call this was; `None` for the worker's own). Its literals (`acp/answers.rs::usage_action`, tests) take `child: None`; `index_jobs.rs::usage_in` destructures it and `NativeUsage` gains `pub child: Option<String>` filled from it.
 
 ```rust
 /// One subagent of an invocation, as its journal records it.
@@ -289,9 +312,12 @@ pub struct NativeChild {
     /// The provider's id: a Codex thread id or an agy session id.
     pub id: String,
     pub title: Option<String>,
+    /// The child that started it (`Child.parent`); `None`: the worker, or not reported.
+    pub parent: Option<String>,
     /// Running now; `false` for every child once the invocation is Terminal.
     pub live: bool,
-    /// The stream itself reported its end (a `Child` event with `live: false`).
+    /// The stream's last `Child` event of it had `live: false`: a child that runs
+    /// again is not ended until it ends again.
     pub ended: bool,
     /// Time of the first `Child` event naming this id.
     pub first_seen: DateTime<Utc>,
@@ -303,12 +329,12 @@ pub struct NativeChild {
 `index_fold.rs::fold`: the literal takes `children: Vec::new()`; `apply_event` gains
 
 ```rust
-NativeEvent::Child { id, title, live } if state.outcome.is_none() => {
-    fold_child(&mut state.children, id, title.as_deref(), *live, record.at);
+NativeEvent::Child { id, title, parent, live } if state.outcome.is_none() => {
+    fold_child(&mut state.children, id, (title.as_deref(), parent.as_deref()), *live, record.at);
 }
 ```
 
-and the `Terminal` arm sets `child.live = false` for every child after setting the outcome (`ended` unchanged). `fold_child`: find by id; when found set `live`, set `ended = true` when `!live`, and replace the title only by a `Some`; else push `NativeChild { id, title, live, ended: !live, first_seen: at }`. Skeleton test beside the fold tests (`index_tests.rs`): `a_child_is_folded_and_ends_with_the_invocation` (events `Child{c1, "a", true}`, `Child{c1, None, false}`, `Child{c2, None, true}`, `Terminal`: `[c1 "a" live false ended true, c2 live false ended false]`, c1's `first_seen` the time of its first event). `commands/subagents/wait/native_contract_tests.rs` builds a `NativeUnitState` literal: `children: Vec::new()`. Search every `read_events` caller for a position assumption, as for `Throttled` (`mistakes/codex-worker-briefing.md`, "A New Journal Event the Real Supervisor Refused").
+and the `Terminal` arm sets `child.live = false` for every child after setting the outcome (`ended` unchanged). `fold_child`: find by id; when found set `live` and `ended = !live`, and replace the title and the parent only by a `Some`; else push `NativeChild { id, title, parent, live, ended: !live, first_seen: at }`. Skeleton test beside the fold tests (`index_tests.rs`): `a_child_is_folded_and_ends_with_the_invocation` (events, each `Child{id, title, parent, live}`: `{c1, "a", None, true}`, `{c1, None, None, false}`, `{c2, None, c1, true}`, `Terminal`: `[c1 "a" live false ended true, c2 parent c1 live false ended false]`, c1's `first_seen` the time of its first event), and `a_child_that_runs_again_is_not_ended` (c1 live, not live, live: `ended` false; not live again: `ended` true). `commands/subagents/wait/native_contract_tests.rs` builds a `NativeUnitState` literal: `children: Vec::new()`. Search every `read_events` caller for a position assumption, as for `Throttled` (`mistakes/codex-worker-briefing.md`, "A New Journal Event the Real Supervisor Refused").
 
 The journal's own full condition (`store.rs::append` refuses a non-settlement event past `MAX_RECORD_BYTES - SETTLEMENT_RESERVE_BYTES`, and `supervisor/session.rs::persist` then ends the run) ends the unit as a failure; it is no family matter. The family record flags only a child with a start and no end and the provider log's cap marker (NS5).
 
@@ -400,18 +426,21 @@ impl Children {
 
 ```rust
 Incoming::Notification { method, params } => {
-    self.on_notification(&method, &params);
+    // `on_notification` (`acp/prompts.rs`) returns the usage-snapshot actions.
+    let mut actions = self.on_notification(&method, &params);
     // Child sessions and per-call usage on this worker's stream (NS5, NS7, NS8).
-    let turn = self.slots.first().map(|slot| slot.turn_id.clone());
+    // The flag: usage snapshots of the turn are journaled already.
+    let turn = self.slots.first().map(|slot| (slot.turn_id.clone(), !slot.usage.is_zero()));
     let lane = (self.config.model.clone(), self.config.effort.clone());
-    self.children.on_notification(
+    actions.extend(self.children.on_notification(
         &self.session_id,
-        turn.as_deref(),
+        turn.as_ref().map(|(id, snapshots)| (id.as_str(), *snapshots)),
         (&lane.0, &lane.1),
         &method,
         &params,
         no_throttle_marker,
-    )
+    ));
+    actions
 }
 ```
 
@@ -419,10 +448,21 @@ Incoming::Notification { method, params } => {
 
 ```rust
 // NS7: per-call figures of the worker's own session replace the answer's total.
-if let Some(usage) = wire::usage(value).filter(|_| !self.children.own_calls_counted(turn_id)) {
+if let Some(usage) = wire::usage(value).filter(|_| !self.children.own_calls_counted(&slot.turn_id)) {
 ```
 
-and the `Usage` literal takes `child: None`.
+and the one `Usage` literal, in `usage_action` (same file; `completion_events` and the snapshot arm of `acp/prompts.rs` both call it), takes `child: None`. `completion_events` journals only what the answer adds to the usage snapshots of the turn (`slot.usage`, filled from `usage_update` in `acp/prompts.rs`); the arm below suppresses the snapshots themselves once per-call rows came first.
+
+`acp/prompts.rs::on_notification`, first line of the `wire::Update::Usage(snapshot)` arm:
+
+```rust
+// NS7: per-call rows came first and count this turn; a snapshot would count it again.
+if self.children.own_calls_counted(&slot.turn_id) {
+    return Vec::new();
+}
+```
+
+**One source per turn (NS7).** The worker's own tokens of a turn can reach the stream in three forms: `usage_update` snapshots (cumulative over the turn, journaled as deltas at the stage base), per-call `token_usage` rows (constructed, never observed) and the figure of the prompt's answer. The form that reports first owns the turn. Snapshots first: they and the answer's remainder count, as at the stage base, and the turn's per-call rows are dropped. Per-call rows first: they count, and the turn's snapshots and the answer's figure are dropped. Per-call rows of a child session are another session's and always count.
 
 `acp/close.rs`, `AcpMachine::on_deadline`, between `let mut actions = vec![Action::Persist(NativeEvent::DeadlineExpired)];` and `actions.extend(self.cancel_and_grace());` (the cancel path of `on_cancel` is unchanged; NS9 names the deadline):
 
@@ -443,15 +483,18 @@ pub(super) struct Children {}
 
 impl Children {
     /// Actions for one notification. `parent`: the worker's session id, empty
-    /// before `session/new` answered; `turn`: the oldest outstanding prompt's turn id;
+    /// before `session/new` answered; `turn`: the oldest outstanding prompt's turn id, and
+    /// whether usage snapshots of that turn are journaled already (the worker's own
+    /// per-call rows of the turn then count nothing);
     /// `lane`: the worker's (model, effort), written on its per-call `Usage` events.
     /// Inert: does what the tree does at 62beb743c until replaced by stage native-subagents.
-    pub(super) fn on_notification(&mut self, parent: &str, turn: Option<&str>, lane: (&str, &str),
+    pub(super) fn on_notification(&mut self, parent: &str, turn: Option<(&str, bool)>, lane: (&str, &str),
         method: &str, params: &Value, classify: fn(Option<&str>, &str) -> bool) -> Vec<Action> {
         let _ = (parent, turn, lane, method, params, classify);
         Vec::new()
     }
-    /// Per-call usage of the worker's own session was persisted for `turn`.
+    /// Per-call usage of the worker's own session was persisted for `turn`: its usage
+    /// snapshots (`acp/prompts.rs`) and its answer's figure (`acp/answers.rs`) count nothing.
     /// Inert: does what the tree does at 62beb743c until replaced by stage native-subagents.
     pub(super) fn own_calls_counted(&self, turn: &str) -> bool {
         let _ = turn;
@@ -512,18 +555,20 @@ The line's text (stage native-subagents writes it): `children: ` then each child
 
 ```rust
 /// NS3: one line per native provider a running stage licenses, e.g.
-/// `codex subagents: off: no probe yet; run 'loom subagents probe --provider codex'`.
+/// `codex subagents: off: no probe yet; the daemon starts one at the first codex unit it admits`.
 #[serde(default, skip_serializing_if = "Vec::is_empty")]
 pub native_subagents: Vec<String>,
 ```
 
-Literals take `Vec::new()`. `orchestrator/core/stage_executor.rs` (stage dispatch), where `codex_lane_unavailable` is filled: `native_subagents: crate::native_worker::subagent_gate::state_lines(&licensed)`, where `licensed` lists `Provider::Codex` when a stage that is neither completed nor skipped lists codex in `implementers`, and `Provider::Agy` likewise (the conditions the two lane notes use). Rendering: `scheduling_report.rs` gains `#[path = "scheduling_report_subagents.rs"] mod subagents;` and, in `alerts`, after `alerts.extend(agy::agy_lane_alert(&report));`, the line `alerts.extend(subagents::subagent_alerts(&report));`. New file `orchestrator/scheduling_report_subagents.rs` (stage native-subagents): `pub(super) fn subagent_alerts(report: &SchedulingReport) -> Vec<Alert>`, returning `Vec::new()`, with the doc line `/// Inert: no line until replaced by stage native-subagents.` `scheduling_report::alerts` feeds `loom status` (text, TUI and web: `commands/status.rs`, `commands/status/ui/tui/app.rs`, `commands/status/web/model.rs`), so the lines reach every status surface.
+Literals take `Vec::new()`. `orchestrator/core/stage_executor.rs` (stage dispatch), where `codex_lane_unavailable` is filled: `native_subagents: crate::native_worker::subagent_gate::state_lines(&licensed)`, where `licensed` lists `Provider::Codex` when a stage that is neither completed nor skipped lists codex in `implementers`, and `Provider::Agy` likewise (the conditions the two lane notes use). Rendering: `scheduling_report.rs` gains `#[path = "scheduling_report_subagents.rs"] mod subagents;` and, in `alerts`, after `alerts.extend(agy::agy_lane_alert(&report));`, the line `alerts.extend(subagents::subagent_alerts(&report));`. New file `orchestrator/scheduling_report_subagents.rs` (stage native-subagents): `pub(super) fn subagent_alerts(report: &SchedulingReport) -> Vec<Alert>`, returning `Vec::new()`, with the doc line `/// Inert: no line until replaced by stage native-subagents.` `scheduling_report::alerts` feeds `loom status` (text, TUI and web: `loom/src/commands/status.rs`, `commands/status/ui/tui/app.rs`, `commands/status/web/model.rs`), so the lines reach every status surface.
 
 ## 12. Operator checks after the install
 
 No stage can run these: the changed launch exists only in the worktree's build, a stage session holds no provider credentials, and a host job has no network.
 
-1. The daemon probes a native provider by itself at the first unit it admits for that provider (NS3), so the first check is to read the result: `loom status` shows `<provider> subagents: on` or `off` with the reason, and `<loom home>/native-probes/<provider>.json` holds the verdict, reasons and children. To probe by hand or again, run `loom subagents probe --provider codex` or `loom subagents probe --provider agy`.
-2. On a pass, start one Codex unit and one agy unit whose brief tells the worker to hand a piece to a subagent. Read `loom subagents status --worker <provider>:<unit>` for `subagents: on` and the `children:` line; `loom status` for `<provider> subagents: on`; `loom usage --stage <stage>` for the children's tokens and no "reported no token figures" line; the unit's review brief for "## Subagents of this unit".
-3. On a fail, compare `<loom home>/native-probes/<provider>-capture.jsonl` with the constructed fixtures in `loom/src/native_worker/machine/children_tests.rs`, `loom/src/native_worker/acp/children_tests.rs` and `loom/src/tokens/children_tests.rs`: each difference of form (present, `null`, absent, a field name) is the input of the fix.
-4. Compare the Codex feature name the launch uses (worker s1's report) with `codex features list`.
+1. The daemon probes a native provider by itself at the first unit it admits for that provider (NS3), so the first check is to read the result: `loom status` shows `<provider> subagents: on` or `off` with the reason, and `<loom home>/native-probes/<provider>.json` holds the verdict, reasons and children. A verdict `not_run` (network, quota, login) is tried again by the daemon after 6 hours. To probe by hand or again, run `loom subagents probe --provider codex` or `loom subagents probe --provider agy`.
+2. With Codex off, start one Codex unit and search its rollout for `spawn_agent`: the tool list must not hold it.
+3. On a pass, start one Codex unit whose brief tells the worker to hand a piece to a subagent (Codex tells its model not to start one unasked). Read `loom subagents status --worker codex:<unit>` for `subagents: on` and the `children:` line; `loom status` for `codex subagents: on`; `loom usage --stage <stage>` for the children's tokens and no "reported no token figures" line; the unit's review brief for "## Subagents of this unit". The same for agy once a version of it passes.
+4. For agy 1.6.2 the expected record is a fail with the reason `this agy version has no subagent reporting`, written without a paid run.
+5. On a fail, compare `<loom home>/native-probes/<provider>-capture.jsonl` with the constructed fixtures in `loom/src/native_worker/machine/children_tests.rs`, `loom/src/native_worker/acp/children_tests.rs` and `loom/src/tokens/children_tests.rs`: each difference of form (present, `null`, absent, a field name) is the input of the fix.
+6. After a Codex update, run `codex debug prompt-input -c agents.enabled=false --disable multi_agent --disable multi_agent_v2 x` (no model run): its output must not hold `multi_agent_role`.

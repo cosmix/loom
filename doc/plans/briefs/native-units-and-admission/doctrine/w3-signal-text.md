@@ -19,9 +19,15 @@ DOC2 for the native text of the stage signal: the Codex and agy Implementers sec
 - `loom/src/orchestrator/signals/format/codex_golden_tests.rs`, `loom/src/orchestrator/signals/format/agy_tests.rs`
 - `loom/src/orchestrator/signals/native_doctrine_contract_tests.rs`, `agy_lane_contract_tests.rs`, `allocation_contract_tests.rs` (one test), `tests_cache.rs` (three tests), all under `loom/src/orchestrator/signals/`
 - `loom/src/orchestrator/signals/routing_signal_contract_tests.rs` (deleted)
+- `loom/src/orchestrator/signals/effort_doctrine_contract_tests.rs` (deleted)
+- `loom/src/orchestrator/signals/tests_doctrine_gate.rs` (one test deleted)
+- `loom/src/orchestrator/signals/format/helpers.rs` (one sentence of `format_subagent_timeout_section`)
+- `loom/src/orchestrator/signals/types.rs`, `generate.rs` and `recovery_sections.rs` (the no-unit-queue flag, step 10)
 - `loom/src/models/stage/implementers.rs` (doc comments only; outside the doctrine territory of rule 2, named by the plan owner)
 
-The stage's main agent removes the `mod routing_signal_contract_tests;` line from `signals/mod.rs` before you start. Do not edit `signals/mod.rs` or `format/mod.rs`.
+The stage's main agent removes the `mod routing_signal_contract_tests;` and `mod effort_doctrine_contract_tests;` lines from `signals/mod.rs` before you start. Do not edit `signals/mod.rs` or `format/mod.rs`.
+
+At HEAD the section text differs from 62beb743c: the fix bullet reads `{upper} TAKES NO FIXES`, the verification bullet already says the daemon starts the stage's gate, the tier wording names luna and astra conditions, and the `at most 6 running workers` text and the `MAX_ACTIVE_PER_STAGE` test lines are gone from `codex_native.rs` (the constant no longer exists).
 
 ## Read first (62beb743c)
 
@@ -76,9 +82,9 @@ pub(super) fn push_unavailable_fallback(content: &mut String, provider: &str, re
   (`--file <path>` for a longer text; at most 16384 bytes; `steer` reaches the running turn, `next-turn` waits for it to end; repeat a message only with the identical id and text; ledger line `message <message-id> accepted for <invocation id>`), and
   `loom subagents cancel --worker {provider}:<unit-id> --invocation <invocation id> --reason <text>`
   (ledger line `cancel requested for <invocation id>`). Both are refused for an invocation that is not the unit's running one.
-- {name} workers may use subagents of their own only while a probe of {name} has passed on this installation (the daemon runs it at {name}'s first unit; `loom subagents probe --provider {provider}` runs it by hand): `loom subagents status` shows whether they are on and, when off, the reason. What those subagents wrote is reviewed with the unit, and their tokens are counted with its.
+- SUBAGENTS OF A {name} WORKER are switched on only while a probe of {name} has passed on this installation (the daemon runs it at {name}'s first unit; `loom subagents probe --provider {provider}` runs it by hand): `loom subagents status` shows the state and, when off, the reason. A program that cannot switch its subagents off may still use them then, counted in the unit's total. What a worker's subagents wrote is reviewed with the unit, and their tokens are counted with its.
 - BLAST RADIUS: {name} workers get no git and no `.loom/`; the read-only `.git` enforces it. While any worker of the stage runs, or its processes could not be proven stopped, `loom stage reset`, `loom stage retry` (even with `--force`), `loom stage skip`, `loom stage commit`, `loom check` and `loom stage complete` are refused, naming the worker: cancel it and wait for its terminal record first.
-- VERIFICATION NEVER GOES TO {upper}: {provider} subagents implement and report, never verify, commit, or run `loom stage complete`. The gate is the orchestrator's single `loom check` (integration-verify keeps its own gate); YOU own the six-dimension review and commit at the end of the stage through `loom stage commit` - never take a {provider} agent's word its own work is correct, and never have {provider} review its own output.
+- VERIFICATION NEVER GOES TO {upper}: {provider} subagents implement and report, never verify, commit, or run `loom stage complete`. The gate is the stage's gate, which the daemon starts when the last worker returns (integration-verify keeps its own gate); YOU own the six-dimension review and commit at the end of the stage through `loom stage commit` - never take a {provider} agent's word its own work is correct, and never have {provider} review its own output.
 
 ```
 
@@ -112,9 +118,21 @@ Workflow fan-out spawns CLAUDE subagents only: the native lanes (codex and agy) 
 At 30ecfcef1 `agy.rs` builds its model names from the constants `AGY_MODEL_HELIUM`, `AGY_MODEL_NEON` and `AGY_MODEL_CARBON` in `push_short_form` (194 lines); the function goes with step 4, and an import it alone used goes with it.
 9. Search the signals tree afterwards for `--provider`, `--after`, `xhigh`, `gpt-6`, `gemini-`, `MAX_ACTIVE_PER_STAGE`, `UNIT_DEADLINE_MS`. A constant or import left unused in a file you own is removed; one in another file is reported.
 
+10. **Stages without units.** Add `pub no_unit_queue: bool` to `EmbeddedContext` (`types.rs`) with a doc comment: the stage has no units, so it has no queue and no native lane. `generate.rs`, beside the line that copies `stage.implementers`, sets it to `stage.unit_record.units.is_empty()`; `recovery_sections.rs::push_semi_stable` does the same. The default is `false`, so a context a test builds with `..EmbeddedContext::default()` renders the full section. In `semi_stable.rs::push_implementer_lanes`, when `no_unit_queue` is set, each licensed native lane renders only its heading (`## Codex Implementers` or `## Agy Implementers`), a blank line and:
+
+    ```text
+    This stage has no unit queue: the Codex lane is not available; give the work to Claude workers.
+    ```
+
+    (`agy` in place of `Codex` for the agy heading). Pin it in `tests_cache.rs` with `a_stage_without_units_has_no_native_lane`: with `no_unit_queue: true` and both lanes licensed, the signal holds the two sentences and neither `THE DAEMON STARTS` nor `loom subagents watch --queue`.
+11. **The wait sentence.** In `format/helpers.rs::format_subagent_timeout_section` delete `(and for native workers)` and add after the sentence that ends `never issue another watch.` this one: `In a stage whose signal lists units, the queue watch (loom subagents watch --queue) is the wait, run again after each batch.` with the command in backticks. The file holds 394 lines: add no line beyond the sentence.
+12. **Two pins of the deleted text.** Delete `effort_doctrine_contract_tests.rs` (it requires `--effort high` in the Codex section). Delete `codex_job_doctrine_pins_sizing_and_brief_handoff` from `tests_doctrine_gate.rs`, with the `UNIT_DEADLINE_MS` import that only it uses.
+
 ## Check
 
 ```bash
+cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::tests_doctrine_gate
+cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::format::helpers
 cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::format
 cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::agy_lane_contract_tests
 cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::native_doctrine_contract_tests
@@ -132,7 +150,7 @@ wc -l loom/src/orchestrator/signals/format/native_doctrine.rs loom/src/orchestra
 - `Implementers::is_mixed` loses its two signal callers; it stays (plan tests call it).
 - Plan 3's units section (owned by w1) and this section appear in one signal; they must not repeat each other: this text never says what the queue prints.
 - `native-lane` may already have deleted `MAX_ACTIVE_PER_STAGE`: the test `native_text_constants_match_the_runtime` in `codex_native.rs` goes with the file.
-- An integration-verify or knowledge stage that lists codex or agy gets this text too and starts nothing: after this plan no session starts a native unit. Report whether any signal path still renders a lane section for such a stage.
+- A stage without units has no native lane: step 10 renders one line in place of this section, so no session is told the daemon starts units that do not exist.
 
 ## Report
 

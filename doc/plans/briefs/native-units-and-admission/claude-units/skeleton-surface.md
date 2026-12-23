@@ -75,8 +75,8 @@ use super::queue::UnitQueue;
 /// Seconds after its claim before a token with no bound start is given back
 /// (no start row of its agent type) or its entry becomes unbound (one exists).
 pub const CLAIM_GRACE_SECS: i64 = 120;
-/// The most of a worker transcript the binding reads.
-pub const MAX_HEAD_BYTES: u64 = 64 * 1024;
+/// The most of a worker transcript the binding reads to find the prompt row.
+pub const MAX_HEAD_BYTES: u64 = 256 * 1024;
 
 /// One start row bound to a claimed token.
 #[derive(Debug, Clone, PartialEq)]
@@ -101,6 +101,8 @@ pub enum ClaudeEnd {
     /// The lifecycle record says it succeeded, or its transcript holds a handback.
     /// For an unbound entry: every unbound start row of its agent type has ended.
     Returned,
+    /// Its transcript ends on an API error, or it left no stop, no handback and
+    /// no transcript growth.
     Failed(String),
     Cancelled(String),
     /// Its start row belongs to a session that no longer holds the stage (CU4);
@@ -118,15 +120,16 @@ pub struct BindReport {
     pub give_backs: Vec<String>,
     /// Entries that become unbound this tick.
     pub unbound: Vec<UnboundStart>,
-    /// Agent ids of start rows past the grace whose first row could not be read
+    /// Agent ids of start rows past the grace whose prompt row could not be read
     /// or named no token; the daemon logs each.
     pub unread_rows: Vec<String>,
     /// Started Claude entries whose worker ended, by unit id.
     pub ended: Vec<(String, ClaudeEnd)>,
 }
 
-/// Reads the stage's start rows of `loom_session_id`, the claimed tokens and the
-/// worker transcripts; never writes the queue or a token.
+/// Reads the stage's start rows of `loom_session_id`, the tokens and the worker
+/// transcripts. It never writes the queue; the one token it moves is an admitted
+/// one whose worker already runs (a start later than the give-back), which it claims.
 pub fn bind_starts(
     work_dir: &Path,
     stage_id: &str,
@@ -160,8 +163,16 @@ Stage `dispatch` calls, once per tick for each executing daemon-run stage with a
 `loom/src/cli/dispatch.rs`, `dispatch_hook`:
 
 ```rust
-        HookCommands::UnitClaim => hook::unit_claim::unit_claim(),
+        HookCommands::UnitClaim => unit_claim(),
 ```
+
+with the import at the top of the file, beside `use crate::commands::hook::idle_stop::emit_idle_stop;`:
+
+```rust
+use crate::commands::hook::unit_claim::unit_claim;
+```
+
+Import the function and call it bare. The path form `hook::unit_claim::unit_claim()` gives the source graph no edge from `dispatch_hook`, and the `reachable` check of stage `claude-units` needs that edge; `cli/dispatch.rs` is not in that stage's files.
 
 `loom/src/commands/hook/mod.rs`: `pub mod unit_claim;` in name order. New file `loom/src/commands/hook/unit_claim.rs`:
 
@@ -223,6 +234,8 @@ pub(super) fn unit_stop_reason(_work_dir: &Path, _stage_id: &str, _scratch: &Own
 
 ```rust
 //! CU5: what a stage's queue says to its session.
+use chrono::{DateTime, Utc};
+
 use super::queue::UnitQueue;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -230,12 +243,13 @@ pub enum QueueAnswer {
     /// The admitted, unclaimed Claude units, one spawn line each.
     Admitted(Vec<String>),
     Drained,
-    /// One line per entry exhausted, undecided or held.
+    /// One line per entry that is exhausted, undecided, held, cannot start, or
+    /// cannot go on because its ended worker's processes are not proven stopped.
     Decide(Vec<String>),
 }
 
 /// Pure: what the queue says now, or None while it still moves without the session.
-pub fn answer(_queue: &UnitQueue, _admitted: Vec<String>) -> Option<QueueAnswer> {
+pub fn answer(_queue: &UnitQueue, _admitted: Vec<String>, _now: DateTime<Utc>) -> Option<QueueAnswer> {
     todo!("replaced by stage claude-units")
 }
 ```
@@ -261,13 +275,14 @@ and in `execute`, the `Watch` arm binds `queue` and passes `queue` into `wait::W
 
 `WatchRequest` is built only in `commands/subagents/mod.rs` at 3d7d3271f (`rg -F "WatchRequest {"`).
 
-## 6. Two visibility changes the stage's workers call
+## 6. Three visibility changes the stage's workers call
 
 - `loom/src/subagent_lifecycle/claude_running.rs`: `fn proven_transcript` becomes `pub(crate) fn proven_transcript` (`units::bind` proves a transcript path as the lifecycle classifier does).
+- `loom/src/subagent_lifecycle/claude_running.rs`: `fn recently_active` becomes `pub(crate) fn recently_active` (`units::bind` ends a worker that left no evidence and went silent; `unpaired_start_bound` is `pub(crate)` already).
 - `loom/src/commands/hook/reviewer_model.rs`: `fn resolve_for` becomes `pub(crate) fn resolve_for` (`unit_claim`, the watch and the Stop rule pass the reviewer pair to `token::spawn_line`).
 
 No other stage owns either file in this plan's stage map.
 
 ## 7. Nothing else
 
-The hook script `loom-hooks/_unit_queue.sh`, its `HOOK_UNIT_QUEUE` constant and `LOOM_HOOKS` row, and `commands/subagents/wait/queue.rs` (the watch's loop, `run_queue`) are stage claude-units' own files; no contract calls into them and no other stage calls them, so the skeleton writes none of them. A contract of the stage names no constant or helper of those files.
+The hook script `loom-hooks/_unit_queue.sh`, its `HOOK_UNIT_QUEUE` constant and `LOOM_HOOKS` row, `units/bind/ends.rs` (the transcript readers, worker g-worker-ends) and `commands/subagents/wait/queue.rs` (the watch's loop, `run_queue`) are stage claude-units' own files; no contract calls into them and no other stage calls them, so the skeleton writes none of them. A contract of the stage names no constant or helper of those files.

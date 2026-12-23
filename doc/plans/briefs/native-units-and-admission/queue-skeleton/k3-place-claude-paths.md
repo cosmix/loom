@@ -6,7 +6,7 @@ Read `doc/plans/briefs/native-units-and-admission/common.md` (rule 10, SK1 to SK
 
 ## Goal
 
-SK8 for stage `admission`'s placement (types and two accessors real, functions stubs), and the two visibility changes stages `throttle-signals` and `claude-units` call (merge list S2). A floor-lane copy job: every declaration is written out in the surfaces; no design choice is open.
+SK8 for stage `admission`'s placement (types and two accessors real, functions stubs), and the visibility changes stages `throttle-signals` and `claude-units` call (merge list S2 and the `claude_running.rs` row). A floor-lane copy job: every declaration is written out in the surfaces; no design choice is open.
 
 ## Files you own
 
@@ -24,7 +24,7 @@ SK8 for stage `admission`'s placement (types and two accessors real, functions s
 ## What to build
 
 1. `place.rs`: the surface's file as written, including its `use` lines and doc comments. Real bodies: `PlaceView::of` and `PlaceView::of_mut` (a `match` on `Implementer` with no `_` arm). Every other function: `todo!("replaced by stage admission")`, each unread parameter named with a leading underscore (`_entry`, `_licensed`, `_snapshot`, `_provider`, `_reading`, `_now`, `_shift_percent`, `_lane_available`, `_count`, `_state`, `_view`; a `&self` method needs none). Derives as the surface gives them; `Placement` is `Copy, Eq` (merge list S4). No test module line and no `place_tests.rs`: stage `admission` adds them.
-2. `claude_running.rs`: replace the body of `proven_transcript` by the call to a new `pub(crate) fn proven_path<'a>(path: &'a Path, parent_session_id: &str, agent_id: &str) -> Option<&'a Path>` holding the old checks, as section 3 of the throttle-signals surface writes it; make `proven_transcript` `pub(crate)` (claude-units surface section 6). Doc comments as in the surface.
+2. `claude_running.rs`: replace the body of `proven_transcript` by the call to a new `pub(crate) fn proven_path<'a>(path: &'a Path, parent_session_id: &str, agent_id: &str) -> Option<&'a Path>` holding the old checks, as section 3 of the throttle-signals surface writes it; make `proven_transcript` `pub(crate)` (claude-units surface section 6); `fn recently_active` in the same file becomes `pub(crate) fn recently_active`, nothing else. Doc comments as in the surface.
 3. `reviewer_model.rs`: `fn resolve_for` becomes `pub(crate) fn resolve_for`. Nothing else.
 
 ## Tests to write

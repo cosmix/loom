@@ -59,10 +59,10 @@ cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::tests_mo
 cargo test --manifest-path loom/Cargo.toml --lib orchestrator::signals::format::sections_contract_tests
 cargo test --manifest-path loom/Cargo.toml --lib commands::usage::quota::tests
 rustfmt --edition 2021 --check loom/src/orchestrator/signals/format/budget.rs loom/src/orchestrator/signals/format/budget_tests.rs loom/src/orchestrator/signals/format/budget/contract_tests.rs loom/src/orchestrator/signals/budget_contract_tests.rs
-rg -n "CLAUDE_ROUTING|CODEX_ROUTING|BOTH_ROUTING|AGY_ROUTING|routing_line|QUOTA_PRESSURE_PERCENT" loom/src/orchestrator
+rg -n 'CLAUDE_ROUTING|CODEX_ROUTING|BOTH_ROUTING|AGY_ROUTING|(^|[^a-z_])routing_line\(|QUOTA_PRESSURE_PERCENT' loom/src/orchestrator
 ```
 
-The last command must print nothing (`QUOTA_PRESSURE_PERCENT` remains only in `loom/src/quota/pressure.rs`). Run them in the foreground.
+The last command must print nothing (`QUOTA_PRESSURE_PERCENT` remains only in `loom/src/quota/pressure.rs`). It matches the function and its call, and no test name that ends in `routing_line`. Run them in the foreground.
 
 ## Traps
 

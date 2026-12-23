@@ -12,7 +12,7 @@ NS2 (the launch carries the decision), NS5, NS8 and NS9 call sites: the Codex la
 
 - `loom/src/native_worker/boundary/mod.rs`, `boundary/launch_spec.rs`, and the callers of `BoundarySpec::codex`: `boundary/codex_home_tests.rs`, `boundary/read_roots_contract_tests.rs`, `boundary/seatbelt_profile_kernel_tests.rs`, `boundary/seatbelt_profile_kernel_cargo_tests.rs`, `boundary/probe_mac_fixture.rs`
 - `loom/src/native_worker/supervisor/mod.rs`, `supervisor/session.rs`, `supervisor/io.rs`
-- `loom/src/native_worker/acp/mod.rs`, `acp/wire.rs`, `acp/answers.rs`, `acp/close.rs`, `acp/children.rs` (new), `acp/test_support.rs`, `loom/tests/agy_acp_contracts.rs`
+- `loom/src/native_worker/acp/mod.rs`, `acp/wire.rs`, `acp/answers.rs`, `acp/prompts.rs`, `acp/close.rs`, `acp/children.rs` (new), `acp/test_support.rs`, `loom/tests/agy_acp_contracts.rs`
 - `loom/src/native_worker/machine/mod.rs`, `machine/turns.rs`, `machine/children.rs` (new)
 
 ## Read first
@@ -23,7 +23,7 @@ NS2 (the launch carries the decision), NS5, NS8 and NS9 call sites: the Codex la
 
 ## What to build
 
-1. Section 6 as written: `app_server_args` (inert), `BoundarySpec::codex` and `ProviderLaunch::codex` gain a last `subagents: bool`; the five test callers pass `false`; `supervisor/mod.rs::launch_spec` passes `manifest.subagents`. `AcpConfig` gains `pub subagents: bool` last; `supervisor/session.rs::driver_for` sets `subagents: manifest.subagents`; `acp/test_support.rs::config` and `loom/tests/agy_acp_contracts.rs::config` set `false`. `acp/wire.rs::initialize` gains `subagents: bool` with `let _ = subagents;` first and the inert doc line; `on_start` passes `self.config.subagents`.
+1. Section 6 as written: `app_server_args` (inert), `BoundarySpec::codex` and `ProviderLaunch::codex` gain a last `subagents: bool`; put `#[allow(clippy::too_many_arguments)]` on `BoundarySpec::codex`, which then takes 8 arguments; the five test callers pass `false`; `supervisor/mod.rs::launch_spec` passes `manifest.subagents`. `AcpConfig` gains `pub subagents: bool` last; `supervisor/session.rs::driver_for` sets `subagents: manifest.subagents`; `acp/test_support.rs::config` and `loom/tests/agy_acp_contracts.rs::config` set `false`. `acp/wire.rs::initialize` gains `subagents: bool` with `let _ = subagents;` first and the inert doc line; `on_start` passes `self.config.subagents`.
 2. Section 8 (Codex reducer) and section 9 (agy reducer) as written, with one change (S5 a): where the surface passes `crate::units::throttle::classify_text`, pass a private function of the same file:
 
 ```rust
@@ -35,7 +35,7 @@ fn no_throttle_marker(_code: Option<&str>, _text: &str) -> bool {
 ```
 
    one copy in `machine/turns.rs` and one in `acp/mod.rs`. Stage `throttle-signals` replaces the argument with `classify_text` and deletes both.
-3. `acp/answers.rs`: the filtered `wire::usage` line of section 9 and `child: None` in the `Usage` literal. `loom/tests/agy_acp_contracts.rs`: the `Usage` literal at the sentinel `let expected = NativeEvent::Usage {` takes `child: None`.
+3. `acp/answers.rs`: the filtered `wire::usage` line of section 9 (the `Usage` literal of `usage_action` already holds `child: None`, written by worker n1). `acp/prompts.rs`: the three lines at the head of the `wire::Update::Usage` arm (section 9, "One source per turn"); `own_calls_counted` is inert and false, so `acp/tests_usage.rs` passes unchanged. `loom/tests/agy_acp_contracts.rs`: the `Usage` literal at the sentinel `let expected = NativeEvent::Usage {` takes `child: None`.
 4. `acp/close.rs::on_deadline`: the cancel line of section 9. `supervisor/io.rs`: `CAPPED_MARKER` becomes `pub(crate)`.
 
 ## Tests to write
@@ -54,11 +54,13 @@ cargo test --manifest-path loom/Cargo.toml --test agy_acp_contracts
 rg -n "BoundarySpec::codex\(|AcpConfig \{" loom/src loom/tests
 ```
 
-Start after worker n1. The seatbelt and `probe_mac_fixture` files compile only on macOS: edit them by text and confirm each call by reading it.
+Start after worker n1. Workers n2, n3 and n5 edit other files at the same time, and a test target compiles only when all of their edits are in: errors in their files are expected, and a command that cannot pass for that reason is named in your report; the main agent runs it after every worker has returned.
+
+The seatbelt and `probe_mac_fixture` files compile only on macOS: edit them by text and confirm each call by reading it.
 
 ## Traps
 
-- `supervisor/mod.rs` is at 370 lines at 62beb743c; the argument adds one.
+- `supervisor/mod.rs` is at 369 lines at 92a48901c; the argument adds one.
 - An inert body changes no frame loom sends today: the `initialize` frame stays byte-equal.
 
 ## Report

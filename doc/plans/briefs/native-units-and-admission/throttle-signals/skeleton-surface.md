@@ -104,7 +104,7 @@ The file holds 169 lines at 3d7d3271f; this adds about 8. Its tests (`claude_run
 - A transcript that shrank below the saved offset is read again from 0 under the same rule.
 - `claude_rows` returns `Ok` with no signals and the offset it was given when the start row's path is unproven, missing, a symlink or not a regular file. It returns `Err` only for an I/O error after the file was found (for example a symlink swapped in between the stat and the open). The tick logs an `Err` at `warn`, keeps the old offset and goes on to the next worker.
 
-## Contract and test module lines (written by the stage's main agent, not the skeleton)
+## Test module lines (written by the stage's main agent)
 
 Before its workers start, the main agent of `throttle-signals` adds these declarations and creates each named file empty:
 
@@ -112,22 +112,15 @@ Before its workers start, the main agent of `throttle-signals` adds these declar
 // loom/src/native_worker/machine/mod.rs, among the #[cfg(test)] modules
 #[cfg(test)]
 mod tests_throttle;
-#[cfg(test)]
-mod throttle_contract_tests;
 
 // loom/src/native_worker/acp/mod.rs, among the #[cfg(test)] modules
 #[cfg(test)]
 mod tests_throttle;
-#[cfg(test)]
-mod throttle_contract_tests;
 
 // loom/src/units/throttle.rs, at the end
 #[cfg(test)]
 #[path = "throttle_tests.rs"]
 mod tests;
-#[cfg(test)]
-#[path = "throttle_contract_tests.rs"]
-mod contract_tests;
 
 // loom/src/units/throttle_claude.rs, at the end
 #[cfg(test)]
@@ -135,4 +128,6 @@ mod contract_tests;
 mod tests;
 ```
 
-Empty files: `loom/src/native_worker/machine/tests_throttle.rs`, `loom/src/native_worker/machine/throttle_contract_tests.rs`, `loom/src/native_worker/acp/tests_throttle.rs`, `loom/src/native_worker/acp/throttle_contract_tests.rs`, `loom/src/units/throttle_tests.rs`, `loom/src/units/throttle_contract_tests.rs`, `loom/src/units/throttle_claude_tests.rs`.
+The stage's contract files (`loom/src/units/throttle_contract_tests.rs`, `loom/src/native_worker/machine/throttle_contract_tests.rs`, `loom/src/native_worker/acp/throttle_contract_tests.rs`) and their module lines are in the tree already (`units/mod.rs`, `machine/mod.rs`, `acp/mod.rs`). The contract writer fills them; no main agent or worker creates, empties or edits one.
+
+Empty files: `loom/src/native_worker/machine/tests_throttle.rs`, `loom/src/native_worker/acp/tests_throttle.rs`, `loom/src/units/throttle_tests.rs`, `loom/src/units/throttle_claude_tests.rs`.

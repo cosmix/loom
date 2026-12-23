@@ -4,11 +4,11 @@ Read `doc/plans/briefs/native-units-and-admission/common.md` first. This file pi
 
 Conventions: every type derives `Debug, Clone, PartialEq`; a type that is written to a file also derives `Serialize, Deserialize` with `#[serde(deny_unknown_fields)]` on structs and `#[serde(rename_all = "kebab-case")]` on enums; optional fields carry `#[serde(default, skip_serializing_if = "Option::is_none")]`; times are `chrono::DateTime<chrono::Utc>`; fallible functions return `anyhow::Result`. The provider type is the existing `crate::models::stage::Implementer` (`Claude`, `Codex`, `Agy`; kebab-case serde). `crate::native_worker::model::Provider` (`Codex`, `Agy`) stays the native lane's own type; `units::lane::native_provider(Implementer) -> Option<Provider>` converts. The lane type is plan 3's `crate::models::stage::units::Lane`; no file of this plan declares another.
 
-Derives beyond those a declaration below shows (the skeleton writes them): `UnitKind`, `UnitState`, `Verdict`, `AttemptEnd`, `WaitReason` and `ShiftReason` derive `Copy` and `Eq`; `AttemptEnd`, `Worker`, `AttemptRecord` and `QueueEntry` derive `Serialize` and `Deserialize` (they are part of the queue file); `ProviderAdmission` and `AdmissionState` derive `Default` (a fresh state holds `None` everywhere). An optional field that is empty is left out of the file. `Verdict::Undecided` is a check whose confirmation run another writer overlapped three times: the entry is charged nothing, stays pending (it holds the gate) and waits for the stage session, which takes it over with a fix request.
+Derives beyond those a declaration below shows (the skeleton writes them): `UnitKind`, `UnitState`, `Verdict`, `AttemptEnd`, `WaitReason` and `ShiftReason` derive `Copy` and `Eq`; `AttemptEnd`, `Worker`, `AttemptRecord`, `StartRefusal` and `QueueEntry` derive `Serialize` and `Deserialize` (they are part of the queue file); `ProviderAdmission` and `AdmissionState` derive `Default` (a fresh state holds `None` everywhere). An optional field that is empty is left out of the file. `Verdict::Undecided` is a check whose confirmation run another writer overlapped three times: the entry is charged nothing, stays pending (it holds the gate) and waits for the stage session, which takes it over with a fix request.
 
 ## `loom/src/units/lane.rs` (real bodies in the skeleton)
 
-The lane type is plan 3's: `crate::models::stage::units::Lane`, an enum of ten variants (`Haiku`, `Sonnet`, `Opus`, `CodexLuna`, `CodexTerra`, `CodexSol`, `CodexAstra`, `AgyHelium`, `AgyNeon`, `AgyCarbon`) with `as_str`, `provider` and `is_floor`, built by plan 3's stage `compiled-skeleton`. It does not exist at 3d7d3271f. This module declares no lane type and no parser; it adds the order and the table over that enum.
+The lane type is plan 3's: `crate::models::stage::units::Lane`, an enum of ten variants (`Haiku`, `Sonnet`, `Opus`, `CodexLuna`, `CodexTerra`, `CodexSol`, `CodexAstra`, `AgyHelium`, `AgyNeon`, `AgyCarbon`) with `as_str`, `provider` and `is_floor`, built by plan 3's stage `compiled-skeleton`. It exists at 92a48901c in `loom/src/models/stage/units.rs`. This module declares no lane type and no parser; it adds the order and the table over that enum.
 
 ```rust
 use crate::models::stage::units::Lane;
@@ -71,6 +71,9 @@ The model constants are those of `loom/src/codex.rs` and `loom/src/agy/mod.rs` (
 ```rust
 pub const QUEUE_VERSION: u32 = 1;
 pub const MAX_QUEUE_BYTES: u64 = 1_048_576;
+/// Seconds after the first refusal of a native start from which the entry no
+/// longer counts as moving: the watch reports it and a fix request may take it over.
+pub const REFUSED_GRACE_SECS: i64 = 60;
 
 pub enum UnitKind { Implement, Review, Fix, Lead }
 pub enum UnitState { Waiting, Admitted, Started, Ended }
@@ -98,6 +101,14 @@ pub struct AttemptRecord {
     pub evidence: Option<String>,
 }
 
+/// Why the daemon cannot move an entry on.
+pub struct StartRefusal {
+    /// The first refusal of the current run of refusals.
+    pub since: DateTime<Utc>,
+    /// The newest refusal's text, as the session reads it.
+    pub text: String,
+}
+
 pub struct QueueEntry {
     pub id: String,
     pub kind: UnitKind,
@@ -114,7 +125,7 @@ pub struct QueueEntry {
     pub plan_brief: String,
     pub after: Vec<String>,
     pub owns: Vec<String>,
-    /// Plan 3's unit check: `crate::models::stage::checks::AcceptanceCriterion`, string or map form.
+    /// Plan 3's unit check: `crate::models::stage::AcceptanceCriterion` (the `checks` module is private), string or map form.
     pub check: Vec<AcceptanceCriterion>,
     /// Review entries: the files to review; None is an unscoped round.
     pub scope: Option<Vec<String>>,
@@ -125,6 +136,13 @@ pub struct QueueEntry {
     pub state: UnitState,
     pub held: bool,
     pub ready_since: Option<DateTime<Utc>>,
+    /// Why the entry stands still for a reason outside the queue: its native start
+    /// is refused or its brief cannot be read, the stage's unit-claims record cannot
+    /// be read, or (state Started) its native worker ended and its processes are not
+    /// proven stopped. Cleared when the reason is gone or the worker started.
+    pub refused: Option<StartRefusal>,
+    /// When the worker started; for a native entry in Admitted, when its start was
+    /// decided, which is before its invocation is created.
     pub started_at: Option<DateTime<Utc>>,
     pub worker: Option<Worker>,
     pub verdict: Option<Verdict>,
@@ -135,6 +153,8 @@ pub struct UnitQueue {
     pub v: u32,
     pub stage_id: String,
     pub unscoped_review_queued: bool,
+    /// Set when every writer entry has passed and no review entry is out;
+    /// cleared by whoever adds or takes over a writer entry afterwards.
     pub drained_at: Option<DateTime<Utc>>,
     pub units: Vec<QueueEntry>,
 }
@@ -189,6 +209,8 @@ pub fn write(work_dir: &Path, stage_id: &str, token: &ClaimToken) -> Result<()>;
 pub fn admitted(work_dir: &Path, stage_id: &str) -> Result<Vec<ClaimToken>>;
 pub fn claimed(work_dir: &Path, stage_id: &str) -> Result<Vec<ClaimToken>>;
 ```
+
+`write` first removes `claimed/<unit-id>.json` when it exists: a token of an earlier attempt never reads as a live claim of the next one.
 
 `prompt_head` returns exactly:
 
@@ -274,6 +296,9 @@ pub struct Waits {
     pub agy: ProviderWaits,
 }
 
+/// `plan_id` is everywhere the `[plan]` table's `plan_id` of the work directory's
+/// config.toml, the id the daemon holds as `config.plan_id`; never the run id
+/// `plan_stats::identity` builds from it.
 pub fn load(work_dir: &Path, plan_id: &str) -> Result<Waits>;      // <work_dir>/units/waits.json; zeros when absent or of another plan
 pub fn note_stage_wait(work_dir: &Path, plan_id: &str, secs: u64) -> Result<()>;
 pub fn note_worker_wait(work_dir: &Path, plan_id: &str, provider: Implementer, reason: WaitReason, secs: u64) -> Result<()>;
@@ -298,4 +323,6 @@ In `NativeUnitState`, one field, set by `index_fold::fold` from the newest `Thro
 pub throttle: Option<(DateTime<Utc>, bool)>,
 ```
 
-`model.rs` holds 385 lines at 3d7d3271f against a limit of 400. The skeleton worker measures it at the stage base and, when the two additions would pass the limit, first moves the `impl NativeEvent` block into a sibling file by the `#[path = "..."] mod` pattern the directory already uses (`index.rs`, `admission.rs`, `store.rs`).
+A test or contract outside stage `native-lane` never writes a `NativeUnitState { .. }` literal: that stage deletes the field `after` in a worktree beside the others, and a literal must name it at the stage base. It builds a state with `crate::native_worker::index::fold(manifest, &events)` and assigns the fields it needs.
+
+`model.rs` holds 384 lines at 92a48901c against a limit of 400. The skeleton worker measures it at the stage base and, when the two additions would pass the limit, first moves the `impl NativeEvent` block into a sibling file by the `#[path = "..."] mod` pattern the directory already uses (`index.rs`, `admission.rs`, `store.rs`).

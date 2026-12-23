@@ -23,8 +23,8 @@ NS2/NS3 surfaces (gate and probe: types real, bodies stubs, three inert), NL1's 
 ## What to build
 
 1. `native_worker/mod.rs`: `pub mod subagent_gate;` and `pub mod subagent_probe;` in name order. Both files as section 3 and 4 write them. Inert, with `replaced by stage native-subagents` in the doc comment (merge list S3): `launch_decision` (off, `"no probe yet"`), `state_lines` (`Vec::new()`), `subagent_probe::ensure_probed` and `subagent_probe::audit_unit` (empty bodies). Every other body `todo!("replaced by stage native-subagents")` with underscored parameters.
-2. `tokens/mod.rs`: `pub mod children;`. `tokens/children.rs`: section 5; `unreported_units` is inert and returns `0` (doc: `Inert: returns 0 until replaced by stage native-subagent-tokens.`), and `foreign_rollouts` is inert and returns `None`; the other two `todo!("replaced by stage native-subagent-tokens")`.
-3. The native-lane surface: `admission_brief.rs::read_brief` becomes `pub fn read_worktree_brief(work_dir, stage, brief_path, brief_sha256)` with the same body; `canonical_worktree` becomes `pub(super)`; `admission.rs` gains `#[path = "admission_unit.rs"] mod unit;`, `pub use brief::read_worktree_brief;`, `pub use unit::{admit_unit, UnitStart};` and the call-site change in `admit_start`; its `NativeManifest` literal takes `subagents: false, subagents_off: None,`. `admission_unit.rs` as written (`admit_unit`: `todo!("replaced by stage native-lane")`); `admission_unit_tests.rs` holds one doc line.
+2. `tokens/mod.rs`: `pub mod children;`. `tokens/children.rs`: section 5; `unreported_units` is inert and returns `0` (doc: `Inert: returns 0 until replaced by stage native-subagent-tokens.`), and `foreign_rollouts` is inert, with the signature and the inert return value that section 5 gives; the other two `todo!("replaced by stage native-subagent-tokens")`.
+3. The native-lane surface: `admission_brief.rs::read_brief` becomes `pub fn read_worktree_brief(work_dir, stage, brief_path, brief_sha256)` with the same body; `canonical_worktree` becomes `pub(super)`; `admission.rs` gains `#[path = "admission_unit.rs"] mod unit;`, `pub use brief::read_worktree_brief;`, `pub use unit::{admit_unit, UnitStart};` and the call-site change in `admit_start` (its `NativeManifest` literal already holds the two subagent fields, written by worker n1). `admission_unit.rs` as written (`admit_unit`: `todo!("replaced by stage native-lane")`); `admission_unit_tests.rs` holds one doc line.
 4. `commands/subagents/mod.rs`: the `Probe` variant of section 4 beside `Supervise`, `mod probe;`, and the arm `SubagentsCommand::Probe { provider } => finish(probe::run(&provider)?),`; `probe.rs` with `todo!("replaced by stage native-subagents")`. The `queue` flag of claude-units section 5 on `Watch` and passed into `WatchRequest`; `wait/mod.rs`: `pub queue: bool,` and the `todo!("replaced by stage claude-units")` first line of `run`.
 5. `native_view.rs`: the `status_text`, `status_json` and `write_result` lines of section 11. Every manifest of the existing tests has `subagents: false` and no reason, so output is unchanged.
 
@@ -32,7 +32,9 @@ NS2/NS3 surfaces (gate and probe: types real, bodies stubs, three inert), NL1's 
 
 None new beyond what the surfaces pin: `native_cli_view_tests.rs::status_text_and_json_fields` and `result_full_prints_everything` pass unchanged; `admit_start`'s tests pass unchanged (the brief reader moved, its body did not).
 
-Contract files (merge list, "Contract files the skeleton declares"): you declare and create, each with one doc line and its `#[cfg(test)] mod` line in the parent the table names: `loom/src/native_worker/unit_admission_contract_tests.rs`, `loom/src/hooks/guard/relay/control_subagents/fix_request_contract_tests.rs`, `loom/src/native_worker/subagent_gate_contract_tests.rs`, `loom/src/native_worker/subagent_probe_contract_tests.rs`, `loom/src/tokens/discover_children_contract_tests.rs`, `loom/src/commands/usage/codex_scope_children_contract_tests.rs`. The parent files of those lines are yours for that line.
+Contract files (merge list, "Contract files the skeleton declares"): you declare and create, each with one doc line and its `#[cfg(test)] mod` line in the parent the table names: `loom/src/native_worker/unit_admission_contract_tests.rs`, `loom/src/hooks/guard/relay/control_subagents/fix_request_contract_tests.rs`, `loom/src/native_worker/subagent_gate_contract_tests.rs`, `loom/src/native_worker/subagent_probe_contract_tests.rs`, `loom/src/tokens/discover_children_contract_tests.rs`, `loom/src/commands/usage/codex_scope_children_contract_tests.rs`, `loom/src/native_worker/index_children_contract_tests.rs` (declared in `loom/src/native_worker/mod.rs`, not in `index_children.rs`). The parent files of those lines are yours for that line.
+
+`loom/src/native_worker/mod.rs` also holds the line `mod journal_contract_tests;` of this stage's contract writer, who works in this worktree: keep exactly one such line, add it if it is absent, and never create, empty or edit `journal_contract_tests.rs`.
 
 ## Check before reporting
 
@@ -44,11 +46,11 @@ cargo run --manifest-path loom/Cargo.toml -q -- subagents watch --help
 cargo clippy --manifest-path loom/Cargo.toml --lib --tests -- -D warnings
 ```
 
-Start after worker n1.
+Start after worker n1. Workers n2, n3 and n4 edit other files at the same time, and a test target compiles only when all of their edits are in: errors in their files are expected, and a command that cannot pass for that reason is named in your report; the main agent runs it after every worker has returned.
 
 ## Traps
 
-- `loom/src/commands/usage/mod.rs` holds 390 lines at 30ecfcef1 against the limit of 400: the contract module line is the only thing you add there. `loom/src/tokens/mod.rs` gained two `pub(crate) use` lines at 30ecfcef1; put `pub mod children;` among the module lines, in name order.
+- `loom/src/commands/usage/mod.rs` holds 389 lines at 92a48901c against the limit of 400: the contract module line is the only thing you add there. `loom/src/tokens/mod.rs` gained two `pub(crate) use` lines at 30ecfcef1; put `pub mod children;` among the module lines, in name order.
 
 - `native_cli_tests.rs` matches `SubagentsCommand` with a `_` arm; the new variant needs no arm there.
 - An inert stub's doc comment holds the exact words `replaced by stage <id>`: the plan's final search depends on them.

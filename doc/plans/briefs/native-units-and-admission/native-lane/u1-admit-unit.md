@@ -43,14 +43,16 @@ let launch = crate::native_worker::subagent_gate::launch_decision(unit.provider)
 
    In your worktree `launch_decision` is the skeleton's stub: it answers off, `SubagentLaunch { on: false, off_reason: Some("no probe yet") }`; stage `native-subagents` fills it. Do not branch on its answer: write it into the manifest as it comes. Build `NativeManifest { v: 1, stage_id, unit_id, invocation_id: mint_invocation_id()..., owner_session_id: unit.owner_session_id.clone(), workspace_root, brief_path: unit.shown_brief_path.clone(), brief_sha256: sha, model, effort, deadline_secs: NATIVE_DEADLINE_SECS, created_at: Utc::now(), provider, subagents: launch.on, subagents_off: launch.off_reason }` (the last two fields are the skeleton's, read at the stage base) and call `store::create_invocation(work_dir, &manifest, &unit.brief)`, mapping the error with `super::unreadable(&stage.id, &error)`. Return `AdmissionOutcome::Admitted { invocation_id }`, or `AlreadyAdmitted` from step 6.
 
+The daemon stores an `Err` text on the queue entry and the stage session reads it as `- <id>: cannot start: <text>`, so each text is one line that says what is wrong without the surrounding code.
+
 There is no capacity check: the lane holds no count. Whether a unit starts is the unit queue's decision (common.md AD2), and no provider has a count bound by default. Keep every function under 50 lines and the file under 400. Module doc: NL1 and NL2, the lock the caller holds (copy the skeleton's doc of `admit_unit`).
 
 ## Tests (in `admission_unit_tests.rs`)
 
-Copy the fixture of `admission_tests.rs` (`fx`, `agy_fx` or a fixture taking implementers, `end`, `released`). A helper `unit(id, provider, model, effort, brief: &[u8])` builds a `UnitStart` whose `shown_brief_path` is `/attempts/<id>.md` style absolute path under the temp dir and `owner_session_id` `"session-lead"`.
+Copy the fixture of `admission_tests.rs` (`fx`, `agy_fx` or a fixture taking implementers, `end`, `released`). The fixture also holds `crate::user_config::redirect_user_config(<temp dir>.join("config.toml"))` for the whole test, so what the gate reads and records stays under the temp dir. A helper `unit(id, provider, model, effort, brief: &[u8])` builds a `UnitStart` whose `shown_brief_path` is `/attempts/<id>.md` style absolute path under the temp dir and `owner_session_id` `"session-lead"`.
 
 - `a_brief_from_outside_the_worktree_is_admitted`: bytes written nowhere in the worktree; `Admitted`; `brief.md` of the record equals the bytes. Rejects an admission that still reads or contains the brief path.
-- `a_unit_admitted_while_the_gate_answers_off_records_the_reason`: with the skeleton's `launch_decision` (it answers off), the manifest holds `subagents: false` and `subagents_off: Some("no probe yet")`. Rejects an `admit_unit` that ignores the gate or writes fixed values. When stage `native-subagents` has merged first, compare with `launch_decision(Provider::Codex)` called in the test instead of the literal.
+- `a_unit_admitted_while_the_gate_answers_off_records_the_reason`: under the fixture's redirect, call `launch_decision(Provider::Codex)` in the test and compare the manifest's `subagents` with its `on` and `subagents_off` with its `off_reason`. Never compare with a literal reason: stage `native-subagents` changes what the gate answers. Rejects an `admit_unit` that ignores the gate or writes fixed values.
 - `the_manifest_records_the_unit`: `workspace_root` is the canonical worktree, `brief_path` the shown path, `brief_sha256` the bytes' sha, `owner_session_id` the given one, model, effort and provider as given.
 - `an_identical_unit_is_already_admitted_and_a_changed_one_refused`: same `UnitStart` twice gives the same id; another model while running is refused naming the invocation; one record exists.
 - `a_unit_failed_and_released_on_codex_is_admitted_on_agy`: stage licensing Codex and agy; admit on Codex, end it `Failed` and release; the same id on agy (`gemini-helium`, `high`) is `Admitted` with a new invocation. Rejects the unnarrowed check.
@@ -62,7 +64,7 @@ Copy the fixture of `admission_tests.rs` (`fx`, `agy_fx` or a fixture taking imp
 - `an_unlicensed_lane_is_refused`: text `does not license the agy lane`.
 - `an_unverified_stage_is_refused`: copy `unverified_stage_blocks_start`.
 - `an_oversized_non_utf8_or_relative_brief_is_refused`: three cases, nothing written.
-- `seven_units_of_one_stage_are_admitted`: no cap; rejects a leftover `check_capacity`.
+- `seven_units_of_one_stage_are_admitted`: rejects a count of native workers per stage in the lane.
 
 ## Check before reporting
 

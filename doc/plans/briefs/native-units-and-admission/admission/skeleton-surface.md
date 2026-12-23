@@ -49,7 +49,7 @@ In every stub of this file a parameter the body does not read is written with a 
 
 ## `loom/src/units/admission.rs`: additions beside the shared types
 
-The shared types are those of `shared-types.md`: `ProviderAdmission { ceiling: Option<usize>, limit: Option<usize>, cut_from: Option<usize>, last_throttle_at: Option<DateTime<Utc>> }` with `bound() -> Option<usize>` (the lower of `ceiling` and `limit`, None when neither stands), and `AdmissionState { claude, codex, agy }` with `of`/`of_mut`. Stage `admission` adds:
+The shared types are those of `shared-types.md`: `ProviderAdmission { ceiling: Option<usize>, limit: Option<usize>, cut_from: Option<usize>, last_throttle_at: Option<DateTime<Utc>>, grown_at: Option<DateTime<Utc>> }` with `bound() -> Option<usize>` (the lower of `ceiling` and `limit`, None when neither stands), and `AdmissionState { claude, codex, agy }` with `of`/`of_mut`. Stage `admission` adds:
 
 ```rust
 use crate::units::throttle::ThrottleSignal;
@@ -72,14 +72,16 @@ pub struct Ceilings {
 /// One provider's facts from one daemon tick.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ProviderTick {
-    /// AD2: the provider's count after this tick's placement.
+    /// AD2: the provider's entries admitted or started before this tick's
+    /// placement, plus its entries whose worker returned on this tick, plus the
+    /// live children of its native units: the count a signal was seen at.
     pub count: usize,
     /// The start time of each attempt of this provider whose worker returned
     /// on this tick (ended with success, own failure or by throttle; not lost,
     /// not cancelled by a daemon stop). None when the attempt was never bound.
     pub ended_starts: Vec<Option<DateTime<Utc>>>,
-    /// An entry of this provider waits for room: state `waiting`, not held,
-    /// every `after` passed, and placement answered Wait.
+    /// The previous tick left an entry of this provider waiting for room
+    /// (placement answered Wait). False on the first tick after a restart.
     pub waiting_for_room: bool,
 }
 
@@ -139,7 +141,8 @@ pub fn on_throttle(state: &ProviderAdmission, count: usize, at: DateTime<Utc>) -
 /// AD1: one attempt of this provider returned. With a standing limit, a
 /// clean attempt (started, and no lagging signal of this provider at or
 /// after its start) and an entry waiting for room, the limit rises by one;
-/// at `cut_from` it is dropped. Otherwise unchanged. A leading signal never
+/// at `cut_from`, or the ceiling when one stands, it is dropped. Otherwise
+/// unchanged. A leading signal never
 /// holds a limit down: growth reads no quota window.
 pub fn on_clean_end(
     state: &ProviderAdmission,
@@ -151,7 +154,8 @@ pub fn on_clean_end(
 
 /// AD1, recovery by time: with a standing limit, each full hold period
 /// between the later of `last_throttle_at` and `grown_at` and `now` doubles
-/// the limit; at `cut_from` it is dropped. Otherwise unchanged.
+/// the limit; at `cut_from`, or the ceiling when one stands, it is dropped.
+/// Otherwise unchanged.
 pub fn on_quiet_time(state: &ProviderAdmission, now: DateTime<Utc>) -> ProviderAdmission {
     todo!("replaced by stage admission")
 }
@@ -289,7 +293,9 @@ The skeleton writes no file `units/place_tests.rs` and no directory `units/place
 
 These are calls in `dispatch`'s files; stage `admission` builds none of them. They are listed so the two stages agree.
 
-1. **Ceilings before placement.** On each tick read the three ceiling keys into `Ceilings`; `load` the admission state, or `AdmissionState::with_ceilings(&ceilings)` when there is none, and pass it through `apply_ceilings(&state, &ceilings)` before any placement, so a lowered ceiling applies on the tick it is read.
-2. **One count per admission.** Build one `PlaceView` per tick with `provider_view` for each provider (`reading_of(&quota::read_snapshot(work_dir), p)`, `ceilings.shift_percent` as `f64`, the provider's count, `state.of(p)`), and after each `Placement::Admit { lane, .. }` add one to `view.of_mut(lane.provider()).count` before placing the next entry. Without this a bound admits a whole tick's entries past it. Record each `Admit` with `shift: Some(reason)` through `waits::note_shift(work_dir, plan_id, own_provider, reason)`, and each `Wait(Some(reason))` as the reason of that worker's wait (`note_worker_wait`).
+1. **Admission before placement.** On each tick read the three ceiling keys into `Ceilings`; `load` the admission state, or `AdmissionState::with_ceilings(&ceilings)` when there is none or when the file cannot be read (warn once). Then fill `TickFacts` and run `apply_tick` before the view is built and before any placement, so a cut and a lowered ceiling apply on the tick they are read.
+2. **The facts.** `ProviderTick.count` is the provider's queue entries in state `admitted` or `started`, plus its entries in this tick's returned ends, plus its live native children. `waiting_for_room` is true for the providers that left an entry waiting for room on the previous tick (none after a restart). `throttles` holds every lagging signal of the tick, Claude rows and native marks alike; `apply_tick` drops every signal at or before `last_throttle_at`, so the tick passes every signal it reads and filters none.
 3. **Which ends count.** `ProviderTick.ended_starts` holds the start time of every attempt whose worker returned on this tick: ended with success (to its check or to `passed`), with an own failure, or by throttle. A lost attempt (CU4) and an attempt cancelled by a daemon stop are left out: neither shows that the provider answered.
-4. **After placement.** Fill `TickFacts` (`count` from the view after placement, `waiting_for_room` for each provider with an entry of its own that placement answered `Wait`, every lagging signal of the tick), then `apply_tick(&state, &facts)` and `save`. A daemon restart may read a worker's rows again; `apply_tick` drops every signal at or before `last_throttle_at`, so the tick passes every signal it reads and filters none.
+4. **One count per admission.** Build one `PlaceView` per tick from the state `apply_tick` returned, with `provider_view` for each provider (`reading_of(&quota::read_snapshot(work_dir), p)`, `ceilings.shift_percent` as `f64`, the provider's count of admitted and started entries and live children, `state.of(p)`), and after each `Placement::Admit { lane, .. }` add one to `view.of_mut(lane.provider()).count` before placing the next entry. Without this a bound admits a whole tick's entries past it. Record each `Admit` with `shift: Some(reason)` through `waits::note_shift(work_dir, plan_id, own_provider, reason)`, and each `Wait(Some(reason))` as the reason of that worker's wait (`note_worker_wait`), with `plan_id` the `[plan] plan_id` of the config.
+5. **After placement.** `save` the state.
+6. **Retry hold.** An entry whose newest attempt ended `Throttled` is no candidate until `BACKOFF_HOLD_SECS * same_rung_requeues` seconds after that attempt's `ended_at` (60 s, then 120 s); it has `ready_since` set and its wait reason is `WaitReason::WorkingLimit`.

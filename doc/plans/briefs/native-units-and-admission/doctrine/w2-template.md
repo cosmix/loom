@@ -21,6 +21,8 @@ Items DOC1 and DOC2 for `CLAUDE.md.template`, inside sentences that already stan
 
 `AGENTS.md.template` and `loom-hooks/_subagent-preamble.txt` hold no sentinel of this plan (checked with `rg -n -i 'codex|agy|native|wave|routing|loom subagents'` at 62beb743c): leave both.
 
+At HEAD: the Rule 6 bullet is unchanged; its sibling `ONE WORKER PER INDEPENDENT PIECE` bullet stays. The native row's second cell names the luna, astra and carbon conditions and its third cell ends `a failed native unit moves up its own provider's ladder (codex luna, terra, sol, astra; agy helium, neon, carbon); a fix for returned work goes to a Claude worker`; the replacement in step 2 covers that whole cell. The phrases `no lane is first or default` and `one rung up` are not in the template; `gpt-6-luna for mechanical work only` stands in the second cell, which stays. The template is 21,725 bytes against a 21,745 ceiling (`tests_size.rs`): 20 bytes of headroom. The edits of this brief, applied to a copy at 92a48901c, give 21,542 bytes, 183 fewer, so the ceiling holds without a raise and w6 lowers it.
+
 ## Sentinels and replacements
 
 | Sentinel (`rg -nF` in `CLAUDE.md.template`) | At 62beb743c | Pin that covers it | Survives? |
@@ -46,7 +48,7 @@ Items DOC1 and DOC2 for `CLAUDE.md.template`, inside sentences that already stan
 2. Rule 7 native row: keep the first and second cells byte for byte. Replace the third cell (from `` On stages listing codex or agy in `implementers` `` to the closing `|`) by:
 
 ```text
-On stages listing codex or agy in `implementers`, the daemon starts each native unit from its queue on the lane the plan names; the main agent never starts one, and a unit has a 1500 s deadline. A unit whose own attempt fails goes one rung up on its own provider; a fix of returned work goes to a Claude worker through `loom subagents start --unit-id <id> --brief <path>`
+On stages listing codex or agy in `implementers` whose signal lists units, the daemon starts each native unit from its queue on the lane the plan names; the main agent never starts one, and a unit has a 1500 s deadline. A unit whose own attempt fails goes one rung up on its own provider; a fix of returned work goes to a Claude worker through `loom subagents start --unit-id <id> --brief <path>`
 ```
 
    Keep `no lane is first or default` in the cell if plan 1 put it there.

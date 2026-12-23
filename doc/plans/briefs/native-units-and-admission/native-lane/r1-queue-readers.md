@@ -6,7 +6,7 @@ Lane: agy helium, effort high; common.md rule 13 binds you (deletions with liste
 
 ## Goal
 
-Item NL3, part one. Every reader of the native queue outside its definitions goes: `Phase::Queued` arms, `NativeUnitState.after` reads, the tests that build queued records with `create_queued_invocation`, `Predecessor`, `NativeEvent::{Queued, Dequeued}` or `advance_queues`, and the test lines that name `MAX_ACTIVE_PER_STAGE`.
+Item NL3, part one. Every reader of the native queue outside its definitions goes: `Phase::Queued` arms, `NativeUnitState.after` reads, the tests that build queued records with `create_queued_invocation`, `Predecessor`, `NativeEvent::{Queued, Dequeued}` or `advance_queues`.
 
 ## Files you own
 
@@ -14,7 +14,7 @@ Native lane:
 - `loom/src/native_worker/runner_recover.rs`, `runner_repair.rs`, `runner_repair_tests.rs`
 - `loom/src/native_worker/runner_tests.rs`, `store_tests.rs`, `model_tests.rs`, `index_tests.rs`
 - `loom/src/native_worker/supervisor/claim_tests.rs`
-- `loom/src/orchestrator/signals/format/codex_native.rs` (the two test lines only)
+- `loom/src/orchestrator/signals/format/codex_native.rs` (the two test lines only; already changed at the current tree, see item 9)
 
 Outside the territory of `common.md`, moved here by the plan:
 - `loom/src/commands/status/ui/tui/ledger/tokens_jobs.rs`, `tokens_jobs_tests.rs`
@@ -31,8 +31,8 @@ Outside the territory of `common.md`, moved here by the plan:
 6. `model_tests.rs`: delete `codex_queued_event_line_is_unchanged`.
 7. `index_tests.rs`: delete `queued`, `fold_queued_then_dequeued`, `queued_then_terminal_is_terminal`, `a_late_queued_record_never_lowers_the_phase`.
 8. `supervisor/claim_tests.rs`: replace the four chained tests by two over `create_invocation`: `an_admitted_record_awaits_its_supervisor` (`admitted_manifest` gives the manifest) and `a_record_past_admission_is_refused` (append `BoundaryCreated`; the error says `not in the admitted state`). Module doc: `The admitted-record check against records the real store writes.`
-9. `codex_native.rs` test module: the import becomes `use crate::native_worker::ids::NATIVE_DEADLINE_SECS;` and `assert_eq!(MAX_ACTIVE_PER_STAGE, 6);` goes. No other line of the file changes (the doctrine stage owns its text).
-10. `tokens_jobs.rs`, `state_text`: delete the `Phase::Queued` arm and its comment; `tokens_jobs_tests.rs`: delete `queued_job_reads_queued`.
+9. `codex_native.rs`: nothing to do. Its test module already imports only `NATIVE_DEADLINE_SECS` (the fixed cap is gone). Do not edit the file (the doctrine stage owns its text).
+10. `tokens_jobs.rs`, `state_text`: delete the `Phase::Queued` arm and its comment, and the words `time spent queued for a queued one` from the function's doc; `tokens_jobs_tests.rs`: delete `queued_job_reads_queued`.
 11. `wait/native.rs`: in `outcome_for` delete the queued early return and its comment; delete the function `queued_after`; in `active_progress` set `queued_after: Vec::new()`, and give the field the doc `Always empty: the native lane holds no queued unit. Left for plan 5 with wait/mod.rs's queued line.` The field stays because `wait/mod.rs` and `wait/output.rs` read it and stage `claude-units` owns them.
 12. `wait/native_tests.rs`: delete `seed_queued`, `queued_unit_is_active_without_a_stall_clock`, `predecessor_cancel_maps_to_cancelled`, `queued_progress_line_names_predecessors` and the imports only they used.
 13. Delete `loom/tests/queued_native_wait_contracts.rs` (81 lines; an auto-discovered test target, no `Cargo.toml` entry).
