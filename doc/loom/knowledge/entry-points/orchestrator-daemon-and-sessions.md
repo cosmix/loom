@@ -59,7 +59,7 @@
 - `orchestrator/signals/cache.rs` - Stable prefix generation (4 stage-type variants, SHA-256 hash)
 - `orchestrator/signals/format/mod.rs` - Full signal formatting (Manus 4-section KV-cache pattern)
 - `orchestrator/signals/format/sections/{semi_stable,dynamic,recitation}.rs` - section formatters (`sections.rs` declares and re-exports them; the stable prefix is in `cache.rs`)
-- `orchestrator/signals/format/budget.rs` - `## Model Budget` section: fresh quota windows plus one routing line ([Signal Generation](../architecture/signal-generation.md#model-budget-section-formatbudgetrs))
+- `orchestrator/signals/format/budget.rs` - `## Model Budget` section: fresh quota windows, one line per provider ([Signal Generation](../architecture/signal-generation.md#model-budget-section-formatbudgetrs))
 - `orchestrator/signals/format/skills.rs` - Recommended Skills section: per-skill invocations plus one combined `loom-skills` loader call
 - `orchestrator/signals/helpers.rs` - write_signal_file() (disk I/O)
 - `orchestrator/signals/types.rs` - EmbeddedContext, DependencyStatus, SandboxSummary
@@ -241,8 +241,8 @@ Design and limits: [architecture/usage-evidence.md](../architecture/usage-eviden
 
 - `codex_backend.rs` — `codex_lane()` resolves `CodexLane::Native` or `Unavailable(reason)` from CLI discovery and boundary qualification.
 - `native_worker/index.rs` - the only read API for consumers: `stage_disposition`, `unit_state`, `stage_units`, `stage_threads`, `stages`. `store.rs` and `store_io.rs` write the record directory; `model.rs` and `ids.rs` hold the types and constants.
-- `native_worker/admission.rs` (+ `admission_brief.rs`, `admission_chain.rs` for `--after` predecessors) - daemon-side `admit_start`, `accept_message`, `accept_cancel`; called from `orchestrator/core/inbox_drain/worker_control.rs`.
-- `native_worker/runner.rs`, `runner_recover.rs`, `runner_repair.rs` and `runner_chain.rs` (the queue of chained units) - start and settle supervisors. `index_fold.rs` holds the event fold (`index::fold`); `machine/handoff.rs` holds the deadline hand-off turn.
+- `native_worker/admission.rs` (+ `admission_brief.rs`, `admission_unit.rs`, `admission_control.rs`) - daemon-side `admit_unit`, `accept_message`, `accept_cancel`; units come from `orchestrator/core/unit_dispatch.rs`, message and cancel from `inbox_drain/worker_control.rs`.
+- `native_worker/runner.rs`, `runner_recover.rs` and `runner_repair.rs` - start and settle supervisors. `index_fold.rs` holds the event fold (`index::fold`); `machine/handoff.rs` holds the deadline hand-off turn.
 - `native_worker/supervisor/`, `machine/`, `protocol/` - the per-worker loop, the pure reducer and the app-server wire. `boundary/`, `proxy/`, `bridge.rs` - the Linux bubblewrap and macOS Seatbelt boundaries, allowlist proxy and in-boundary forwarder.
 - `commands/subagents/native_start.rs`, `native_control.rs` and `wait/native.rs` - the CLI verbs and the wait binding; `native_worker/gate.rs` - the shared gate; `relay/payload.rs` - the `subagents:control` payload; `loom-control-subagents` - the command pin.
 

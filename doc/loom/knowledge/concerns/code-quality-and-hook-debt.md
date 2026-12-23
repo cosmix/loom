@@ -171,7 +171,7 @@ State after the hook-guards work; the guard behaviour itself is in [Hook System]
 ## Budget and Routing Followups
 
 - **Rounding.** `budget.rs` prints `{:.0}` (half to even) while `under_pressure` compares the raw
-  percent, so 74.6% shows "75% used" with no routing line. Rounding once and comparing the rounded
+  percent, so 74.6% shows "75% used" and shifts nothing. Rounding once and comparing the rounded
   value flips the unfrozen `budget_tests.rs:48` case (74.9, 1801 s, false); decide whether the 75%
   threshold applies to the raw or the displayed value first.
 - **`first_listed()`** (`models/stage/implementers.rs:70`) has only test callers; remove it or mark

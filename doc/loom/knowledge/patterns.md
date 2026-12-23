@@ -51,8 +51,8 @@ When to fan out flat, when to hand a self-contained sub-system to one `loom-lead
 a team of at most 3 typed subagents), when to use a 2-level coordinator→worker hierarchy (leads as
 coordinators), and when to reach for agent teams; the model mix for each; and the file-exclusivity
 rule that makes parallel subagents safe. Also carries the no-verify doctrine subagents inherit.
-Ultracode Workflow fan-out is Claude-only. The main agent starts native Codex workers through
-`loom subagents start`. A plan should prefer one ultracode stage over several parallel sibling
+Ultracode Workflow fan-out is Claude-only. The daemon starts native workers from the stage's unit
+queue. A plan should prefer one ultracode stage over several parallel sibling
 stages doing the same operation on disjoint file sets.
 
 → [Subagent Hierarchy](patterns/subagent-hierarchy.md)

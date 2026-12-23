@@ -1,6 +1,6 @@
 # Stage Exit Recording
 
-> Stage exits: refused commit, idle stop, verdicts, artifact disputes
+> Stage exit records
 
 ## A Stage Session Ends in a State Loom Records
 

@@ -1,6 +1,6 @@
 # Planner Drafts
 
-> Planner draft delete guard: empty .git above the root, fixture traps
+> Draft delete guard and fixture traps
 
 ## Committed guard read an empty .git above the root as a repository
 

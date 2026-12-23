@@ -1,6 +1,6 @@
 # Stage Throughput
 >
-> Slow stage causes and the delivery slips of the throughput plan
+> Slow stages and delivery slips
 
 ## One Stage Took 5.9 Hours for Five Units and 17 Contracts
 
@@ -90,3 +90,93 @@
 **Prevention:** When a guard is exempted from its cap, give it a replacement bound (once per session, or a flag in its marker) and test it across several heartbeat changes. Before trusting a "children quiet" fact, check that the evidence source records the child's start as well as its end.
 
 **Fix:** `subagent_lifecycle/claude_running.rs` pairs `starts.jsonl` rows with journal stop records, so an unpaired start younger than `unpaired_start_bound` makes the session `Active`. The `.idle-stop` marker carries a background-notice flag, so the background notice goes out once per session; the counted idle block and its cap are unchanged.
+
+## Scratch Builds and Logs Filled or Clobbered the Shared Tmpfs
+
+**What happened:** contract writers and workers built second copies of the loom crate under the session temp directory or the loom scratch directory, filled the tmpfs quota (`Disk quota exceeded`, linker crashes, lost command output), and one shared `CARGO_TARGET_DIR` between two source copies reran the other copy's test binary as a false failure. Workers and concurrent stage sessions logged to the same generic file name and read each other's output.
+
+**Why:** the temp directory is one tmpfs with a quota, shared by every worker of a stage and by concurrent sessions; a debug loom target with incremental builds passes 15 GB; cargo reuses fingerprints across copies by mtime.
+
+**Prevention:** check `df` before blaming the linker; build a second copy under the stage cache directory with `CARGO_INCREMENTAL=0` and debuginfo 0, one target directory per source copy, and delete it after use. Prefix scratch log names with the unit or stage id.
+
+**Fix:** remove the extra targets and rebuild.
+
+## Tests That Could Not Fail
+
+**What happened:** a frozen contract looked a child up by its full thread id while published agent ids are shortened, so no implementation could pass; a test looked an agent up by its checkpoint key with a zero default, so it passed vacuously; a contract split its scenario over several test functions, so the named contract passed at the stage base.
+
+**Why:** `unwrap_or_default` and `map_or(0)` hid a missed lookup, and only the named test is frozen.
+
+**Prevention:** assert the lookup found something before asserting on it; select agents with `tests_fixture::agents_of`; one `#[test]` per contract with private assert helpers; run a contract against a scratch implementation before freezing.
+
+**Fix:** assert on stage totals and merge the scenario into the named test.
+
+## A Native Unit's Success Was Not Its Work
+
+**What happened:** a Codex unit reported success with nothing implemented (a heredoc temp-file failure), and others returned with most brief-listed tests unwritten because `loom test` stays pending inside a native worker.
+
+**Why:** the report was taken for the result.
+
+**Prevention:** compare `git status` with the brief and check that the named acceptance tests exist before building on a native unit.
+
+**Fix:** restart the unit on the next rung with the partial tree.
+
+## A Denying Check Sat Behind a Fail-Open Exit
+
+**What happened:** the spawn guard's unit-queue check came after early exits for missing `jq` and unreadable stdin, which let the call through.
+
+**Why:** a fail-closed check was appended to a fail-open hook.
+
+**Prevention:** decide whether a new denying check applies before the hook's first early exit, and test empty, cut and late stdin.
+
+**Fix:** the check runs ahead of the fail-open exits.
+
+## A Rule Guessed a Fact the Record Did Not Hold
+
+**What happened:** a fix for a refused shifted start read any standing refusal as a refused shift, so a unit refused on its own lane was kept off a free licensed provider. The logic probe found it; two reviewers did not.
+
+**Why:** the start refusal does not say which provider refused.
+
+**Prevention:** when a rule needs a fact the record lacks, store the fact first.
+
+**Fix:** `UnitTickState.refused_shifts` records the refused shift.
+
+## Doctrine and Wiring Written From the Plan's Wording
+
+**What happened:** doctrine text described daemon placement and ladder behaviour from the plan and offered a queue to stages that have none; two integration-verify wiring checks named the files the plan expected while the briefs put the calls one file away.
+
+**Why:** neither was checked against the code or updated with the briefs.
+
+**Prevention:** verify each daemon claim against `units/place.rs`, `units/decide/` and the fill path, and gate unit text on `Stage::has_unit_queue`. A wiring check names the file its brief assigns, or uses `reachable`.
+
+**Fix:** rewrite the text against the code and dispute the wiring source.
+
+## Parallel Units Copied What Neither Could Share
+
+**What happened:** two parallel units duplicated a constant and a config-key check, and one copy (`load_strict`) read a damaged value as on.
+
+**Why:** each unit owned only its files and could not widen visibility elsewhere.
+
+**Prevention:** the brief names the shared owner and its visibility change; search for copied constants after a parallel wave.
+
+**Fix:** one definition, visible to both.
+
+## Smaller Slips From the Native Units Plan
+
+**What happened:** a throttle row matched `529` as a substring of a request id; `loom usage` counted unreported children against the default Codex root while its rows came from `--codex-root`, and listed one child once per journaling invocation; contract files arrived as 0444 placeholders that the Write tool kept, failing rustfmt; `rm -rf` on a command-substituted variable was denied; a test passed `Stage::new`'s name as the id.
+
+**Why:** a rule applied to one row only, a silent default root, a second consumer without the first's dedup, mount-point placeholders for denied absent paths (inferred), and unread signatures.
+
+**Prevention:** numeric markers go through `contains_number`, tested inside an id and a duration; pass the Codex root to every rollout reader; a second consumer of `child_threads_in` applies the same dedup; a contract writer makes its own files 0644 before formatting; remove only literal paths; `Stage::new` takes a name and generates the id.
+
+**Fix:** applied where each was found.
+
+## Waiting and Verifying Inside a Multi-Worker Stage
+
+**What happened:** `loom test` jobs timed out at 300 s before compiling; one unit's build error blocked every sibling's test after a long wait for a check slot; a test that `set_var`s `TMPDIR` raced every concurrent `tempfile::tempdir()`; `loom stage verdict --wait` refused with `mismatched Claude evidence` after a worker resumed for its own background job and stopped again.
+
+**Why:** the 300 s limit includes the wait for cargo's build lock; the units build one worktree; the environment is process-wide; the resumed agent has no exact start row.
+
+**Prevention:** pass `--timeout-secs 1500` for a wave's first build or compile the library first; pass a parent directory to the function under test instead of setting `TMPDIR`; tell workers to leave no background command running when they hand back. A skeleton stage runs its unit tests only after its last declaration is in.
+
+**Fix:** rerun after the library builds; after such a verdict refusal, end the turn once the dispute is filed.

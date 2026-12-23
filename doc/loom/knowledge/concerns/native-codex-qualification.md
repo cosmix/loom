@@ -123,3 +123,14 @@ On macOS the worker can write `<codex-home>/models_cache.json`; it is not among 
 - Not proven: that a written cache with a matching identity changes the model's instructions. The proof needs a run with real Codex credentials in a throwaway `CODEX_HOME`.
 - Not tested: the startup impact of a deny, which also stops Codex writing its own cache.
 - Revisit when either is measured, or when a Codex release changes what it loads from its home.
+
+## Native Units Operator Checks
+
+Run after installing the build; none has run.
+
+1. Whether a Workflow agent's spawn reaches the spawn guard in a daemon-run stage: run one ultracode stage with units, then read the guard's answer with `loom hook blocks`.
+2. The result of the subagent probe the daemon starts at each native provider's first unit: `loom status`, `loom subagents status --worker <provider>:<unit>`, and `<loom user dir>/native-probes/<provider>.json`.
+3. The first run with Claude units of each agent type: `loom status`, watching for the alert that a worker could not be tied to its unit.
+4. The first real throttle of a provider: compare its text with the [marker table](../architecture/unit-admission.md#throttle-signals); `loom status` shows the back-off.
+
+**Limit:** loom cannot switch off the subagents of agy. `native.agy_subagents = false` only stops loom relying on them; their tokens stay in the unit's total.
