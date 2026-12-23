@@ -281,22 +281,6 @@ impl ImpactOptions {
         self.walk(start_ids, &nodes, &reverse)
     }
 
-    /// Walk each group independently over one shared graph index.
-    pub fn impact_from_each(
-        &self,
-        graph: &ResolvedGraph,
-        groups: &[Vec<&str>],
-    ) -> Vec<ImpactResult> {
-        if self.max_depth == 0 || groups.is_empty() {
-            return groups.iter().map(|_| bound(Vec::new(), self)).collect();
-        }
-        let (nodes, reverse) = index(graph, self);
-        groups
-            .iter()
-            .map(|ids| self.walk(ids, &nodes, &reverse))
-            .collect()
-    }
-
     fn walk<'a>(
         &self,
         start_ids: &[&'a str],

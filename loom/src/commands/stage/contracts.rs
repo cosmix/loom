@@ -45,8 +45,8 @@ use super::acceptance_runner::resolve_stage_execution_paths;
 /// so the daemon does the rest. A relayed session waits and prints the job's
 /// own lines instead.
 const RUN_REQUESTED: &str = "Contract run requested. End your turn now: the daemon runs the \
-     contracts on the host, then freezes them and starts the implementation session, or sends \
-     the refusal to an adjudicator, whose verdict a fresh contract writer starts with.";
+     contracts on the host, then freezes them and ends this contract session, or sends the \
+     refusal to an adjudicator, whose verdict a fresh contract writer starts with.";
 
 impl ContractSite {
     /// Load the stage the way the session's own commands do, from the

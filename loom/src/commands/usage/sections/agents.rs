@@ -352,8 +352,9 @@ pub(super) fn agent_type(transcript: &Transcript) -> String {
 /// True when `name` occurs in `prompt` as a delimited identity mention: the
 /// character immediately before and after the match must not be part of a
 /// longer identifier (alphanumeric, `-`, or `_`), and the match must not be
-/// immediately followed by (optional whitespace then) `=` -- the shape of
-/// CLAUDE.md's "(name = tier)" cost annotation.
+/// immediately followed by (optional whitespace then) `=` -- the shape of a
+/// "(name = tier)" cost annotation in the orchestration skill's coordinator
+/// preamble.
 fn mentions_agent_type(prompt: &str, name: &str) -> bool {
     let is_identifier_char = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
     prompt.match_indices(name).any(|(start, matched)| {
