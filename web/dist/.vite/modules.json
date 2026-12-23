@@ -199,6 +199,7 @@
   "src/api/busy-schema.ts",
   "src/api/quota-schema.ts",
   "src/api/schema-gates.ts",
+  "src/api/schema-waits.ts",
   "src/api/schema.ts",
   "src/api/token-schema.ts"
  ],

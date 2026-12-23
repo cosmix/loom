@@ -22,7 +22,8 @@ const SPAWN_TOOLS: [&str; 2] = ["Agent", "Task"];
 
 /// Whether the definition's `tools:` line lists a spawn tool, bare or
 /// restricted (`Agent(<types>)`). A definition with no such line inherits every
-/// tool; a value on following lines (a YAML block list) is not read, so it fails.
+/// tool; a value on following lines (a YAML block list, or a flow list left
+/// open) is not read, so it fails, and so does the `*` wildcard.
 fn lists_spawn_tool(name: &str, definition: &str) -> bool {
     let tools = definition
         .lines()
@@ -32,10 +33,16 @@ fn lists_spawn_tool(name: &str, definition: &str) -> bool {
         !tools.trim().is_empty(),
         "{name}: write tools: as one comma-separated line"
     );
+    let value = tools.trim();
+    assert!(
+        !value.starts_with('[') || value.ends_with(']'),
+        "{name}: write tools: as one comma-separated line"
+    );
     tools
         .split(',')
         .filter_map(|entry| entry.split('(').next())
         .map(|tool| tool.trim_matches(|c: char| c.is_whitespace() || "[]\"'".contains(c)))
+        .inspect(|tool| assert!(*tool != "*", "{name}: tools: * grants every tool"))
         .any(|tool| SPAWN_TOOLS.contains(&tool))
 }
 
@@ -59,6 +66,18 @@ fn every_spelling_of_a_spawn_tool_is_seen() {
 #[should_panic(expected = "one comma-separated line")]
 fn a_block_list_of_tools_fails_the_pin() {
     lists_spawn_tool("x", "tools:\n  - Agent\n");
+}
+
+#[test]
+#[should_panic(expected = "grants every tool")]
+fn a_wildcard_tool_value_fails_the_pin() {
+    lists_spawn_tool("x", "tools: \"*\"\n");
+}
+
+#[test]
+#[should_panic(expected = "one comma-separated line")]
+fn an_unclosed_flow_list_fails_the_pin() {
+    lists_spawn_tool("x", "tools: [Read,\n  Agent]\n");
 }
 
 #[test]
