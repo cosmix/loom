@@ -14,7 +14,7 @@ const AUTHORING_DETAIL: &str =
 const PARALLELIZATION: &str =
     include_str!("../../../../skills/loom-plan-writer/references/parallelization.md");
 
-const CLAUDE_MD_TEMPLATE_CAP: usize = 13_379;
+const CLAUDE_MD_TEMPLATE_CAP: usize = 13_390;
 const ORCHESTRATION_SKILL_CAP: usize = 34_818;
 const LEAD_RULE: &str = "share a design decision";
 const NEGATIONS: [&str; 4] = ["not", "never", "no", "don't"];
@@ -97,13 +97,13 @@ fn a_lead_delegates_its_reading() {
             "agents/loom-lead-engineer.md lacks {needle:?}"
         );
     }
+    let spawn_line = ADVISOR_AGENT
+        .lines()
+        .find(|line| line.starts_with("- Spawn only `Explore`"))
+        .expect("agents/loom-advisor.md has no line starting \"- Spawn only `Explore`\"");
     assert!(
-        ADVISOR_AGENT.contains("Name the sweep the orchestrator should run"),
-        "the advisor must send exploration requests to the orchestrator"
-    );
-    assert!(
-        !ADVISOR_AGENT.contains(concat!("Spawn on", "ly")),
-        "the advisor must leave exploration spawns to the orchestrator"
+        spawn_line.contains("effort: medium"),
+        "the advisor spawns Explore without `effort: medium`: {spawn_line:?}"
     );
     let preamble = coordinator_preamble();
     assert!(preamble.contains("Explore"), "preamble never names Explore");

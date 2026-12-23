@@ -78,7 +78,7 @@ After compaction or a resumed session, follow the SessionStart hook's re-anchor 
 
 ### 4-7. COMMIT, SUBAGENTS, MODEL CHOICE
 
-Rules 4, 6 and 7 are in the `loom-orchestration` skill and, in a stage, in your signal; Rule 5 reaches a subagent in its preamble. Load the skill before spawning a subagent or running a loom stage as its main agent. Only a session's main agent (in a loom stage, the stage's), or a lead engineer it spawned, creates subagents: a worker agent never spawns one. In a loom stage never run `git commit`, and never `git add -A` or `git add .`: the main agent stages named files and commits through loom as its last act.
+Rules 4, 6 and 7 are in the `loom-orchestration` skill and, in a stage, in your signal; Rule 5 reaches a subagent in its preamble. Load the skill before spawning a subagent or running a loom stage as its main agent. Only a session's main agent (in a loom stage, the stage's), or a lead engineer or advisor it spawned, creates subagents: a worker agent never spawns one. In a loom stage never run `git commit`, and never `git add -A` or `git add .`: the main agent stages named files and commits through loom as its last act.
 
 Check skills and agents first; the prompt-submit hook names matches and their invocation. UI or visual work loads `loom-frontend-design` via `/loom-skills`.
 

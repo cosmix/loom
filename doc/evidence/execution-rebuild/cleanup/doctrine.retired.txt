@@ -4,11 +4,6 @@ After each wave of workers returns
 While other units are being written, a finished unit may get a scoped review
 In the first round, spawn the reviewers in the same message as the logic probe
 A worker proves its work with its
-Delegate exploration to `Explore` subagents
-Spawn only `Explore`, by agent type
-Never spawn an implementer type
-Brief each one narrowly
-and Agent only for read-only `Explore` subagents
 A plan states a subagent effort only in a stage description that pins worker tiers
 brief and respawn at haiku
 and the waiting protocol:

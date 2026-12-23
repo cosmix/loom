@@ -253,6 +253,7 @@ fn core_carries_no_orchestration_doctrine() {
         "loom-orchestration",
         "before spawning",
         "a worker agent never spawns",
+        "or a lead engineer or advisor it spawned",
     ] {
         assert!(
             pointer.contains(needle),

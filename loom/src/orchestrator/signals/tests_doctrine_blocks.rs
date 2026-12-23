@@ -254,11 +254,6 @@ pub(super) const RETIRED_PHRASES: &[&str] = &[
         "s in the same message as the logic probe"
     ),
     concat!("A worker proves i", "ts work with its"),
-    concat!("Delegate exploration t", "o `Explore` subagents"),
-    concat!("Spawn only `Explo", "re`, by agent type"),
-    concat!("Never spawn an i", "mplementer type"),
-    concat!("Brief each o", "ne narrowly"),
-    concat!("and Agent only for read-o", "nly `Explore` subagents"),
     concat!(
         "A plan states a subagent effort only in a s",
         "tage description that pins worker tiers"

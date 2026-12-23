@@ -26,7 +26,7 @@ use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
 /// print them, and rules 4 to 7 in `skills/loom-orchestration/SKILL.md`
 /// (`tests_guidance_manifest.rs` lists every relocation). The ceiling is set to the measured size: any growth needs an offsetting trim or
 /// an operator's raise, never a worker's edit.
-const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 13_379;
+const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 13_390;
 
 /// The KV-cache-stable prefix pasted into the first message of every fresh
 /// session spawned for a standard stage. The ceiling is set to the measured
