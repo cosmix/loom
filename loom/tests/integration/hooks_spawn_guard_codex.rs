@@ -2,7 +2,7 @@
 
 use super::*;
 
-const NATIVE_START: &str = "loom subagents start --provider codex --unit-id <unit> --brief <absolute brief path> --model <tier> --effort high";
+const NATIVE_START: &str = "loom subagents start --unit-id <id> --brief <path>";
 
 #[test]
 fn codex_plugin_spawns_outside_stages_keep_their_prompts() {

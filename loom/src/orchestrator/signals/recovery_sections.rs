@@ -20,6 +20,7 @@ pub(super) fn push_semi_stable(
 ) {
     let mut context = embedded_context.clone();
     context.implementers = stage.implementers.clone();
+    context.no_unit_queue = !stage.has_unit_queue();
     context.subagent_timeout_secs = stage.subagent_timeout_secs;
     context.ultracode = stage.ultracode;
     signal.push_str(&format_semi_stable_section(

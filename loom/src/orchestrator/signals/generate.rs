@@ -246,10 +246,9 @@ fn build_signal_context(
 ) -> EmbeddedContext {
     let mut embedded_context = build_embedded_context_for_stage(work_dir, handoff_file, &stage.id);
     embedded_context.docs_root = Some(docs_root);
-    // Full three-tier resolution, not the stage's own value alone:
-    // the signal must quote the SAME ceiling the hook governs against and the
-    // daemon backstops on, `[context] ceiling_tokens` tier included, or the
-    // agent reads itself as nearer its limit than it is and hands off early.
+    // Full three-tier resolution, `[context] ceiling_tokens` included: the signal
+    // must quote the ceiling the hook governs against and the daemon backstops on,
+    // or the agent reads itself as nearer its limit and hands off early.
     embedded_context.context_ceiling_tokens = Some(resolve_context_ceiling_tokens(
         work_dir,
         stage.context_ceiling_tokens,
@@ -261,6 +260,7 @@ fn build_signal_context(
     // Ultracode license and implementer lanes gate the semi-stable section.
     embedded_context.ultracode = stage.ultracode;
     embedded_context.implementers = stage.implementers.clone();
+    embedded_context.no_unit_queue = !stage.has_unit_queue();
     log_lane_warnings(stage, &embedded_context);
 
     // Only set when the plan made a deliberate choice: the orchestrator always

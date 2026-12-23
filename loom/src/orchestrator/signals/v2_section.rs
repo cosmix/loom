@@ -48,9 +48,12 @@ fn append_frozen_contracts(content: &mut String, stage: &Stage, work_dir: &Path)
     content.push_str(
         "A contract writer wrote and froze these tests and has ended. You never edit a \
          contract file or a path under the harness globs. They fail now; your \
-         implementation makes them pass. The units section of this signal lists your \
-         workers.\n\n",
+         implementation makes them pass.",
     );
+    if stage.has_unit_queue() {
+        content.push_str(" The units section of this signal lists your workers.");
+    }
+    content.push_str("\n\n");
     content.push_str("| Contract | File | Test |\n| --- | --- | --- |\n");
     for contract in &stage.contracts {
         let effective = effective_contract(&record, contract);
@@ -101,8 +104,13 @@ fn append_unfrozen_contracts(content: &mut String, stage: &Stage) {
     if !stage.harness.is_empty() {
         content.push_str(&format!("\nHarness globs: {}.\n", harness_globs(stage)));
     }
+    let start = if stage.has_unit_queue() {
+        "your units"
+    } else {
+        "your work"
+    };
     content.push_str(&format!(
-        "\n- Start your units now; do not wait for the writer.\n\
+        "\n- Start {start} now; do not wait for the writer.\n\
          - Never write a contract file or a path under the stage's harness globs: before the \
          freeze a commit that touches one is refused, and after it one that changes a frozen \
          file is. Commit the unchanged frozen files with your work.\n\

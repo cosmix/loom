@@ -27,12 +27,14 @@ pub(crate) fn format_subagent_timeout_section(timeout_secs: u64) -> String {
         "## Subagent Response Budget\n\n\
          This stage's heartbeat budget is {timeout_secs}s. A worker started in the foreground \
          returns its own result and needs no watch. For workers started with \
-         `run_in_background: true` (and for native workers), run ONE \
+         `run_in_background: true`, run ONE \
          `loom subagents watch --worker ... --timeout 3600` through the Bash tool's \
          `run_in_background`, naming every such worker in that single owned wait; never issue \
-         another watch. The budget is the idle threshold for a stall, never a deadline on the \
-         subagent's own work: only idle time past {timeout_secs}s with no transcript growth \
-         signals a stall, and a stall is no proof of death.\n\n\
+         another watch. In a stage whose signal lists units, the queue watch \
+         (`loom subagents watch --queue`) is the wait, run again after each batch. The budget is \
+         the idle threshold for a stall, never a deadline on the subagent's own work: only idle \
+         time past {timeout_secs}s with no transcript growth signals a stall, and a stall is no \
+         proof of death.\n\n\
          {consequences}\n\n"
     )
 }

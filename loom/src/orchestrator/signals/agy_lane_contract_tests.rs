@@ -1,7 +1,7 @@
 //! Contracts for the agy lane's stage-signal section: it appears only when the
-//! stage lists agy, carries the launch doctrine when the lane is native, shares one
-//! watch with a native Codex lane, routes to Claude when the lane is unavailable,
-//! and leaves the Codex section byte-identical for every lane list and state.
+//! stage lists agy, carries the native-unit doctrine when the lane is native,
+//! states how the daemon places units when unavailable, and leaves the Codex
+//! section byte-identical for every lane list and state.
 
 use sha2::{Digest, Sha256};
 
@@ -14,8 +14,6 @@ use crate::models::stage::{Implementer, Implementers};
 
 const AGY_HEADING: &str = "## Agy Implementers";
 const CODEX_HEADING: &str = "## Codex Implementers";
-const WAIT_BULLET: &str = "WAIT with ONE background";
-const SHORT_FORM: &str = "follow every rule of the Codex Implementers section";
 
 fn signal(lanes: &[Implementer], codex_lane: CodexLane, agy_lane: AgyLane) -> String {
     let implementers = Implementers::new(lanes.to_vec());
@@ -66,54 +64,32 @@ fn agy_stage_gets_agy_launch_doctrine() {
     let text = signal(&[Agy, Claude], unavailable_codex(), AgyLane::Native);
     for needle in [
         AGY_HEADING,
-        "loom subagents start --provider agy",
+        "THE DAEMON STARTS EVERY AGY UNIT",
         "--worker agy:<unit-id>",
-        "--model gemini-helium",
-        "--model gemini-4-neon --effort medium",
-        WAIT_BULLET,
     ] {
         assert!(text.contains(needle), "signal lacks {needle:?}:\n{text}");
     }
-    for needle in [CODEX_HEADING, "--provider codex", "codex:codex-rescue"] {
+    for needle in [
+        "WAIT with ONE",
+        "--provider agy --unit-id",
+        CODEX_HEADING,
+        "codex:codex-rescue",
+    ] {
         assert!(!text.contains(needle), "signal holds {needle:?}:\n{text}");
     }
 }
 
 #[test]
-fn both_native_lanes_share_one_watch() {
+fn both_native_lanes_render_each_section_once() {
     use Implementer::{Agy, Claude, Codex};
     let text = signal(&[Codex, Agy, Claude], CodexLane::Native, AgyLane::Native);
     assert_eq!(text.matches(CODEX_HEADING).count(), 1, "{text}");
     assert_eq!(text.matches(AGY_HEADING).count(), 1, "{text}");
-    assert_eq!(text.matches(WAIT_BULLET).count(), 1, "{text}");
-    let agy = after_agy_heading(&text);
-    for needle in [
-        SHORT_FORM,
-        "loom subagents start --provider agy",
-        "--worker agy:<unit-id>",
-    ] {
-        assert!(agy.contains(needle), "agy section lacks {needle:?}:\n{agy}");
-    }
+    assert!(!text.contains("WAIT with ONE"), "{text}");
 }
 
 #[test]
-fn agy_full_doctrine_when_codex_unavailable() {
-    use Implementer::{Agy, Codex};
-    let text = signal(&[Codex, Agy], unavailable_codex(), AgyLane::Native);
-    let agy = after_agy_heading(&text);
-    assert!(
-        agy.contains(WAIT_BULLET),
-        "agy section lacks the wait:\n{agy}"
-    );
-    assert!(agy.contains("--worker agy:<unit-id>"), "{agy}");
-    assert!(
-        !agy.contains(SHORT_FORM),
-        "agy section points at unavailable Codex rules:\n{agy}"
-    );
-}
-
-#[test]
-fn agy_unavailable_routes_to_claude() {
+fn agy_unavailable_names_who_places_the_unit() {
     use Implementer::{Agy, Claude};
     let reason = "agy is not signed in for loom; run loom agy login";
     let text = signal(
@@ -125,12 +101,15 @@ fn agy_unavailable_routes_to_claude() {
     for needle in [
         "UNAVAILABLE",
         &format!("Reason: {reason}"),
-        "loom-software-engineer",
-        "loom-software-developer",
+        "another licensed provider",
     ] {
         assert!(agy.contains(needle), "agy section lacks {needle:?}:\n{agy}");
     }
-    for needle in ["loom subagents start", "gpt-6.1-terra"] {
+    for needle in [
+        "loom subagents start",
+        "gpt-6.1-terra",
+        "loom-software-engineer",
+    ] {
         assert!(!text.contains(needle), "signal holds {needle:?}:\n{text}");
     }
 }
@@ -147,45 +126,35 @@ fn agy_section_follows_the_list() {
     }
 }
 
-#[test]
-fn agy_intro_names_no_default_lane() {
-    use Implementer::{Agy, Claude};
-    let text = signal(&[Agy, Claude], unavailable_codex(), AgyLane::Native);
-    let agy = after_agy_heading(&text);
-    for needle in ["PER SUBAGENT", "no lane is first or default"] {
-        assert!(agy.contains(needle), "agy section lacks {needle:?}:\n{agy}");
-    }
-}
-
-/// SHA-256 of the Codex section rendered at the stage base, per lane list:
+/// SHA-256 of the Codex section rendered per lane list:
 /// (codex_lane Native, codex_lane Unavailable).
 const BASE_DIGESTS: [(&[Implementer], &str, &str); 5] = {
     use Implementer::{Agy, Claude, Codex};
-    const UNAVAILABLE: &str = "2d95a378f2a0e087c664eca8a81a11184f10b07b54bb6bda2314a3fa60e01c8f";
+    const UNAVAILABLE: &str = "af871bbba8d029122066da360b4523fd7f8c3689dfed3b8978fb9b939085893f";
     [
         (
             &[Codex],
-            "307706d07b3035f0e02a9e48bac1ef35937fc5b5305bc5721af11c598ed8f78c",
+            "ee9bafb9f6274ea0cad2eeec5e9b838cc292b4d9bc5e2cc36962c821efa83df8",
             UNAVAILABLE,
         ),
         (
             &[Codex, Claude],
-            "5b5ba49ba073d259c7b36212e11de23684b1828c79dbab6d06a5bb8580adc173",
+            "e3c97014f319dd9704d54ec3bda95f0382f55837a49b395378c3cec5e0daa603",
             UNAVAILABLE,
         ),
         (
             &[Claude, Codex],
-            "aa45dafed96383d5a6a5ff5f8df2c3f77b83ff5630bb7ebac9f126634ba2d3e4",
+            "196d29e1a94228c32156cd0f5e821bb5ddb596cec274b967d06914724475af36",
             UNAVAILABLE,
         ),
         (
             &[Codex, Agy],
-            "508d88446354b372a7579a0f011fbae29dba738ae4a3ac0b08d974bb0417a306",
+            "160e03be24b7b8b4b3da26436d657a91bd83eb8acaf2b8fbf9853eb91d41665a",
             UNAVAILABLE,
         ),
         (
             &[Agy, Codex, Claude],
-            "c8ac1a35e2e10448da2418c769c7e8ec61a9382fb9e5c2d04d1d2627dcde9990",
+            "0bd7bcc5b46d550a4944ab6badb564299c9d1aef2db98cf5b310515142dc0768",
             UNAVAILABLE,
         ),
     ]

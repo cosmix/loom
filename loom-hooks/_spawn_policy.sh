@@ -261,13 +261,13 @@ loom_brief_handoff_take() {
 }
 
 # loom_native_lane_refusal AGENT_TYPE_REQ - Refuse a plugin spawn and show the
-# stage's Codex launch command.
+# queue watch and fix request.
 loom_native_lane_refusal() {
 	printf '%s\n' "⛔ BLOCKED: Codex plugin agent ${1} cannot be spawned inside a loom stage." '' \
-		'Start each Codex unit from the main agent in its own Bash call:' \
-		'  loom subagents start --provider codex --unit-id <unit> --brief <absolute brief path> --model <tier> --effort high' \
-		'Use --effort medium for a terra boilerplate unit; gpt-6-luna for mechanical work only; gpt-6.3-astra after a lower tier failed or on request.' \
-		'When the signal reports the Codex lane UNAVAILABLE, give the unit to a Claude worker.' >&2 || true
+		'A codex or agy worker is a unit the daemon starts from its queue; spawn what the queue names (loom subagents watch --queue).' \
+		'In a stage whose signal lists units, a fix is requested by writing a brief and running this alone:' \
+		'  loom subagents start --unit-id <id> --brief <path>' \
+		'A unit whose lane is unavailable runs on another provider or on Claude; you change nothing.' >&2 || true
 }
 
 # loom_native_lane_spawn AGENT_TYPE_REQ GATE_PASSED - Print a refusal and

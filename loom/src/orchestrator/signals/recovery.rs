@@ -3,7 +3,7 @@
 //! When a session crashes or hangs, the orchestrator generates a recovery signal
 //! that contains context about what was happening and how to continue.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
 use crate::models::stage::Stage;
@@ -61,6 +61,51 @@ pub fn generate_recovery_signal(
     stage: &Stage,
     work_dir: &Path,
 ) -> Result<PathBuf> {
+    let (signal_content, embedded_context) = render_recovery_signal(content, stage, work_dir)?;
+    super::helpers::publish_signal(
+        &content.session_id,
+        &signal_content,
+        work_dir,
+        stage,
+        &embedded_context,
+    )
+}
+
+/// Regenerate the waiting recovery signal of `session_id` for `stage`. Everything
+/// above the stable prefix (the recovery context, with the operator's answer) is
+/// kept byte for byte: parsing it back would cut a multi-line answer.
+pub(crate) fn rewrite_recovery_signal(
+    session_id: &str,
+    stage: &Stage,
+    work_dir: &Path,
+) -> Result<PathBuf> {
+    let original = super::recovery_parsing::read_signal_text(work_dir, session_id)?
+        .context("The recovery signal is missing")?;
+    let content = super::read_recovery_signal(work_dir, session_id)?
+        .context("The signal is not a recovery signal")?;
+    let prefix = super::cache::stable_prefix_for(stage.stage_type);
+    let (head, _) = original
+        .split_once(&prefix)
+        .context("The recovery signal has no stable prefix")?;
+    let (rendered, embedded_context) = render_recovery_signal(&content, stage, work_dir)?;
+    let start = rendered
+        .find(&prefix)
+        .context("The rendered signal has no stable prefix")?;
+    super::helpers::publish_signal(
+        session_id,
+        &format!("{head}{}", &rendered[start..]),
+        work_dir,
+        stage,
+        &embedded_context,
+    )
+}
+
+/// The text of a recovery signal and the context it was built from.
+fn render_recovery_signal(
+    content: &RecoverySignalContent,
+    stage: &Stage,
+    work_dir: &Path,
+) -> Result<(String, EmbeddedContext)> {
     let embedded_context = build_recovery_context(content, stage, work_dir)?;
 
     let mut signal_content = format_recovery_signal(content, stage, &embedded_context);
@@ -82,13 +127,7 @@ pub fn generate_recovery_signal(
     // signal ends with: a resolver's failure must show on every resume.
     super::generate::append_stage_feedback(&mut signal_content, stage, work_dir);
 
-    super::helpers::publish_signal(
-        &content.session_id,
-        &signal_content,
-        work_dir,
-        stage,
-        &embedded_context,
-    )
+    Ok((signal_content, embedded_context))
 }
 
 /// Find the newest valid handoff written by the session being recovered.

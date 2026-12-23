@@ -1,10 +1,9 @@
 //! BLOCK-C: the subagent-waiting doctrine, cross-surface pinning.
 //!
-//! BLOCK-C is the "how do I check on a subagent" rule: it answers what to do
-//! when a subagent goes quiet, keyed on the frozen `loom subagents`
-//! list/harvest/watch CLI surface and the one-owned-wait pattern
-//! (`loom subagents watch --worker ... --timeout 3600` through the Bash tool's
-//! `run_in_background`, never re-armed or polled).
+//! BLOCK-C covers Claude workers spawned by the session outside the daemon's
+//! queue: foreground Agent calls or one owned background wait
+//! (`loom subagents watch --worker claude:<agent-id> --timeout 3600` through
+//! the Bash tool's `run_in_background`, never re-armed or polled).
 //!
 //! It lives on exactly ONE surface — `skills/loom-orchestration/SKILL.md`
 //! Rule 6, which the stable prefix tells a stage's main agent to load first —
@@ -15,14 +14,14 @@
 
 use super::test_prose::{stable_prefix_generators, ORCHESTRATION_SKILL};
 /// BLOCK-C, verbatim. `skills/loom-orchestration/SKILL.md` must carry this text byte for byte.
-const BLOCK_C: &str = "**Checking on subagents: foreground `Agent` calls for a Claude-only wave, one owned `loom subagents` wait otherwise, never a poll loop.** Put a Claude-only wave's `Agent` spawns in ONE message without `run_in_background`; the results return together, with no watch. For `run_in_background` spawns and Codex or agy units, spawn every worker first and capture each worker ID: the Claude agent ID from the spawn result, or the unit ID you assigned with `--unit-id`. Then run ONE `loom subagents watch --worker claude:<agent-id> --worker codex:<unit-id> --worker agy:<unit-id> --timeout 3600` through the Bash tool's `run_in_background`, one `--worker` per worker. It binds them once, holds one lease for the parent session, prints an initial and a terminal record, then exits. Treat its exit distinctly:
+const BLOCK_C: &str = "**Checking on subagents: foreground `Agent` calls for a Claude-only wave, one owned `loom subagents` wait otherwise, never a poll loop.** Put a Claude-only wave's `Agent` spawns in ONE message without `run_in_background`; the results return together, with no watch. For `run_in_background` spawns, spawn every worker first and capture each agent ID from the spawn result. Then run ONE `loom subagents watch --worker claude:<agent-id> --timeout 3600` through the Bash tool's `run_in_background`, one `--worker` per worker. It binds them once, holds one lease for the parent session, prints an initial and a terminal record, then exits. Treat its exit distinctly:
 
 1. **Exit 0** — every bound worker has fresh, correlated success evidence; a recorded `SubagentHandback` counts without its `SubagentStop`.
 2. **Exit 2** — the wait deadline passed. This is not proof that any worker died.
 3. **Exit 3** — a bound worker failed or was cancelled.
 4. **Exit 4** — a wait for this parent session already exists: `AlreadyWaiting` for the same worker set or `Busy` for a different set. No second monitor was started.
 5. **Exit 5** — worker identity or terminal evidence is unknown. This is never success.
-6. **Exit 6** — a bound worker hung: no transcript growth (Claude) or provider progress (native unit) past the stall budget (`--stall-secs`, default the stage's `subagent_timeout_secs`, else 600 s). `TaskStop` the Claude worker, confirm it stopped, then RE-DELEGATE the rest in a smaller brief.
+6. **Exit 6** — a bound worker hung: no transcript growth past the stall budget (`--stall-secs`, default the stage's `subagent_timeout_secs`, else 600 s). `TaskStop` the Claude worker, confirm it stopped, then RE-DELEGATE the rest in a smaller brief.
 
 Harvest each worker's terminal report exactly once. Never re-arm the watch and never poll with `loom subagents list`, `loom subagents harvest`, `git status`, `wc`, or `ls`; `list` and `harvest` remain one-shot diagnostics. Only exact authoritative terminal evidence permits completion. An exit 6 stall is no proof of termination. Never absorb the work into yourself — the orchestrator decomposes, delegates, owns the gate, and commits; it does not implement (hard stop 6). Re-read the tree before writing the new brief: a stale brief is worse than no brief. Never complete the stage while any subagent is still out (Rule 4).";
 
@@ -30,7 +29,7 @@ Harvest each worker's terminal report exactly once. Never re-arm the watch and n
 fn block_c_names_the_foreground_default_and_the_handback() {
     for fragment in [
         "without `run_in_background`",
-        "`run_in_background` spawns and Codex or agy units",
+        "`run_in_background` spawns",
         "a recorded `SubagentHandback` counts",
     ] {
         assert!(ORCHESTRATION_SKILL.contains(fragment));

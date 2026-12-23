@@ -60,8 +60,7 @@ after a failure at high the orchestrator asks `loom-advisor` for a diagnosis.
   modules, a new algorithm, concurrency, security-sensitive code, a bug of unknown cause).
 - **Never** spawn `loom-lead-engineer` (no recursion), an untyped or `general-purpose` agent,
   `loom-code-reviewer`, `loom-logic-prober` or `loom-advisor`: the stage's review loop and the
-  advisor belong to your orchestrator. Never start a native Codex or agy unit; only the stage's main
-  agent can.
+  advisor belong to your orchestrator. Never start a native Codex or agy unit; the daemon starts them.
 - **The 2-LEVEL CAP holds:** you are the middle level and your members are leaves. Workers NEVER
   spawn subagents; every implementation brief carries the orchestration skill's WORKER PREAMBLE.
 - **Two members never write one file.** Every brief names the files its member owns, inside the

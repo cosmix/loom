@@ -9,7 +9,6 @@ use super::test_prose::{
     ORCHESTRATION_SKILL,
 };
 use super::v2_section::append_v2_section;
-use crate::codex::limits::UNIT_DEADLINE_MS;
 use crate::fs::permissions::constants::HOOK_SUBAGENT_PREAMBLE;
 use crate::models::stage::{Stage, StageType};
 
@@ -124,33 +123,6 @@ fn orchestrator_pastes_the_acceptance_criteria_into_the_reviewer_brief() {
         CODE_REVIEWER.contains("acceptance criterion in your brief"),
         "loom-code-reviewer must take the criteria from its brief, not a signal it never sees"
     );
-}
-
-#[test]
-fn codex_job_doctrine_pins_sizing_and_brief_handoff() {
-    use super::format::format_codex_implementers_section;
-    use crate::models::stage::{Implementer, Implementers};
-
-    let text = format_codex_implementers_section(
-        &Implementers::new(vec![Implementer::Codex]),
-        &crate::codex::CodexLane::Native,
-    );
-    let text = collapse_whitespace(&text);
-    let unit_deadline = UNIT_DEADLINE_MS.to_string();
-    for needle in [
-        "ONE CONCERN",
-        "250,000",
-        "23,000",
-        "gpt-6.1-terra",
-        "50,000",
-        "20,000",
-        unit_deadline.as_str(),
-        "only for a unit the plan marks as algorithmically hard",
-        "pass its absolute path to `--brief`",
-        "Loom copies the file at admission",
-    ] {
-        assert!(text.contains(needle), "codex doctrine lost {needle:?}");
-    }
 }
 
 #[test]

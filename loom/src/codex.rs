@@ -9,14 +9,13 @@ pub const CODEX_IMPLEMENTER_MODEL_TERRA: &str = "gpt-6.1-terra";
 /// Codex model for a substantial well-specified unit (about 4 to 6 file-sized changes) or a terra unit that failed once.
 pub const CODEX_IMPLEMENTER_MODEL_SOL: &str = "gpt-6.2-sol";
 
-/// Codex model used only when the user or the plan asks, like [`CODEX_IMPLEMENTER_MODEL_LUNA`].
+/// Codex model for a unit that failed on sol (the daemon escalates it), a unit the plan
+/// puts on this lane, or a user request.
 pub const CODEX_IMPLEMENTER_MODEL_ASTRA: &str = "gpt-6.3-astra";
 
-/// Codex model used only when the user or the plan asks.
+/// Codex model for mechanical work: a unit the plan puts on this lane, or a
+/// mechanical floor unit that moves to Codex.
 pub const CODEX_IMPLEMENTER_MODEL_LUNA: &str = "gpt-6-luna";
-
-/// Reasoning effort used for Codex implementation runs.
-pub const CODEX_IMPLEMENTER_EFFORT: &str = "high";
 
 /// Codex models supported by native workers and `loom pressure`. Ids follow
 /// `gpt-<version>-<family>`, and `loom pressure` falls back within a family

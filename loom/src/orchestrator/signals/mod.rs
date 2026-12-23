@@ -56,13 +56,9 @@ mod native_doctrine_contract_tests;
 mod native_units_doctrine_contract_tests;
 
 #[cfg(test)]
-mod effort_doctrine_contract_tests;
-#[cfg(test)]
 mod logic_review_contract_tests;
 #[cfg(test)]
 mod retrieval_guidance_contract_tests;
-#[cfg(test)]
-mod routing_signal_contract_tests;
 #[cfg(test)]
 mod session_start_doctrine_contract_tests;
 #[cfg(test)]
@@ -113,6 +109,7 @@ mod tests_guidance_manifest;
 // Re-export public types
 pub use cache::SignalMetrics;
 pub use recovery::generate_recovery_signal;
+pub(crate) use recovery::rewrite_recovery_signal;
 pub use recovery_parsing::read_recovery_signal;
 pub use recovery_types::{LastHeartbeatInfo, RecoveryReason, RecoverySignalContent};
 pub use types::{

@@ -2,8 +2,7 @@
 
 use super::agy::{agy_lane_warning, format_agy_implementers_section};
 use super::format_signal_content;
-use crate::agy::{AgyLane, AGY_MODELS};
-use crate::codex::CodexLane;
+use crate::agy::AgyLane;
 use crate::models::stage::{Implementer, Implementers, Stage};
 use crate::orchestrator::signals::generate::build_embedded_context_with_stage;
 use crate::orchestrator::signals::tests::{
@@ -29,13 +28,13 @@ fn warning_names_the_stage_and_the_reason() {
     assert_eq!(
         warning,
         "Warning: stage api lists agy in implementers but the agy lane is \
-         unavailable: agy CLI not found; its agy work goes to Claude"
+         unavailable: agy CLI not found; its agy units move to another licensed provider or run on Claude"
     );
     let bare = agy_lane_warning(&stage, &unavailable("")).expect("a warning");
     assert_eq!(
         bare,
         "Warning: stage api lists agy in implementers but the agy lane is \
-         unavailable; its agy work goes to Claude"
+         unavailable; its agy units move to another licensed provider or run on Claude"
     );
 }
 
@@ -50,34 +49,13 @@ fn no_warning_for_a_native_lane_or_a_stage_without_agy() {
 #[test]
 fn unavailable_form_without_a_reason_has_no_reason_line() {
     let implementers = Implementers::new(vec![Implementer::Agy]);
-    let text = format_agy_implementers_section(&implementers, &unavailable(""), &CodexLane::Native);
+    let text = format_agy_implementers_section(&implementers, &unavailable(""));
     assert!(text.contains("UNAVAILABLE"));
     assert!(!text.contains("Reason:"));
 }
 
 #[test]
-fn full_form_start_line_carries_the_implementer_effort() {
-    let implementers = Implementers::new(vec![Implementer::Agy]);
-    let text = format_agy_implementers_section(&implementers, &AgyLane::Native, &CodexLane::Native);
-    let start = text
-        .lines()
-        .find(|line| line.starts_with("- START each unit"))
-        .expect("a START line");
-    assert!(start.contains("--provider agy"));
-    assert!(start.contains("--effort high"));
-    assert!(text.contains("WAIT with ONE background"));
-}
-
-#[test]
-fn short_form_holds_no_wait_bullet() {
-    let implementers = Implementers::new(vec![Implementer::Codex, Implementer::Agy]);
-    let text = format_agy_implementers_section(&implementers, &AgyLane::Native, &CodexLane::Native);
-    assert!(text.contains("follow every rule of the Codex Implementers section"));
-    assert!(!text.contains("WAIT with ONE background"));
-}
-
-#[test]
-fn ultracode_signal_names_every_agy_model() {
+fn ultracode_signal_leaves_native_lanes_to_the_daemon() {
     let mut stage = agy_stage(&[Implementer::Claude]);
     stage.ultracode = true;
     let context = EmbeddedContext {
@@ -94,8 +72,15 @@ fn ultracode_signal_names_every_agy_model() {
         None,
         &context,
     );
-    for model in AGY_MODELS {
-        assert!(text.contains(model), "ultracode text lacks {model}");
+    assert!(
+        text.contains("the native lanes (codex and agy) are the daemon's"),
+        "ultracode text lacks daemon native-lane sentence:\n{text}"
+    );
+    for forbidden in ["gemini-helium", "gpt-6.1-terra"] {
+        assert!(
+            !text.contains(forbidden),
+            "ultracode text still names {forbidden:?}"
+        );
     }
 }
 

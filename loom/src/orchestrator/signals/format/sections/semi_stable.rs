@@ -89,10 +89,7 @@ const ULTRACODE_SECTION: &str = concat!(
     "Workflow agents are subagents (Rule 5 applies — no commits, no stage completion);\n",
     "the stage's gate runs after them and the main agent commits. Do not exceed the stage's\n",
     "scope just because orchestration is available.\n",
-    "Workflow fan-out spawns CLAUDE subagents only: the native lanes (codex: gpt-6.1-terra /\n",
-    "gpt-6.2-sol / gpt-6.3-astra / gpt-6-luna; agy: gemini-helium / gemini-4-neon /\n",
-    "gemini-4-carbon) are NOT addressable from a Workflow script. On a stage licensed for\n",
-    "one, its work follows that lane's Implementers section's launch rules, outside the Workflow.\n\n",
+    "Workflow fan-out spawns CLAUDE subagents only: the native lanes (codex and agy) are the daemon's, which starts their units from its queue, so a Workflow script never addresses them.\n\n",
 );
 
 /// SEMI-STABLE section: per-stage content (brief, facts), never per-session
@@ -118,7 +115,10 @@ pub(in crate::orchestrator::signals) fn format_semi_stable_section(
         StageType::Standard | StageType::IntegrationVerify => {}
     }
 
-    push_implementer_lanes(&mut content, embedded_context);
+    // A distill session works alone, so no lane text applies to it.
+    if stage_type != StageType::KnowledgeDistill {
+        push_implementer_lanes(&mut content, embedded_context);
+    }
 
     // Tell the session the same explicit budget the orchestrator measures from outside.
     if let Some(timeout_secs) = embedded_context.subagent_timeout_secs {
@@ -145,17 +145,30 @@ pub(in crate::orchestrator::signals) fn format_semi_stable_section(
 /// The Implementers section of each native lane the stage lists.
 fn push_implementer_lanes(content: &mut String, embedded_context: &EmbeddedContext) {
     if embedded_context.implementers.includes_codex() {
-        content.push_str(&format_codex_implementers_section(
-            &embedded_context.implementers,
-            &embedded_context.codex_lane,
-        ));
+        if embedded_context.no_unit_queue {
+            content.push_str(
+                "## Codex Implementers\n\n\
+                 This stage has no unit queue: the Codex lane is not available; give the work to Claude workers.\n\n",
+            );
+        } else {
+            content.push_str(&format_codex_implementers_section(
+                &embedded_context.implementers,
+                &embedded_context.codex_lane,
+            ));
+        }
     }
     if embedded_context.implementers.includes_agy() {
-        content.push_str(&format_agy_implementers_section(
-            &embedded_context.implementers,
-            &embedded_context.agy_lane,
-            &embedded_context.codex_lane,
-        ));
+        if embedded_context.no_unit_queue {
+            content.push_str(
+                "## Agy Implementers\n\n\
+                 This stage has no unit queue: the agy lane is not available; give the work to Claude workers.\n\n",
+            );
+        } else {
+            content.push_str(&format_agy_implementers_section(
+                &embedded_context.implementers,
+                &embedded_context.agy_lane,
+            ));
+        }
     }
 }
 

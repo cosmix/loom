@@ -13,8 +13,10 @@ use super::*;
 use crate::fs::session_files::{load_session_exact, save_session};
 use crate::fs::stage_store::{create_stage, load_stage};
 use crate::models::session::SessionStatus;
+use crate::models::stage::{Implementer, Implementers};
 use crate::orchestrator::core::stage_spawn::FAILING_LAUNCH;
 use crate::orchestrator::core::OrchestratorConfig;
+use crate::orchestrator::signals::{generate_recovery_signal, RecoverySignalContent};
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
@@ -487,4 +489,94 @@ fn a_writer_is_not_readopted_by_a_stage_that_stopped() {
 
     assert_eq!(fx.stage().unit_record.contract_session, None);
     assert!(!fx.orchestrator.contract_sessions.contains_key(STAGE));
+}
+
+#[test]
+#[serial]
+fn a_manual_start_writes_the_signal_of_a_stage_without_units() {
+    let mut fx = Fixture::new();
+    let mut stage = v2_stage(StageStatus::Queued, None);
+    stage.contracts.clear();
+    stage.unit_record.units = serde_json::from_value(serde_json::json!([
+        {"id": "w1-types", "lane": "codex terra", "owns": ["src/types.rs"],
+         "brief": "docs/w1.md", "facts": {}}
+    ]))
+    .unwrap();
+    create_stage(&stage, &fx.work).unwrap();
+    fx.orchestrator.start_stage(STAGE).unwrap();
+
+    let session = fx.stage().session.expect("the stage has a session");
+    let path = fx.work.join("signals").join(format!("{session}.md"));
+    let signal = std::fs::read_to_string(path).unwrap();
+    for needle in ["## Units", "loom subagents watch --queue"] {
+        assert!(!signal.contains(needle), "no queue is filled: {needle}");
+    }
+    assert_eq!(
+        fx.stage().unit_record.units.len(),
+        1,
+        "the record keeps them"
+    );
+}
+
+/// A queued stage with one codex unit whose recorded session is `session`.
+fn queued_codex_unit_stage(session: &str) -> Stage {
+    let mut stage = v2_stage(StageStatus::Queued, Some(session));
+    stage.implementers = Implementers::new(vec![Implementer::Codex]);
+    stage.unit_record.units = serde_json::from_value(serde_json::json!([
+        {"id": "w1-types", "lane": "codex terra", "owns": ["src/types.rs"],
+         "brief": "docs/w1.md", "facts": {}}
+    ]))
+    .unwrap();
+    stage
+}
+
+/// `loom stage retry` cannot know the next run is manual, so its recovery
+/// signal describes the unit queue; the manual spawn rewrites it.
+#[test]
+#[serial]
+fn a_manual_start_rewrites_a_retry_signal_without_the_unit_queue() {
+    let mut fx = Fixture::new();
+    let recovery = format!("recovery-{STAGE}-0a1b2c3d-1700000000");
+    let stage = queued_codex_unit_stage(&recovery);
+    let mut content = RecoverySignalContent::for_manual(
+        recovery.clone(),
+        STAGE.to_string(),
+        "session-before".to_string(),
+        3,
+    );
+    let answer = "The operator answered:\n\n## Use the staging key\nsecond line";
+    content.recovery_actions.insert(0, answer.to_string());
+    let path = generate_recovery_signal(&content, &stage, &fx.work).unwrap();
+    let written = std::fs::read_to_string(&path).unwrap();
+    assert!(written.contains("## Units"), "the retry saw the units");
+    create_stage(&stage, &fx.work).unwrap();
+
+    fx.orchestrator.start_stage(STAGE).unwrap();
+
+    assert_eq!(fx.stage().session, Some(recovery));
+    let signal = std::fs::read_to_string(&path).unwrap();
+    for needle in [
+        "## Units",
+        "loom subagents watch --queue",
+        "THE DAEMON STARTS",
+        "units section of this signal",
+        "Start your units",
+    ] {
+        assert!(!signal.contains(needle), "no queue is filled: {needle}");
+    }
+    let context = |text: &str| {
+        text.split_once("## Worktree Context")
+            .unwrap()
+            .0
+            .to_string()
+    };
+    assert_eq!(context(&signal), context(&written), "recovery context kept");
+    for needle in [
+        answer,
+        "**Previous Session**: session-before",
+        "**Recovery Attempt**: #3",
+        "This stage has no unit queue: the Codex lane is not available",
+    ] {
+        assert!(signal.contains(needle), "missing {needle}");
+    }
 }

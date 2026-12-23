@@ -2,7 +2,7 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use crate::models::stage::{Stage, StageType};
+use crate::models::stage::Stage;
 use crate::unit_claims;
 use crate::units::{decide::fill, queue};
 
@@ -12,10 +12,7 @@ use crate::units::{decide::fill, queue};
 /// it wrote one. The caller holds the stage admission lock.
 pub(in crate::orchestrator::core) fn fill_queue(work_dir: &Path, stage: &Stage) -> Result<bool> {
     // The tick passes standard stages alone: any other queue would hold the gate for good.
-    if stage.stage_type != StageType::Standard
-        || stage.unit_record.units.is_empty()
-        || queue::load(work_dir, &stage.id)?.is_some()
-    {
+    if !stage.has_unit_queue() || queue::load(work_dir, &stage.id)?.is_some() {
         return Ok(false);
     }
     let units = fill::rooted(

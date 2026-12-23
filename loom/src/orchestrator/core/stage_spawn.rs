@@ -77,16 +77,12 @@ impl Orchestrator {
         }
         refresh_stage_overlay(&stage_id, &self.config.repo_root, &self.config.work_dir);
 
-        let signal_path = match recovery_signal {
-            // Reuse the pre-written recovery signal.
-            Some((_, recovery_path)) => recovery_path,
-            None => {
-                let outgoing = outgoing_session_id.as_deref();
-                match self.write_agent_signal(&stage, &worktree, &session, outgoing, kind) {
-                    Some(path) => path,
-                    None => return Ok(StartDisposition::Deferred),
-                }
-            }
+        let outgoing = outgoing_session_id.as_deref();
+        let recovery = recovery_signal.map(|(_, path)| path);
+        let Some(signal_path) =
+            self.spawn_signal(&stage, &worktree, &session, outgoing, kind, recovery)
+        else {
+            return Ok(StartDisposition::Deferred);
         };
 
         // Stale recovery signals from earlier attempts must not accumulate. The
