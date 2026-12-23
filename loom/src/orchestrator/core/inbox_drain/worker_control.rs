@@ -1,4 +1,5 @@
-//! Apply lead-issued native worker commands while holding stage admission.
+//! Apply stage-session worker commands while holding stage admission: a fix
+//! request, a unit claim amend, and messages and cancels to native workers.
 
 use std::path::Path;
 
@@ -6,10 +7,10 @@ use crate::fs::stage_admission::lock_for_daemon;
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus};
 use crate::native_worker::admission::{
-    accept_cancel, accept_message, admit_start, unit_list, AdmissionOutcome, CancelRequestIn,
-    MessageRequest, StartRequest,
+    accept_cancel, accept_message, CancelRequestIn, MessageRequest,
 };
 use crate::relay::WorkerControlPayload;
+use crate::units::request::{request_unit, FixRequest};
 
 use super::apply::require_owner;
 use super::unit_amend::{self, AmendRequest};
@@ -40,44 +41,28 @@ pub(super) fn apply_worker_control(
         Err(reason) => return Settle::Refused(reason),
     };
     settle(match payload {
-        start @ WorkerControlPayload::Start { .. } => {
-            apply_start_payload(work_dir, &stage, record, start)
+        WorkerControlPayload::Start {
+            unit_id,
+            brief_path,
+            brief_sha256,
+            mechanical,
+            check,
+        } => {
+            let request = FixRequest {
+                unit_id,
+                brief_path,
+                brief_sha256,
+                mechanical,
+                check,
+            };
+            request_unit(work_dir, &stage, &record.id, &request)
+                .map(|id| format!("fix unit {id} queued on Claude"))
         }
         amend @ WorkerControlPayload::AmendUnit { .. } => {
             apply_amend_payload(work_dir, &stage, amend)
         }
         other => apply_running(work_dir, stage_id, record, other),
     })
-}
-
-fn apply_start_payload(
-    work_dir: &Path,
-    stage: &Stage,
-    record: &Session,
-    payload: WorkerControlPayload,
-) -> Result<String, String> {
-    let WorkerControlPayload::Start {
-        unit_id,
-        brief_path,
-        brief_sha256,
-        model,
-        effort,
-        after,
-        provider,
-    } = payload
-    else {
-        unreachable!("only a start reaches apply_start_payload")
-    };
-    let request = StartRequest {
-        unit_id,
-        brief_path,
-        brief_sha256,
-        model,
-        effort,
-        after,
-        provider,
-    };
-    apply_start(work_dir, stage, record, &request)
 }
 
 fn apply_amend_payload(
@@ -117,7 +102,7 @@ fn checked_stage(
 ) -> Result<Stage, String> {
     let stage = require_owner(work_dir, stage_id, record)?;
     let rule = match payload {
-        WorkerControlPayload::Start { .. } => "a native worker starts only while its stage runs",
+        WorkerControlPayload::Start { .. } => "a fix unit is requested only while its stage runs",
         WorkerControlPayload::AmendUnit { .. } => {
             "unit claims are amended only while the stage runs"
         }
@@ -138,29 +123,6 @@ fn settle(result: Result<String, String>) -> Settle {
     match result {
         Ok(note) => Settle::Applied(Some(note)),
         Err(reason) => Settle::Refused(reason),
-    }
-}
-
-fn apply_start(
-    work_dir: &Path,
-    stage: &Stage,
-    record: &Session,
-    request: &StartRequest,
-) -> Result<String, String> {
-    let unit = &request.unit_id;
-    match admit_start(work_dir, stage, &record.id, request)? {
-        AdmissionOutcome::Admitted { invocation_id } if !request.after.is_empty() => {
-            let after = unit_list(request.after.iter().map(String::as_str));
-            Ok(format!(
-                "native worker {unit} queued as {invocation_id} after {after}"
-            ))
-        }
-        AdmissionOutcome::Admitted { invocation_id } => {
-            Ok(format!("native worker {unit} admitted as {invocation_id}"))
-        }
-        AdmissionOutcome::AlreadyAdmitted { invocation_id } => Ok(format!(
-            "native worker {unit} already admitted as {invocation_id}"
-        )),
     }
 }
 

@@ -1,23 +1,18 @@
 //! Raw-byte grammar for commands the hook may explicitly allow.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::native_worker::ids::MAX_PREDECESSORS;
+use crate::units::{queue::is_unit_id, request::check_refusal};
 
 const TRAILING_REDIRECT: &str = " 2>&1";
 /// The one flag that may be given more than once; every value is kept in order.
-const REPEATABLE_FLAG: &str = "--after";
-const START_FLAGS: &[&str] = &[
-    "--provider",
-    "--unit-id",
-    "--brief",
-    "--model",
-    "--effort",
-    REPEATABLE_FLAG,
-];
+const REPEATABLE_FLAG: &str = "--check";
+const START_FLAGS: &[&str] = &["--unit-id", "--brief", REPEATABLE_FLAG];
+/// The flags of `start` that take no value.
+const BARE_FLAGS: &[&str] = &["--mechanical"];
 const MESSAGE_FLAGS: &[&str] = &[
     "--worker",
     "--invocation",
@@ -34,9 +29,22 @@ struct Value<'a> {
     quoted: bool,
 }
 
+impl<'a> Value<'a> {
+    /// A value as the `FLAG` pattern matched it: one bare word, or one quoted string.
+    fn from_word(word: &'a str) -> Self {
+        let quoted = word.starts_with(['\'', '"']);
+        let text = if quoted {
+            &word[1..word.len() - 1]
+        } else {
+            word
+        };
+        Value { text, quoted }
+    }
+}
+
 type Flags<'a> = HashMap<&'a str, Value<'a>>;
 
-/// The single-valued flags, and the values of [`REPEATABLE_FLAG`] in the order given.
+/// The flags given at most once, and the values of [`REPEATABLE_FLAG`] in the order given.
 type Parsed<'a> = (Flags<'a>, Vec<Value<'a>>);
 
 pub(super) fn pin(raw: &str, binary: &str) -> Result<String, String> {
@@ -58,11 +66,11 @@ pub(super) fn pin(raw: &str, binary: &str) -> Result<String, String> {
         "cancel" => CANCEL_FLAGS,
         _ => return Err("the verb must be start, message or cancel".into()),
     };
-    let (flags, after) = parse_flags(&body[verb.len()..], verb, allowed)?;
+    let (flags, checks) = parse_flags(&body[verb.len()..], verb, allowed)?;
     match verb {
         "start" => {
             validate_start(&flags)?;
-            validate_after(&after)?;
+            validate_checks(&checks)?;
         }
         "message" => validate_message(&flags)?,
         _ => {
@@ -81,8 +89,16 @@ fn parse_flags<'a>(mut rest: &'a str, verb: &str, allowed: &[&str]) -> Result<Pa
         .unwrap()
     });
     let mut flags = Flags::new();
-    let mut after = Vec::new();
-    while let Some(captures) = FLAG.captures(rest) {
+    let mut repeated = Vec::new();
+    loop {
+        if let Some((flag, tail)) = split_bare_flag(rest, verb) {
+            insert_once(&mut flags, flag, Value::from_word(""))?;
+            rest = tail;
+            continue;
+        }
+        let Some(captures) = FLAG.captures(rest) else {
+            break;
+        };
         let flag = captures.get(1).unwrap().as_str();
         let value = captures.get(2).unwrap();
         rest = &rest[value.end()..];
@@ -94,27 +110,40 @@ fn parse_flags<'a>(mut rest: &'a str, verb: &str, allowed: &[&str]) -> Result<Pa
         if !allowed.contains(&flag) {
             return Err(format!("unknown flag {flag} for loom subagents {verb}"));
         }
-        let text = value.as_str();
-        let quoted = text.starts_with(['\'', '"']);
-        let text = if quoted {
-            &text[1..text.len() - 1]
-        } else {
-            text
-        };
-        let value = Value { text, quoted };
+        let value = Value::from_word(value.as_str());
         if flag == REPEATABLE_FLAG {
-            after.push(value);
-        } else if flags.insert(flag, value).is_some() {
-            return Err(format!("flag {flag} given twice"));
+            repeated.push(value);
+        } else {
+            insert_once(&mut flags, flag, value)?;
         }
     }
     if rest.is_empty() || rest == TRAILING_REDIRECT {
-        Ok((flags, after))
+        Ok((flags, repeated))
     } else {
         Err(format!(
             "only --flag value pairs and one trailing 2>&1 may follow loom subagents {verb}: no pipes, separators, redirections, substitutions, unquoted variables or expansion characters in double quotes"
         ))
     }
+}
+
+/// The bare flag at the start of `rest` and the text after it, which is empty
+/// or starts with a space. Only `start` has bare flags.
+fn split_bare_flag<'a>(rest: &'a str, verb: &str) -> Option<(&'static str, &'a str)> {
+    if verb != "start" {
+        return None;
+    }
+    let body = rest.strip_prefix(' ')?;
+    BARE_FLAGS.iter().find_map(|flag| {
+        let tail = body.strip_prefix(flag)?;
+        (tail.is_empty() || tail.starts_with(' ')).then_some((*flag, tail))
+    })
+}
+
+fn insert_once<'a>(flags: &mut Flags<'a>, flag: &'a str, value: Value<'a>) -> Result<(), String> {
+    if flags.insert(flag, value).is_some() {
+        return Err(format!("flag {flag} given twice"));
+    }
+    Ok(())
 }
 
 pub(super) fn word_byte(byte: u8) -> bool {
@@ -153,21 +182,19 @@ fn need_path(flags: &Flags<'_>, flag: &str) -> Result<(), String> {
     }
 }
 
-fn is_identifier(value: &str, punctuation: &[u8]) -> bool {
+fn is_identifier(value: &str) -> bool {
     (1..=64).contains(&value.len())
         && value.as_bytes()[0].is_ascii_alphanumeric()
         && value
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || punctuation.contains(&byte))
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
 }
 
 /// A native worker selector: `codex:<unit-id>` or `agy:<unit-id>`.
 fn is_native_worker(value: &str) -> bool {
-    ["codex:", "agy:"].iter().any(|prefix| {
-        value
-            .strip_prefix(prefix)
-            .is_some_and(|unit| is_identifier(unit, b"_-"))
-    })
+    ["codex:", "agy:"]
+        .iter()
+        .any(|prefix| value.strip_prefix(prefix).is_some_and(is_identifier))
 }
 
 fn need_worker_and_invocation(flags: &Flags<'_>) -> Result<(), String> {
@@ -190,42 +217,18 @@ fn need_worker_and_invocation(flags: &Flags<'_>) -> Result<(), String> {
 }
 
 fn validate_start(flags: &Flags<'_>) -> Result<(), String> {
-    need_word(flags, "--provider", "codex or agy", |value| {
-        matches!(value, "codex" | "agy")
-    })?;
     need_word(
         flags,
         "--unit-id",
-        "a unit id (letters, digits, _ and -, at most 64)",
-        |unit| is_identifier(unit, b"_-"),
+        "a unit id (lower-case letters, digits and -, at most 64)",
+        is_unit_id,
     )?;
-    need_path(flags, "--brief")?;
-    need_word(flags, "--model", "a model name", |model| {
-        is_identifier(model, b"._-")
-    })?;
-    need_word(flags, "--effort", "low, medium, high or xhigh", |effort| {
-        matches!(effort, "low" | "medium" | "high" | "xhigh")
-    })
+    need_path(flags, "--brief")
 }
 
-/// Zero to [`MAX_PREDECESSORS`] unquoted `codex:<unit-id>` or `agy:<unit-id>` values, no value
-/// twice; the providers may be mixed.
-fn validate_after(after: &[Value<'_>]) -> Result<(), String> {
-    if after.len() > MAX_PREDECESSORS {
-        return Err(format!(
-            "at most {MAX_PREDECESSORS} --after flags may be given"
-        ));
-    }
-    let mut seen = HashSet::new();
-    for value in after {
-        if value.quoted || !is_native_worker(value.text) {
-            return Err("--after must be codex:<unit-id> or agy:<unit-id>".into());
-        }
-        if !seen.insert(value.text) {
-            return Err(format!("flag --after names {} twice", value.text));
-        }
-    }
-    Ok(())
+fn validate_checks(checks: &[Value<'_>]) -> Result<(), String> {
+    let commands: Vec<&str> = checks.iter().map(|check| check.text).collect();
+    check_refusal(&commands).map_or(Ok(()), Err)
 }
 
 fn validate_message(flags: &Flags<'_>) -> Result<(), String> {
@@ -237,7 +240,7 @@ fn validate_message(flags: &Flags<'_>) -> Result<(), String> {
         flags,
         "--message-id",
         "a message id (letters, digits, _ and -, at most 64)",
-        |id| is_identifier(id, b"_-"),
+        is_identifier,
     )?;
     match (flags.get("--text"), flags.contains_key("--file")) {
         (None, false) => Err("one of --text or --file is required".into()),

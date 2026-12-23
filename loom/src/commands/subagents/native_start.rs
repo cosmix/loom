@@ -8,19 +8,14 @@ use anyhow::{bail, Context, Result};
 
 use super::native_args::{parse_worker, refuse, MessageArgs, StartArgs};
 use crate::{
-    agy::{agy_efforts, resolve_agy_model, AGY_MODELS},
-    codex::{resolve_codex_model, CODEX_EFFORTS},
-    native_worker::{
-        ids::{
-            validate_invocation_id, validate_message_id, validate_unit_id, MAX_BRIEF_BYTES,
-            MAX_MESSAGE_BYTES, MAX_PREDECESSORS,
-        },
-        model::Provider,
+    native_worker::ids::{
+        validate_invocation_id, validate_message_id, MAX_BRIEF_BYTES, MAX_MESSAGE_BYTES,
     },
     relay::{
         emit::{mode, EnvSnapshot, RelayContext, RelayMode, RelaySink, StdSink},
         RequestKind, WorkerControlPayload,
     },
+    units::{queue::is_unit_id, request::check_refusal},
     utils::sha256_hex,
 };
 
@@ -53,14 +48,7 @@ pub(super) fn start_in(
         Ok(context) => context,
         Err(reason) => return Ok(refuse(err, "start", &reason)),
     };
-    let provider = match args.provider.parse::<Provider>() {
-        Ok(provider) => provider,
-        Err(error) => return Ok(refuse(err, "start", &error)),
-    };
-    if let Some(reason) = super::fix_lane::refusal(context, provider)? {
-        return Ok(refuse(err, "start", &reason));
-    }
-    let payload = match start_payload(args, provider) {
+    let payload = match start_payload(args) {
         Ok(payload) => payload,
         Err(error) => return Ok(refuse(err, "start", &format!("{error:#}"))),
     };
@@ -74,40 +62,10 @@ pub(super) fn start_in(
     )
 }
 
-/// The model id and effort the provider accepts, or the reason it refuses them.
-fn resolve_model(provider: Provider, model: &str, effort: &str) -> Result<String> {
-    match provider {
-        Provider::Codex => {
-            let Some(model) = resolve_codex_model(model) else {
-                bail!("unknown --model '{model}'");
-            };
-            if !CODEX_EFFORTS.contains(&effort) {
-                bail!("unknown --effort '{effort}'");
-            }
-            Ok(model.to_owned())
-        }
-        Provider::Agy => {
-            let Some(family) = resolve_agy_model(model) else {
-                bail!(
-                    "unknown agy model '{model}'; use one of {}",
-                    AGY_MODELS.join(", ")
-                );
-            };
-            if !agy_efforts(family).contains(&effort) {
-                bail!(
-                    "unknown --effort '{effort}' for {family}; use one of {}",
-                    agy_efforts(family).join(", ")
-                );
-            }
-            Ok(family.to_owned())
-        }
+fn start_payload(args: StartArgs) -> Result<WorkerControlPayload> {
+    if !is_unit_id(&args.unit) {
+        bail!("--unit-id must be lower-case letters, digits and -, starting with a letter or digit, at most 64 bytes");
     }
-}
-
-fn start_payload(args: StartArgs, provider: Provider) -> Result<WorkerControlPayload> {
-    validate_unit_id(&args.unit).context("invalid --unit-id")?;
-    let after = predecessor_units(&args.after, &args.unit)?;
-    let model = resolve_model(provider, &args.model, &args.effort)?;
     if !args.brief.is_absolute() {
         bail!("--brief must be an absolute path");
     }
@@ -119,38 +77,16 @@ fn start_payload(args: StartArgs, provider: Provider) -> Result<WorkerControlPay
         bail!("--brief exceeds {MAX_BRIEF_BYTES} bytes");
     }
     let text = read_text_file(&args.brief, MAX_BRIEF_BYTES).context("invalid --brief")?;
+    if let Some(reason) = check_refusal(&args.check) {
+        bail!("{reason}");
+    }
     Ok(WorkerControlPayload::Start {
         unit_id: args.unit,
         brief_path: args.brief,
         brief_sha256: sha256_hex(text.as_bytes()),
-        model,
-        effort: args.effort,
-        after,
-        provider,
+        mechanical: args.mechanical,
+        check: args.check,
     })
-}
-
-/// The selectors named by `--after`, forwarded verbatim in the order given. Only what the
-/// arguments alone decide is refused here; the daemon judges each predecessor against the
-/// stage's records, including whether its prefix names the unit's provider.
-fn predecessor_units(values: &[String], unit: &str) -> Result<Vec<String>> {
-    if values.len() > MAX_PREDECESSORS {
-        bail!("at most {MAX_PREDECESSORS} --after predecessors may be named");
-    }
-    let mut selectors: Vec<String> = Vec::with_capacity(values.len());
-    for value in values {
-        let Ok((_, predecessor)) = parse_worker(value) else {
-            bail!("--after must be codex:<unit-id> or agy:<unit-id>, got '{value}'");
-        };
-        if selectors.contains(value) {
-            bail!("--after {value} is given twice");
-        }
-        if predecessor == unit {
-            bail!("--after {value} names the unit being started");
-        }
-        selectors.push(value.clone());
-    }
-    Ok(selectors)
 }
 
 pub(super) fn relay_context<'a>(
@@ -276,51 +212,4 @@ fn read_text_file(path: &Path, max: u64) -> Result<String> {
         bail!("exceeds {max} bytes");
     }
     String::from_utf8(bytes).context("must contain UTF-8 text")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::codex::CODEX_IMPLEMENTER_MODEL_ASTRA;
-
-    fn args(brief: PathBuf, model: &str) -> StartArgs {
-        StartArgs {
-            provider: "codex".into(),
-            unit: "unit".into(),
-            brief,
-            model: model.into(),
-            effort: "high".into(),
-            after: Vec::new(),
-        }
-    }
-
-    fn model_of(model: &str) -> Result<String> {
-        let dir = tempfile::tempdir().unwrap();
-        let brief = dir.path().join("brief.md");
-        std::fs::write(&brief, "brief").unwrap();
-        match start_payload(args(brief, model), Provider::Codex)? {
-            WorkerControlPayload::Start { model, .. } => Ok(model),
-            other => panic!("not a start payload: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn a_superseded_model_id_starts_with_the_current_model() {
-        assert_eq!(
-            model_of("gpt-0.1-astra").unwrap(),
-            CODEX_IMPLEMENTER_MODEL_ASTRA
-        );
-        assert_eq!(
-            model_of(CODEX_IMPLEMENTER_MODEL_ASTRA).unwrap(),
-            CODEX_IMPLEMENTER_MODEL_ASTRA
-        );
-    }
-
-    #[test]
-    fn an_id_that_does_not_resolve_is_refused() {
-        for id in ["gpt-0.1-nova", "gpt-999-astra"] {
-            let error = model_of(id).unwrap_err().to_string();
-            assert!(error.contains("unknown --model"), "{error}");
-        }
-    }
 }

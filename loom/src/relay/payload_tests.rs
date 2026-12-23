@@ -271,26 +271,72 @@ fn a_bypass_policy_round_trips_and_a_legacy_key_is_refused() {
     assert!(decode_payload(RequestKind::Check, &payload).is_err());
 }
 
-#[test]
-fn start_without_after_serializes_as_before() {
-    let start = |after: Vec<String>| WorkerControlPayload::Start {
-        provider: Provider::Codex,
+fn plain_fix_request() -> WorkerControlPayload {
+    WorkerControlPayload::Start {
         unit_id: "unit-b".into(),
         brief_path: "/w/brief.md".into(),
         brief_sha256: "0".repeat(64),
-        model: "gpt-6.1-terra".into(),
-        effort: "high".into(),
-        after,
-    };
-    let plain = serde_json::to_value(start(Vec::new())).expect("serialize");
-    assert!(plain.get("after").is_none(), "{plain}");
-    let decoded: WorkerControlPayload = serde_json::from_value(plain).expect("decode");
-    assert_eq!(decoded, start(Vec::new()));
-    let chained = start(vec!["codex:unit-a".into()]);
-    let json = serde_json::to_value(&chained).expect("serialize");
-    assert_eq!(json["after"], serde_json::json!(["codex:unit-a"]));
-    let decoded: WorkerControlPayload = serde_json::from_value(json).expect("decode");
-    assert_eq!(decoded, chained);
+        mechanical: false,
+        check: Vec::new(),
+    }
+}
+
+#[test]
+fn a_plain_fix_request_omits_mechanical_and_check() {
+    let request = plain_fix_request();
+    let json = serde_json::to_value(&request).expect("serialize");
+    assert!(json.get("mechanical").is_none(), "{json}");
+    assert!(json.get("check").is_none(), "{json}");
+    let decoded = decode_payload(RequestKind::WorkerControl, &json).expect("decode");
+    assert_eq!(decoded, RequestPayload::WorkerControl(request));
+}
+
+#[test]
+fn a_fix_request_with_a_provider_is_refused() {
+    for (field, value) in [
+        ("provider", serde_json::json!("codex")),
+        ("model", serde_json::json!("gpt-6.1-terra")),
+        ("effort", serde_json::json!("high")),
+        ("after", serde_json::json!(["codex:unit-a"])),
+    ] {
+        let mut json = serde_json::to_value(plain_fix_request()).expect("serialize");
+        json[field] = value;
+        assert!(
+            decode_payload(RequestKind::WorkerControl, &json).is_err(),
+            "{json}"
+        );
+    }
+}
+
+#[test]
+fn a_fix_request_with_bad_checks_or_id_is_refused() {
+    for (field, value, reason) in [
+        (
+            "unit_id",
+            serde_json::json!("Unit"),
+            "a fix request's unit_id must be a unit id",
+        ),
+        (
+            "check",
+            serde_json::json!(vec!["lint"; 9]),
+            "at most 8 --check commands may be given",
+        ),
+        (
+            "check",
+            serde_json::json!([""]),
+            "--check must be one line of 1 to 1024 bytes",
+        ),
+        (
+            "check",
+            serde_json::json!(["lint\nmake test"]),
+            "--check must be one line of 1 to 1024 bytes",
+        ),
+    ] {
+        let mut json = serde_json::to_value(plain_fix_request()).expect("serialize");
+        json[field] = value;
+        let error = decode_payload(RequestKind::WorkerControl, &json).unwrap_err();
+        assert_eq!(error.to_string(), reason, "{json}");
+    }
 }
 
 #[test]
@@ -309,15 +355,6 @@ fn message_and_cancel_require_a_provider() {
 #[test]
 fn provider_round_trips_on_every_op() {
     let payloads = [
-        WorkerControlPayload::Start {
-            provider: Provider::Agy,
-            unit_id: "u1".into(),
-            brief_path: "/w/brief.md".into(),
-            brief_sha256: "0".repeat(64),
-            model: "gemini-helium".into(),
-            effort: "high".into(),
-            after: Vec::new(),
-        },
         WorkerControlPayload::Message {
             provider: Provider::Agy,
             unit_id: "u1".into(),

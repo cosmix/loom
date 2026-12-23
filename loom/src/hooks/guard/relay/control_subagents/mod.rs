@@ -77,7 +77,7 @@ fn pin(ctx: &Context, raw: &str, attempt: &detect::Attempt, binary: &Path) -> Ve
         Err(error) => {
             let reason = attempt.rejection_reason(raw, &binary).unwrap_or(error);
             not_pinned(&format!(
-                "a native worker command must be one exact spelling: loom subagents start|message|cancel followed by --flag value pairs and at most one trailing 2>&1 ({reason})"
+                "a native worker command must be one exact spelling: loom subagents start|message|cancel followed by --flag value pairs (start also takes a bare --mechanical) and at most one trailing 2>&1 ({reason})"
             ))
         }
     }

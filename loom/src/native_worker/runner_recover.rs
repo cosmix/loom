@@ -267,9 +267,6 @@ fn pass_stage(
             settled.insert(invocation_id);
             continue;
         }
-        if state.phase == Phase::Queued {
-            continue; // no supervisor yet: `runner_chain` owns a queued record
-        }
         let dir = store::invocation_dir(pass.work_dir, stage_id, &invocation_id);
         let mut notes = Notes::new();
         match decide(pass, &dir, &state, &mut notes) {

@@ -5,7 +5,7 @@ use std::path::Path;
 
 use chrono::Utc;
 
-use crate::native_worker::model::{NativeUnitState, Phase, MAX_RECORD_BYTES};
+use crate::native_worker::model::{NativeUnitState, MAX_RECORD_BYTES};
 use crate::native_worker::store::StoreError;
 use crate::native_worker::store_io::read_regular;
 use crate::native_worker::{index, store};
@@ -61,11 +61,9 @@ pub(super) fn repair_lost_tails(
 }
 
 /// Whether no process can append to the record any more, by the proof `decide`
-/// uses, judged on the folded state of the journal's terminated lines. A queued
-/// record has no supervisor and only the daemon running this pass writes it, so
-/// its torn tail is dropped without a tombstone. A record with no claim is gone
-/// once it has been startable for `CLAIM_GRACE` (counted from the folded
-/// `startable_since`, which a `Dequeued` resets) and the daemon tombstones it.
+/// uses, judged on the folded state of the journal's terminated lines. A record
+/// with no claim is gone once it has been startable for `CLAIM_GRACE` (counted
+/// from the folded `startable_since`) and the daemon tombstones it.
 fn no_writer_remains(dir: &Path, notes: &mut Notes) -> bool {
     let state = match terminated_lines_state(dir) {
         Ok(state) => state,
@@ -74,9 +72,6 @@ fn no_writer_remains(dir: &Path, notes: &mut Notes) -> bool {
             return false;
         }
     };
-    if state.phase == Phase::Queued {
-        return true;
-    }
     match read_claim(dir) {
         Ok(Some(claim)) if claim.pid <= 0 => true,
         Ok(Some(claim)) => supervisor_gone(dir, &claim, notes),

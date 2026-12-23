@@ -11,9 +11,8 @@ pub use event::NativeChild;
 
 pub use super::ids::{
     EOF_GRACE_SECS, INTERRUPT_GRACE_SECS, MAX_BRIEF_BYTES, MAX_FRAME_BYTES, MAX_MESSAGE_BYTES,
-    MAX_PREDECESSORS, MAX_QUEUED_MESSAGES, MAX_QUEUED_PER_STAGE, MAX_RECORD_BYTES,
-    NATIVE_DEADLINE_SECS, PROGRESS_EVENT_INTERVAL_SECS, REAP_GRACE_SECS, REPORT_DEFAULT_BYTES,
-    SETTLEMENT_RESERVE_BYTES, SETTLEMENT_TEXT_BYTES,
+    MAX_QUEUED_MESSAGES, MAX_RECORD_BYTES, NATIVE_DEADLINE_SECS, PROGRESS_EVENT_INTERVAL_SECS,
+    REAP_GRACE_SECS, REPORT_DEFAULT_BYTES, SETTLEMENT_RESERVE_BYTES, SETTLEMENT_TEXT_BYTES,
 };
 
 /// The provider that runs a native worker unit.
@@ -116,9 +115,6 @@ pub struct NativeManifest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
-    /// Chained after predecessors and not yet started; sorts lowest so the fold's
-    /// `max` never lowers a later phase to it.
-    Queued,
     Admitted,
     Starting,
     Running,
@@ -187,13 +183,6 @@ pub struct EventRecord {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum NativeEvent {
     Admitted,
-    /// Written by the daemon with `Admitted` for a chained start: the invocation waits
-    /// until every predecessor succeeded and released ownership.
-    Queued {
-        after: Vec<Predecessor>,
-    },
-    /// Written by the daemon once, just before it spawns a queued invocation's supervisor.
-    Dequeued,
     BoundaryCreated,
     ThreadStarted {
         thread_id: String,
@@ -317,16 +306,6 @@ pub struct CancelRequest {
     pub by: String,
 }
 
-/// One invocation a queued unit waits for.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Predecessor {
-    pub unit_id: String,
-    pub invocation_id: String,
-    #[serde(default, skip_serializing_if = "Provider::is_codex")]
-    pub provider: Provider,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ControlMessage {
@@ -350,9 +329,7 @@ pub struct NativeUnitState {
     pub last_progress_at: DateTime<Utc>,
     pub report: Option<ReportInfo>,
     pub messages: Vec<MessageInfo>,
-    /// Predecessors of a chained unit; empty for an unchained one.
-    pub after: Vec<Predecessor>,
-    /// When the unit could first start: `manifest.created_at`, or the `Dequeued` time.
+    /// When the unit could first start: manifest.created_at.
     pub startable_since: DateTime<Utc>,
     /// Time and will_retry of the newest throttle event of this invocation.
     pub throttle: Option<(DateTime<Utc>, bool)>,

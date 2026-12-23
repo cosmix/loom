@@ -12,52 +12,53 @@ fn parses(args: &[&str]) -> bool {
     Cli::try_parse_from(std::iter::once("loom").chain(args.iter().copied())).is_ok()
 }
 #[test]
-fn provider_must_be_codex() {
-    for (provider, valid) in [("codex", true), ("other", false)] {
-        assert_eq!(
-            parses(&[
-                "start",
-                "--provider",
-                provider,
-                "--unit-id",
-                "unit",
-                "--brief",
-                "/brief",
-                "--model",
-                "gpt-6.2-sol",
-                "--effort",
-                "high"
-            ]),
-            valid
-        );
-    }
-}
-#[test]
-fn start_parses_repeated_after() {
+fn start_parses_unit_brief_mechanical_and_repeated_check() {
     let cli = Cli::try_parse_from([
         "loom",
         "start",
-        "--provider",
-        "codex",
         "--unit-id",
         "unit",
         "--brief",
         "/brief",
-        "--model",
-        "gpt-6.2-sol",
-        "--effort",
-        "high",
-        "--after",
-        "codex:b",
-        "--after",
-        "codex:a",
+        "--mechanical",
+        "--check",
+        "make test",
+        "--check",
+        "lint",
     ])
-    .expect("repeated --after parses");
+    .expect("fix request parses");
     let SubagentsCommand::Start(args) = cli.command else {
         panic!("expected start");
     };
-    assert_eq!(args.after, ["codex:b", "codex:a"]);
+    assert_eq!(args.unit, "unit");
+    assert_eq!(args.brief, PathBuf::from("/brief"));
+    assert!(args.mechanical);
+    assert_eq!(args.check, ["make test", "lint"]);
 }
+
+#[test]
+fn start_refuses_the_removed_native_flags() {
+    for (flag, value) in [
+        ("--provider", "codex"),
+        ("--model", "m"),
+        ("--effort", "high"),
+        ("--after", "codex:a"),
+    ] {
+        assert!(
+            !parses(&[
+                "start",
+                "--unit-id",
+                "unit",
+                "--brief",
+                "/brief",
+                flag,
+                value
+            ]),
+            "{flag} still parses"
+        );
+    }
+}
+
 fn parses_message(tail: &[&str]) -> bool {
     let mut args = vec![
         "message",

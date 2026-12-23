@@ -20,7 +20,6 @@ pub fn fold(manifest: NativeManifest, events: &[EventRecord]) -> NativeUnitState
         cancel_requested: false,
         report: None,
         messages: Vec::new(),
-        after: Vec::new(),
         throttle: None,
         children: Vec::new(),
     };
@@ -32,30 +31,21 @@ pub fn fold(manifest: NativeManifest, events: &[EventRecord]) -> NativeUnitState
     state
 }
 
-/// The phase an event raises the invocation to. Events that move no phase map to
-/// `Queued`, the lowest, so the fold's `max` leaves the phase alone.
+/// Events that move no phase map to Admitted, the lowest, so the fold's max leaves the phase alone.
 fn event_phase(event: &NativeEvent) -> Phase {
     match event {
-        NativeEvent::Dequeued => Phase::Admitted,
         NativeEvent::BoundaryCreated => Phase::Starting,
         NativeEvent::TurnStarted { .. } => Phase::Running,
         NativeEvent::CancelRequested { .. }
         | NativeEvent::DeadlineExpired
         | NativeEvent::ReportStored { .. } => Phase::Finalizing,
         NativeEvent::Terminal { .. } => Phase::Terminal,
-        _ => Phase::Queued,
+        _ => Phase::Admitted,
     }
 }
 
 fn apply_event(state: &mut NativeUnitState, record: &EventRecord) {
     match &record.event {
-        // Only an invocation that has not moved past admission can be queued: a
-        // `Queued` record after any later-phase record never lowers the phase.
-        NativeEvent::Queued { after } if state.phase == Phase::Admitted => {
-            state.phase = Phase::Queued;
-            state.after.clone_from(after);
-        }
-        NativeEvent::Dequeued => state.startable_since = record.at,
         NativeEvent::ThreadStarted { thread_id } => state.thread_id = Some(thread_id.clone()),
         NativeEvent::CancelRequested { .. } => state.cancel_requested = true,
         NativeEvent::ReportStored {

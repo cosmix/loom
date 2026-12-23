@@ -7,21 +7,18 @@ use crate::native_worker::{
 
 #[derive(Debug, clap::Args)]
 pub struct StartArgs {
-    #[arg(long, value_parser = ["codex", "agy"])]
-    pub provider: String,
+    /// The fix unit's id: lower-case letters, digits and `-`, at most 64 bytes.
     #[arg(long = "unit-id")]
     pub unit: String,
+    /// Absolute path of the fix brief inside the stage worktree.
     #[arg(long)]
     pub brief: PathBuf,
+    /// The fix is mechanical: the daemon starts it on haiku.
     #[arg(long)]
-    pub model: String,
-    #[arg(long)]
-    pub effort: String,
-    /// Start only after this worker succeeds, `<provider>:<unit-id>` (`codex:<unit-id>` or
-    /// `agy:<unit-id>`); repeat for each predecessor. The unit waits queued until every
-    /// predecessor has succeeded.
-    #[arg(long = "after", value_name = "<provider>:<unit-id>")]
-    pub after: Vec<String>,
+    pub mechanical: bool,
+    /// A command that confirms the fix; repeat for each (at most 8).
+    #[arg(long = "check", value_name = "command")]
+    pub check: Vec<String>,
 }
 
 #[derive(Debug, clap::Args)]

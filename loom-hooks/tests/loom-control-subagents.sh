@@ -81,7 +81,7 @@ expect_silent() {
 }
 
 INV=inv-0123456789abcdef0123456789abcdef
-START=" --provider codex --unit-id parser-1 --brief /w/doc/brief.md --model gpt-6.1-terra --effort xhigh"
+START=" --unit-id parser-1 --brief /w/doc/brief.md"
 MSG=" --worker codex:parser-1 --invocation $INV --delivery steer --message-id m-1"
 CANCEL=" --worker codex:parser-1 --invocation $INV"
 VALID="loom subagents start$START"
@@ -96,14 +96,14 @@ expect_allow allow_message_text_double_quoted "loom subagents message$MSG --text
 expect_allow allow_message_file "loom subagents message$MSG --file /w/doc/note.md" message "$MSG --file /w/doc/note.md"
 expect_allow allow_cancel_reason_quoted "loom subagents cancel$CANCEL --reason 'wrong brief'" \
 	cancel "$CANCEL --reason 'wrong brief'"
-REORDERED=" --effort high --brief '/w/doc/my brief.md' --model gpt-6.2-sol --unit-id u2 --provider codex"
+REORDERED=" --check 'cargo test x' --brief '/w/doc/my brief.md' --unit-id u2 --mechanical"
 expect_allow allow_flags_in_any_order "loom subagents start$REORDERED" start "$REORDERED"
 expect_allow allow_single_quoted_substitution_is_inert "loom subagents cancel$CANCEL --reason '\$(id)'" \
 	cancel "$CANCEL --reason '\$(id)'"
-AGY_START=" --provider agy --unit-id parser-1 --brief /w/doc/brief.md --model gemini-helium --effort high"
+CHECKS=" --mechanical --check make --check 'cargo test x'"
+expect_allow allow_start_mechanical_and_checks "$VALID$CHECKS" start "$START$CHECKS"
 AGY_MSG=" --worker agy:parser-1 --invocation $INV --delivery steer --message-id m-1"
 AGY_CANCEL=" --worker agy:parser-1 --invocation $INV"
-expect_allow allow_agy_start "loom subagents start$AGY_START" start "$AGY_START"
 expect_allow allow_agy_message_text "loom subagents message$AGY_MSG --text 'keep going'" \
 	message "$AGY_MSG --text 'keep going'"
 expect_allow allow_agy_cancel_reason "loom subagents cancel$AGY_CANCEL --reason 'wrong brief'" \
@@ -142,22 +142,24 @@ expect_block block_xargs_after_pipe "true | xargs $VALID"
 expect_block block_unit_is_not_a_clap_flag "loom subagents start${START/--unit-id/--unit}"
 expect_block block_relative_loom "./loom subagents start$START"
 expect_block block_symlinked_binary "$TMP/bin/loom-link subagents start$START"
-expect_block block_duplicate_flag "$VALID --effort high"
+expect_block block_duplicate_flag "$VALID --brief /w/x.md"
 expect_block block_unknown_flag "$VALID --force yes"
 expect_block block_stage_flag_on_cancel "loom subagents cancel --stage build-api --worker codex:parser-1 --reason x"
-expect_block block_provider_not_codex "loom subagents start${START/codex/claude}"
-expect_block block_provider_not_codex_or_agy "loom subagents start${START/codex/gemini}"
-expect_block block_bad_unit_id "loom subagents start${START/parser-1/-bad}"
+expect_block block_removed_provider_flag "$VALID --provider codex"
+[[ "$HOOK_OUTPUT" == *'unknown flag --provider'* ]] || fail "refusal does not name the flag: $HOOK_OUTPUT"
+expect_block block_removed_after_flag "$VALID --after codex:a"
+[[ "$HOOK_OUTPUT" == *'unknown flag --after'* ]] || fail "refusal does not name the flag: $HOOK_OUTPUT"
+expect_block block_bad_unit_id "loom subagents start${START/parser-1/Parser-1}"
 expect_block block_relative_brief "loom subagents start${START/\/w\/doc\/brief.md/doc/brief.md}"
 expect_block block_dotdot_brief "loom subagents start${START/\/w\/doc\/brief.md//w/../etc/brief.md}"
 expect_block block_text_and_file_together "loom subagents message$MSG --text hi --file /w/n.md"
 expect_block block_neither_text_nor_file "loom subagents message$MSG"
 expect_block block_bad_invocation_id "loom subagents cancel --worker codex:parser-1 --invocation inv-XYZ --reason x"
-expect_block block_missing_flag "loom subagents start --provider codex --unit-id u1 --brief /w/b.md --model m"
+expect_block block_missing_flag "loom subagents start --unit-id u1"
 expect_block block_trailing_garbage_after_2_gt_1 "$VALID 2>&1 x"
 expect_block block_oversized_command "loom subagents message$MSG --text '$LONG_TEXT'"
 expect_block block_quoted_verb "loom subagents 'start'$START"
-expect_block block_tab_separator "loom subagents start	--provider codex"
+expect_block block_tab_separator "loom subagents start	--unit-id u1"
 
 expect_block block_subagent_caller "$VALID" general-purpose
 [[ "$HOOK_OUTPUT" == *"main agent"* ]] || fail "refusal does not name the main agent: $HOOK_OUTPUT"
