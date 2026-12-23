@@ -19,8 +19,7 @@ pub(super) const BLOCK_A: &str = "VERIFICATION IS THE MAIN AGENT'S JOB - NOT YOU
 
 /// BLOCK-B - the model playbook, verbatim.
 ///
-/// A raw literal: point 4 quotes the phrase an orchestrator uses to talk
-/// itself into escalating ("This feels subtle"), so it carries `"` inside.
+/// Keep the raw literal delimiters for the doctrine contract's source extraction.
 pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIMES MODEL TIER (hard stop 6). A
    stage's main agent decomposes the work, briefs subagents, owns the gate and
    commits. A spawn costs a written brief, the subagent's boot (about 28,000
@@ -52,27 +51,12 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    security-sensitive code, a data-loss path, stateful git or server
    verification. Exploration beyond one graph lookup or one ranged read goes to
    `Explore` as Session start says, never to a main session on opus or fable.
-   CODEX (effort high)
-   takes straightforward, well-specified implementation (one concern, pinned
-   interfaces, mechanical acceptance, no git, no `.loom/`) when the stage lists
-   codex in implementers, the lane is available and quota has
-   room; a unit the plan marks algorithmically hard runs at xhigh, boilerplate
-   and wiring at medium. No lane is
-   first or default; list order means nothing. Codex may take a
-   bounded exploratory piece: one that explores an unfamiliar path inside the
-   files it owns, using the navigation kit, with pinned interfaces, an equivalent
-   sandbox and mechanical acceptance. Open-ended exploration across modules,
-   unknown-cause debugging, failing-test convergence, verification, review and
-   planning stay with Claude. gpt-6.1-terra: implementation, integration tests,
-   boilerplate, scaffolding and simple unit tests; gpt-6.2-sol: a substantial
-   well-specified unit (about 4 to 6 file-sized changes) or a terra unit that
-   failed once; gpt-6-luna for mechanical work only (scaffolding, very small and
-   easy unit tests, boilerplate, minor UI layout fixes); gpt-6.3-astra when the
-   lower GPT tiers fail the piece, or when the user or the plan asks. AGY (effort high) takes the same pieces under the same rules when
-   the stage lists agy: gemini-helium where codex runs terra, gemini-4-neon
-   at effort medium where it runs sol, gemini-4-carbon when the lower tiers fail the piece, or when the user or the plan asks.
-   Otherwise terra-, luna-, sol-, helium- and neon-tier work goes to sonnet, and
-   boilerplate and simple unit tests to haiku. SONNET (loom-software-engineer, effort medium; pass
+   CODEX and AGY units are the daemon's: it starts each on the lane its unit
+   names, and you never start one or pick its model, effort or number. The floor
+   lanes are gpt-6.1-terra and gemini-helium, and
+   gpt-6-luna for mechanical work only (an unmarked one starts on terra). No lane is first or default;
+   list order means nothing.
+   SONNET (loom-software-engineer, effort medium; pass
    `effort: high` to debug or converge failing tests): pieces that need
    open-ended exploration across modules, debugging, or the initial iteration
    on failing tests, or are too large to brief in that detail. A piece between
@@ -104,16 +88,28 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    Settle every decision one lookup would answer before choosing a tier; one
    left open is no reason to pick sonnet over haiku. A real failure moves up
    one tier with every attempt and its evidence in the new brief: haiku,
-   sonnet, opus at effort medium, opus at `effort: high`. A native unit whose
-   own attempt fails its checks, or that returned no usable work, is started
-   again one rung up on its own provider (Codex luna, terra, sol, astra; agy
-   helium, neon, carbon) with its partial work, its report and the failing
-   output; a unit leaves its provider only when the provider has no room
-   (ceiling, throttle, quota), and one that fails at the top rung of its ladder
-   is an exception for the main agent and enters no other provider. A failing
-   test, failed criterion or review finding in code a native worker wrote, found
-   after its unit returned, starts at sonnet and never returns to that lane.
+   sonnet, opus at effort medium, opus at `effort: high`.
    Never skip a tier or rerun one on the same failure.
+   The daemon applies the ladder. It starts every unit on its lane, and no
+   provider has a count bound by default: every ready unit starts. A unit
+   whose own attempt fails its check is queued again one rung up on its own provider
+   (Claude: haiku, sonnet, opus; Codex: luna, terra, sol, astra; agy:
+   helium, neon, carbon), with every attempt and its evidence in the new
+   brief. A first attempt moves to another licensed provider when its own has no
+   room, shows the shift signal or is unavailable; a retried one waits, or goes
+   to Claude if its lane is unavailable, at the equivalent rung,
+   never at codex astra. A top-rung failure queues
+   an opus exception; a check naming another unit's file, a lead. A fix of returned work goes to Claude.
+   The daemon holds work back only on a signal of the provider itself: a
+   rate-limit, quota or overload response backs that provider off, and it
+   grows back with clean ends and quiet periods. A unit
+   whose attempt a provider throttle ended is started again after 60 s, and
+   after 120 s when a throttle ends it a second time. A quota window past
+   `ceilings.shift_percent` (default 75) moves new eligible units to another
+   licensed provider with headroom and stops nothing. A ceiling on a
+   provider's running workers is the user's to set (`ceilings.claude_workers`,
+   `ceilings.codex_workers`, `ceilings.agy_workers`; 0 is none). Loom sets no
+   bound for the machine.
 5. THE LADDER ENDS AT `loom-advisor` (fable, read-only), RARELY: spawn it
    only after an opus implementer failed at effort high, typically a stubborn
    bug, with every attempt. Its diagnosis goes to an opus implementer at
@@ -151,7 +147,7 @@ pub(super) const RETIRED_PHRASES: &[&str] = &[
     concat!("haiku stays rare", " and trivial"),
     concat!("haiku (rare, trivial ", "mechanical edits)"),
     // Retired: haiku was limited to renames and config values; it takes
-    // extremely simple or highly detailed pieces, and luna runs only on request.
+    // extremely simple or highly detailed pieces.
     concat!("mechanical edits such as a rename", " or a config value"),
     concat!("take the work ", "over"),
     concat!("report back ", "within"),

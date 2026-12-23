@@ -29,11 +29,8 @@ use super::cache::{
     generate_integration_verify_stable_prefix, generate_knowledge_distill_stable_prefix,
     generate_knowledge_stable_prefix, generate_stable_prefix,
 };
-use super::format::format_codex_implementers_section;
 use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL, PLAN_WRITER_SKILL};
-use crate::codex::CodexLane;
 use crate::fs::permissions::constants::HOOK_SUBAGENT_PREAMBLE;
-use crate::models::stage::{Implementer, Implementers};
 
 const PREAMBLE_LABEL: &str = "loom-hooks/_subagent-preamble.txt";
 
@@ -163,35 +160,6 @@ fn block_b_agrees_across_every_surface() {
          when the constant changes",
         crate::codex::CODEX_IMPLEMENTER_MODEL_LUNA
     );
-    assert!(
-        BLOCK_B.contains(&format!(
-            "CODEX (effort {})",
-            crate::codex::CODEX_IMPLEMENTER_EFFORT
-        )),
-        "BLOCK-B must name CODEX_IMPLEMENTER_EFFORT ({}); update every surface \
-         when the constant changes",
-        crate::codex::CODEX_IMPLEMENTER_EFFORT
-    );
-}
-
-#[test]
-fn block_b_names_codex_sol() {
-    assert!(
-        BLOCK_B.contains(crate::codex::CODEX_IMPLEMENTER_MODEL_SOL),
-        "BLOCK-B must name CODEX_IMPLEMENTER_MODEL_SOL ({}); update every surface \
-         when the constant changes",
-        crate::codex::CODEX_IMPLEMENTER_MODEL_SOL
-    );
-}
-
-#[test]
-fn block_b_names_codex_astra() {
-    assert!(
-        BLOCK_B.contains(crate::codex::CODEX_IMPLEMENTER_MODEL_ASTRA),
-        "BLOCK-B must name CODEX_IMPLEMENTER_MODEL_ASTRA ({}); update every surface \
-         when the constant changes",
-        crate::codex::CODEX_IMPLEMENTER_MODEL_ASTRA
-    );
 }
 
 #[test]
@@ -235,26 +203,6 @@ fn block_d_agrees_across_every_surface() {
             !text.contains(BLOCK_D),
             "{label} must not carry BLOCK-D: this stage type runs single-agent \
              with no subagents spawned"
-        );
-    }
-}
-
-/// The signal names the navigation kit included in each native worker's prompt.
-#[test]
-fn codex_navigation_kit_signal_doctrine_names_the_kit() {
-    let implementers = Implementers::new(vec![Implementer::Codex]);
-    let content = format_codex_implementers_section(&implementers, &CodexLane::Native);
-
-    for needle in [
-        "loom map --find-all",
-        "loom map --outline",
-        "loom map --impact",
-        "loom knowledge context --query",
-        "AGENTS.md",
-    ] {
-        assert!(
-            content.contains(needle),
-            "the Codex Implementers section must name {needle:?}"
         );
     }
 }

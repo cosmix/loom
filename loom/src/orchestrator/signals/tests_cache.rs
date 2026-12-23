@@ -3,11 +3,9 @@
 use std::fs;
 use tempfile::TempDir;
 
-use crate::codex::limits::UNIT_DEADLINE_MS;
-use crate::codex::{
-    CodexLane, CODEX_IMPLEMENTER_MODEL_ASTRA, CODEX_IMPLEMENTER_MODEL_LUNA,
-    CODEX_IMPLEMENTER_MODEL_TERRA,
-};
+use crate::agy::AgyLane;
+use crate::codex::CodexLane;
+use crate::models::stage::units::{Lane, UnitFacts, UnitSpec};
 use crate::models::stage::{Implementer, Implementers, StageType};
 
 use super::super::cache::{compute_hash, generate_stable_prefix, SignalMetrics};
@@ -323,21 +321,11 @@ fn test_signal_codex_implementers_section_gated() {
 
     let codex_only = Implementers::new(vec![Implementer::Codex]);
     let content = signal_with_implementers(codex_only, CodexLane::Native);
-    let deadline = format!("{UNIT_DEADLINE_MS} ms deadline");
     for needle in [
         "## Codex Implementers",
-        "loom subagents start --provider codex",
-        "loom subagents watch --worker codex:<unit-id> --timeout 3600",
-        "`TIMED OUT:",
-        "6 when a bound worker is hung",
-        ".loom/work/",
-        "git status --short",
-        "doc/loom/knowledge/",
-        CODEX_IMPLEMENTER_MODEL_TERRA,
-        CODEX_IMPLEMENTER_MODEL_LUNA,
-        CODEX_IMPLEMENTER_MODEL_ASTRA,
-        "astra only after the lower tiers failed",
-        deadline.as_str(),
+        "THE DAEMON STARTS EVERY CODEX UNIT",
+        "loom subagents start --unit-id <unit-id> --brief",
+        "loom subagents probe --provider codex",
     ] {
         assert!(content.contains(needle), "Codex signal lacks {needle:?}");
     }
@@ -348,16 +336,16 @@ fn test_signal_codex_implementers_section_gated() {
     for needle in [
         "## Codex Implementers",
         "claude, codex",
-        "PER SUBAGENT",
-        "codex and Claude units may share a wave",
-        "DISJOINT file set",
+        "THE DAEMON STARTS EVERY CODEX UNIT",
+        "loom subagents start --unit-id <unit-id> --brief",
+        "loom subagents probe --provider codex",
     ] {
         assert!(content.contains(needle), "mixed signal lacks {needle:?}");
     }
 }
 
 #[test]
-fn test_codex_implementers_section_unavailable_falls_back_to_sonnet() {
+fn test_codex_implementers_section_unavailable_names_the_daemon_placement() {
     let reason = "no qualified native boundary";
     for implementers in [
         Implementers::new(vec![Implementer::Codex]),
@@ -368,8 +356,43 @@ fn test_codex_implementers_section_unavailable_falls_back_to_sonnet() {
         assert!(content.contains("## Codex Implementers"));
         assert!(content.contains("UNAVAILABLE"));
         assert!(content.contains(reason));
-        assert!(content.contains("sonnet (`loom-software-engineer`)"));
-        assert!(!content.contains("loom subagents start --provider codex"));
+        assert!(content.contains("another licensed provider"));
+        assert!(!content.contains("loom subagents start"));
+    }
+}
+
+#[test]
+fn a_stage_without_units_has_no_native_lane() {
+    let implementers = Implementers::new(vec![Implementer::Codex, Implementer::Agy]);
+    let mut stage = create_test_stage();
+    stage.implementers = implementers.clone();
+    let context = EmbeddedContext {
+        implementers,
+        no_unit_queue: true,
+        codex_lane: CodexLane::Native,
+        agy_lane: AgyLane::Native,
+        ..EmbeddedContext::default()
+    };
+    let content = format_signal_content(
+        &create_test_session(),
+        &stage,
+        &create_test_worktree(),
+        &[],
+        None,
+        None,
+        &context,
+    );
+    for needle in [
+        "## Codex Implementers\n\nThis stage has no unit queue: the Codex lane is not available; give the work to Claude workers.",
+        "## Agy Implementers\n\nThis stage has no unit queue: the agy lane is not available; give the work to Claude workers.",
+    ] {
+        assert!(content.contains(needle), "signal lacks {needle:?}:\n{content}");
+    }
+    for forbidden in ["THE DAEMON STARTS", "loom subagents watch --queue"] {
+        assert!(
+            !content.contains(forbidden),
+            "no-unit-queue signal holds {forbidden:?}:\n{content}"
+        );
     }
 }
 
@@ -525,6 +548,21 @@ fn test_stable_prefix_hash_changes_with_session() {
     assert!(size_diff < 100, "Stable prefix size should be similar");
 }
 
+fn sample_unit() -> UnitSpec {
+    UnitSpec {
+        id: "w1-sample".to_string(),
+        owns: vec!["src/lib.rs".to_string()],
+        creates: Vec::new(),
+        changes: Vec::new(),
+        brief: "doc/briefs/w1-sample.md".to_string(),
+        after: Vec::new(),
+        lane: Lane::CodexTerra,
+        facts: UnitFacts::default(),
+        check: Vec::new(),
+        why: String::new(),
+    }
+}
+
 #[test]
 fn test_recovery_signal_carries_codex_implementers_section() {
     use super::super::recovery_format::format_recovery_signal;
@@ -537,39 +575,34 @@ fn test_recovery_signal_carries_codex_implementers_section() {
         None,
         1,
     );
-    // Inject availability into the recovery formatter.
     let embedded = EmbeddedContext {
         codex_lane: CodexLane::Native,
         ..EmbeddedContext::default()
     };
-
     let stage = create_test_stage();
-    let signal = format_recovery_signal(&content, &stage, &embedded);
-    assert!(!signal.contains("## Codex Implementers"));
+    assert!(!format_recovery_signal(&content, &stage, &embedded).contains("## Codex Implementers"));
 
-    let mut codex_stage = create_test_stage();
-    codex_stage.implementers = Implementers::new(vec![Implementer::Codex]);
-    let signal = format_recovery_signal(&content, &codex_stage, &embedded);
-    assert!(
-        signal.contains("## Codex Implementers"),
-        "a recovered codex stage must still receive the codex doctrine"
-    );
-    assert!(signal.contains("loom subagents start --provider codex"));
-    assert!(signal.contains("loom subagents watch --worker codex:<unit-id> --timeout 3600"));
-    assert!(signal.contains(CODEX_IMPLEMENTER_MODEL_TERRA));
-    assert!(signal.contains(CODEX_IMPLEMENTER_MODEL_LUNA));
-
-    // A mixed stage receives the same guidance when Codex is listed second.
-    let mut mixed_stage = create_test_stage();
-    mixed_stage.implementers = Implementers::new(vec![Implementer::Claude, Implementer::Codex]);
-    let signal = format_recovery_signal(&content, &mixed_stage, &embedded);
-    assert!(
-        signal.contains("## Codex Implementers"),
-        "a recovered MIXED stage must receive the codex doctrine even though \
-         codex is not listed first"
-    );
-    assert!(
-        signal.contains(".loom/work/") && signal.contains("git status --short"),
-        "the mixed-stage block must carry the same blast-radius warnings"
-    );
+    for (lanes, extra) in [
+        (vec![Implementer::Codex], None),
+        (
+            vec![Implementer::Claude, Implementer::Codex],
+            Some("claude, codex"),
+        ),
+    ] {
+        let mut s = create_test_stage();
+        s.implementers = Implementers::new(lanes);
+        s.unit_record.units.push(sample_unit());
+        let signal = format_recovery_signal(&content, &s, &embedded);
+        for needle in [
+            "## Codex Implementers",
+            "THE DAEMON STARTS EVERY CODEX UNIT",
+            "loom subagents start --unit-id <unit-id> --brief",
+            "loom subagents probe --provider codex",
+        ]
+        .into_iter()
+        .chain(extra)
+        {
+            assert!(signal.contains(needle), "recovered stage lacks {needle:?}");
+        }
+    }
 }

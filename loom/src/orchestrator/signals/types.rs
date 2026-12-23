@@ -81,6 +81,8 @@ pub struct EmbeddedContext {
     /// Which agent lanes this stage may spawn subagents from, in the order the plan lists
     /// them; the order carries no preference.
     pub implementers: Implementers,
+    /// The daemon fills no queue for the stage (`Stage::has_unit_queue`): no native lane.
+    pub no_unit_queue: bool,
     /// Native Codex availability from `crate::codex::codex_lane()` at context
     /// build time. The formatters use it to render launch or fallback guidance.
     pub codex_lane: CodexLane,

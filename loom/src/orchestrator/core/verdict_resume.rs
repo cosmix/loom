@@ -193,7 +193,7 @@ impl Orchestrator {
             .flatten();
         generate_signal_with_skills(&SignalInputs {
             session,
-            stage: &stage,
+            stage: &self.signal_stage(&stage),
             worktree: &worktree,
             dependencies_status: &deps,
             handoff_file: handoff_file.as_deref(),

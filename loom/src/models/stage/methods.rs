@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use super::checks::{AcceptanceCriterion, PlanIdentity};
 use super::shared_fields::{copy_shared_stage_fields, declares_goal_checks};
 use super::DEFAULT_HUNG_TIMEOUT_SECS;
-use super::{Stage, StageOutput, StageStatus};
+use super::{Stage, StageOutput, StageStatus, StageType};
 use crate::plan::schema::{detect_stage_type, StageDefinition};
 
 impl Stage {
@@ -204,6 +204,12 @@ impl Stage {
     /// `true` if the key exists, `false` otherwise
     pub fn has_output(&self, key: &str) -> bool {
         self.outputs.iter().any(|o| o.key == key)
+    }
+
+    /// Whether the daemon fills a unit queue for the stage: a standard stage with
+    /// units. Signals and the queue filler must agree on this.
+    pub fn has_unit_queue(&self) -> bool {
+        self.stage_type == StageType::Standard && !self.unit_record.units.is_empty()
     }
 
     /// Whether the stage declares any goal-backward verification checks.

@@ -1,14 +1,21 @@
 //! Codex implementer guidance for stage signals.
 
-use super::native_doctrine::push_unavailable_fallback;
-use crate::codex::{CodexLane, CODEX_IMPLEMENTER_MODEL_SOL, CODEX_IMPLEMENTER_MODEL_TERRA};
+use super::native_doctrine::{self, push_unavailable_fallback, NativeLane};
+use crate::codex::CodexLane;
 use crate::models::stage::{Implementers, Stage};
+
+const CODEX_LANE: NativeLane = NativeLane {
+    name: "Codex",
+    upper: "CODEX",
+    provider: "codex",
+    plugin_rule: "Never spawn the plugin's `codex:codex-rescue`. ",
+};
 
 /// Format guidance for a stage whose licensed lanes include Codex.
 ///
-/// The caller resolves the lane. An available lane gives the main agent
-/// the native launch rules. An unavailable lane gives the reason and the
-/// Claude fallback.
+/// The caller resolves the lane. An available lane gives the native unit
+/// doctrine. An unavailable lane gives the reason and how the daemon moves
+/// its units.
 pub(crate) fn format_codex_implementers_section(
     implementers: &Implementers,
     lane: &CodexLane,
@@ -17,8 +24,10 @@ pub(crate) fn format_codex_implementers_section(
     content.push_str("## Codex Implementers\n\n");
 
     match lane {
-        CodexLane::Unavailable(reason) => push_codex_unavailable_fallback(&mut content, reason),
-        CodexLane::Native => codex_native::push_native_doctrine(&mut content, implementers),
+        CodexLane::Unavailable(reason) => push_unavailable_fallback(&mut content, "codex", reason),
+        CodexLane::Native => {
+            native_doctrine::push_native_doctrine(&mut content, implementers, &CODEX_LANE)
+        }
     }
 
     content
@@ -52,43 +61,8 @@ fn codex_lane_warning(
     };
     Some(format!(
         "Warning: stage {stage_id} lists codex in implementers but the Codex lane is \
-         unavailable{reason}; its Codex work goes to Claude"
+         unavailable{reason}; its Codex units move to another licensed provider or run on Claude"
     ))
-}
-
-/// Push the fallback doctrine used when the codex lane is licensed but unavailable.
-fn push_codex_unavailable_fallback(content: &mut String, reason: &str) {
-    push_unavailable_fallback(
-        content,
-        "codex",
-        CODEX_IMPLEMENTER_MODEL_TERRA,
-        CODEX_IMPLEMENTER_MODEL_SOL,
-        reason,
-    );
-}
-
-/// Push the routing text for a mixed or single-lane stage.
-fn push_codex_intro(content: &mut String, implementers: &Implementers) {
-    if implementers.is_mixed() {
-        content.push_str(
-            "This stage MIXES lanes. Choose the lane PER SUBAGENT, not once for the whole stage -\n\
-             list order means nothing. Codex takes straightforward, well-specified pieces when its\n\
-             quota has room (luna: mechanical work only: scaffolding, very small and easy unit tests,\n\
-             boilerplate, minor UI layout fixes; terra: implementation, integration tests and the other\n\
-             unit tests; sol: a substantial well-specified unit or a terra unit that failed once;\n\
-             astra: a unit the lower tiers failed, or when the user or plan asks); Claude takes the rest.\n\
-             Codex for one file set and loom-software-engineer (sonnet) for another in one stage is\n\
-             the intended shape, not a contradiction.\n",
-        );
-    } else {
-        content.push_str(
-            "Codex takes this stage's straightforward, well-specified pieces: luna mechanical work only\n\
-             (scaffolding, very small and easy unit tests, boilerplate, minor UI layout fixes); terra\n\
-             implementation, integration tests and the other unit tests; sol a substantial well-specified unit\n\
-             or a terra unit that failed once; astra only after the lower tiers failed or when the user or plan asks. The\n\
-             Claude escalation paths below were never implementation lanes and still apply.\n",
-        );
-    }
 }
 
 #[cfg(test)]
@@ -105,7 +79,7 @@ mod tests {
         assert_eq!(
             warning,
             "Warning: stage api lists codex in implementers but the Codex lane is \
-             unavailable: no qualified sandbox; its Codex work goes to Claude"
+             unavailable: no qualified sandbox; its Codex units move to another licensed provider or run on Claude"
         );
     }
 
@@ -129,8 +103,10 @@ mod tests {
             .find("Reason: no qualified sandbox\n")
             .expect("carries the reason");
         assert!(unavailable_at < reason_at);
-        assert!(rendered.contains("loom-software-engineer"));
+        assert!(rendered.contains("another licensed provider"));
+        assert!(rendered.contains("Claude at the equivalent rung"));
         assert!(!rendered.contains("loom subagents start"));
+        assert!(!rendered.contains("sonnet"));
         assert!(!rendered.contains("subagent_type"));
     }
 
@@ -144,6 +120,3 @@ mod tests {
         assert!(!rendered.contains("Reason:"));
     }
 }
-
-#[path = "codex_native.rs"]
-mod codex_native;

@@ -148,12 +148,12 @@ fn advise_agy_lane(stages: &[crate::models::stage::Stage]) {
 
 fn lane_advisory(stage_ids: &[&str], reason: &str) -> String {
     let ids = stage_ids.join(", ");
-    format!("codex lane licensed for stage(s) {ids} but unavailable ({reason}) - terra- and sol-tier work will fall back to sonnet, and boilerplate and simple unit tests to haiku.")
+    format!("codex lane licensed for stage(s) {ids} but unavailable ({reason}) - the daemon starts those units on another licensed provider with room, on Claude when none can.")
 }
 
 fn agy_lane_advisory(stage_ids: &[&str], reason: &str) -> String {
     let ids = stage_ids.join(", ");
-    format!("agy lane licensed for stage(s) {ids} but unavailable ({reason}) - agy-routed work will fall back to Claude subagents.")
+    format!("agy lane licensed for stage(s) {ids} but unavailable ({reason}) - the daemon starts those units on another licensed provider with room, on Claude when none can.")
 }
 
 /// Advisory source-graph preflight - never aborts startup.
@@ -259,7 +259,7 @@ mod tests {
         let ids = &["one", "two"];
         assert_eq!(
             lane_advisory(ids, "missing"),
-            "codex lane licensed for stage(s) one, two but unavailable (missing) - terra- and sol-tier work will fall back to sonnet, and boilerplate and simple unit tests to haiku."
+            "codex lane licensed for stage(s) one, two but unavailable (missing) - the daemon starts those units on another licensed provider with room, on Claude when none can."
         );
     }
 
@@ -268,7 +268,7 @@ mod tests {
         let ids = &["one", "two"];
         assert_eq!(
             agy_lane_advisory(ids, "missing"),
-            "agy lane licensed for stage(s) one, two but unavailable (missing) - agy-routed work will fall back to Claude subagents."
+            "agy lane licensed for stage(s) one, two but unavailable (missing) - the daemon starts those units on another licensed provider with room, on Claude when none can."
         );
     }
 }

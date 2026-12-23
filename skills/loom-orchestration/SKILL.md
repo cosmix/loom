@@ -34,7 +34,7 @@ Take context in this order: your Knowledge Brief; the project's knowledge `INDEX
 (`doc/loom/knowledge/INDEX.md` unless the project configures another docs root), then only the
 sections it points to; `loom knowledge context --query "<question>"` for a specific question;
 `loom map --outline|--find-all|--impact` to locate code before opening a file. Then find your
-session ID in `.loom/work/signals/`, read the units section of your stage signal, and staff it per Rule 6; with
+session ID in `.loom/work/signals/`, read the units section of your stage signal, and run it per Rule 6; with
 no signal, ask the user.
 
 Exploration beyond one graph lookup or one ranged read always goes to an `Explore` subagent with a
@@ -60,13 +60,26 @@ description"`, and wait for it with `loom request status <id> --wait 90`; never 
 
 | Shape | When | Cost | Who commits | Which preamble |
 | --- | --- | --- | --- | --- |
-| **Flat fan-out** (default) | Independent file changes, tests alongside implementation, exploration; ≤~6 worker tasks | 1 spawn level | Main agent | Rule 5 |
+| **Flat fan-out** (default) | Independent file changes, tests alongside implementation, exploration; ≤~6 worker tasks; in a stage with no unit queue | 1 spawn level | Main agent | Rule 5 |
 | **Lead engineer** | One self-contained sub-system whose 2-3 narrow pieces across files share a design decision not yet settled; NOT for a small or single-file change, one hard piece, pieces whose interfaces are already pinned, or reading alone | +1 opus spawn | Main agent | Rule 5 |
 | **2-level hierarchy** | >~6 tasks in 2-4 DISJOINT territories, 2+ tasks each, well-defined for sonnet workers; NOT for ≤~6 tasks, shared files, cross-territory iteration, or sequential work | +1 coordinator per territory | Main agent | Coordinator preamble to coordinators; Rule 5 + worker addendum |
 | **Agent teams** | Wide, exploratory work needing inter-agent messaging or dynamic task discovery; NOT for concrete assignments with clear file ownership | ~7x whole-job | Team lead, who alone runs `loom stage complete` and `loom memory` | Rule 5 |
 
 Team lead: TeamCreate → TaskCreate → spawn → monitor (TaskList) → shut down ALL teammates → gate
 (Rule 4) → complete; delegate, keep context <40%.
+
+**A daemon-run stage: spawn what the queue names, as named.** When the stage signal lists units, the daemon owns a queue of them and decides which unit starts, when, on which provider and tier, and how many run at once. You never pick a tier, a provider or a number of workers, and you never start a native Codex or agy unit. Run `loom subagents watch --queue --timeout 540` in the foreground, with a shell-call timeout above the wait. Treat its exit distinctly:
+
+1. **Exit 0** — units are admitted. Each is printed on one line with the exact `subagent_type`, `model`, `effort`, description prefix and first prompt line. Spawn each one as named, with the Agent tool, in the background, all in ONE message, then run the watch again. A spawn that differs from its line is denied.
+2. **Exit 2** — the deadline passed with nothing for you to do. Run the watch again.
+3. **Exit 4** — another wait of this session exists. Wait for it; start no second one.
+4. **Exit 5** — the queue is unreadable, the stage has none, or the wait was interrupted by a restart. Run the watch once more; a second exit 5 means stop spawning and report it.
+5. **Exit 7** — the queue is drained: every unit passed and the daemon's reviews are done. Go on to the stage's tail (Rule 4). A re-review due after this is yours: spawn `loom-code-reviewer` yourself, briefed from `loom stage review status <stage-id>`.
+6. **Exit 8** — an entry needs a decision: an `exhausted` unit (its top rung failed, then the Claude opus lead too), a unit whose check could not be judged (`undecided`: its confirmation runs were overlapped by other writers, or its check jobs ended without running the command; the line names the file with the details, and the unit was charged nothing), a unit the daemon cannot start (`cannot start: <text>`), a unit held by the stage-start check, or `cannot go on: <text>` (the operator runs `loom subagents release`). Write a brief and take an exhausted, undecided or cannot-start unit over with `loom subagents start --unit-id <its id> --brief <absolute path>`; release a held unit with `loom stage units amend`.
+
+The watch also prints `stray: <path>` for a changed path no unit owns: review it. The queue watch is the one watch you run again; the `--worker` watch below is never re-armed.
+
+There, to have a review finding or a gate failure fixed, write one brief and run `loom subagents start --unit-id <id> --brief <absolute path>`, alone in its own Bash call; add `--mechanical` when every finding is mechanical, and `--check <command>` once for each command that proves the fix. Then read the verdict in your next Bash call with `loom request status <id> --wait 90`, before you run the watch again: until the daemon has queued the fix the watch still answers as before, and a refusal is shown only there. The daemon queues the fix on Claude and the watch names it. A new id adds a fix, the id of an exhausted, undecided or cannot-start unit takes that unit over, and an id that names any other unit is refused. `Explore`, `loom-logic-prober` and `loom-advisor` spawns need no queue entry. Only the stage's main agent, or a lead engineer it spawned, creates Claude subagents.
 
 Two subagents never write one file; serialize in one subagent or split stages. Every prompt carries a file-ownership table:
 
@@ -86,25 +99,23 @@ lines that a sibling already requested whole and unchanged, the read guard appen
 (latest row per path wins). Read it before the next briefs: quote such a file
 in the brief as `file:line` ranges.
 
-**Checking on subagents: foreground `Agent` calls for a Claude-only wave, one owned `loom subagents` wait otherwise, never a poll loop.** Put a Claude-only wave's `Agent` spawns in ONE message without `run_in_background`; the results return together, with no watch. For `run_in_background` spawns and Codex or agy units, spawn every worker first and capture each worker ID: the Claude agent ID from the spawn result, or the unit ID you assigned with `--unit-id`. Then run ONE `loom subagents watch --worker claude:<agent-id> --worker codex:<unit-id> --worker agy:<unit-id> --timeout 3600` through the Bash tool's `run_in_background`, one `--worker` per worker. It binds them once, holds one lease for the parent session, prints an initial and a terminal record, then exits. Treat its exit distinctly:
+**Checking on subagents: foreground `Agent` calls for a Claude-only wave, one owned `loom subagents` wait otherwise, never a poll loop.** Put a Claude-only wave's `Agent` spawns in ONE message without `run_in_background`; the results return together, with no watch. For `run_in_background` spawns, spawn every worker first and capture each agent ID from the spawn result. Then run ONE `loom subagents watch --worker claude:<agent-id> --timeout 3600` through the Bash tool's `run_in_background`, one `--worker` per worker. It binds them once, holds one lease for the parent session, prints an initial and a terminal record, then exits. Treat its exit distinctly:
 
 1. **Exit 0** — every bound worker has fresh, correlated success evidence; a recorded `SubagentHandback` counts without its `SubagentStop`.
 2. **Exit 2** — the wait deadline passed. This is not proof that any worker died.
 3. **Exit 3** — a bound worker failed or was cancelled.
 4. **Exit 4** — a wait for this parent session already exists: `AlreadyWaiting` for the same worker set or `Busy` for a different set. No second monitor was started.
 5. **Exit 5** — worker identity or terminal evidence is unknown. This is never success.
-6. **Exit 6** — a bound worker hung: no transcript growth (Claude) or provider progress (native unit) past the stall budget (`--stall-secs`, default the stage's `subagent_timeout_secs`, else 600 s). `TaskStop` the Claude worker, confirm it stopped, then RE-DELEGATE the rest in a smaller brief.
+6. **Exit 6** — a bound worker hung: no transcript growth past the stall budget (`--stall-secs`, default the stage's `subagent_timeout_secs`, else 600 s). `TaskStop` the Claude worker, confirm it stopped, then RE-DELEGATE the rest in a smaller brief.
 
 Harvest each worker's terminal report exactly once. Never re-arm the watch and never poll with `loom subagents list`, `loom subagents harvest`, `git status`, `wc`, or `ls`; `list` and `harvest` remain one-shot diagnostics. Only exact authoritative terminal evidence permits completion. An exit 6 stall is no proof of termination. Never absorb the work into yourself — the orchestrator decomposes, delegates, owns the gate, and commits; it does not implement (hard stop 6). Re-read the tree before writing the new brief: a stale brief is worse than no brief. Never complete the stage while any subagent is still out (Rule 4).
 
 **2-level cap:** main agent → coordinators → workers. Spawn each coordinator as `loom-lead-engineer`
 (outside units, pass `model: sonnet` unless its integration needs judgment); the other engineer types
 are leaves. Spawn workers BY AGENT TYPE — untyped spawns are denied inside a stage, and outside one unless they pass `model`.
-Coordinators delegate too (hard stop 6). Mix lanes under ONE ownership table. On a stage listing codex or agy in `implementers`, the
-main agent alone runs `loom subagents start --provider codex|agy` as shown in the signal. Each worker has a
-1500 s deadline. A unit's later jobs add `--after codex:<earlier unit>` or `--after agy:<earlier unit>` once that one is admitted; one watch covers the chain, and a timed-out job's `report.md` (first line `TIMED OUT: partial work`) feeds the re-split. Native tiers: Rule 7 point 3.
+Coordinators delegate too (hard stop 6). Mix lanes under ONE ownership table. A native unit has a 1500 s deadline; one that passes it ends timed out and is queued again one rung up with its partial tree.
 
-Staff a stage from the units section of its signal: one worker per unit, on its lane (haiku `loom-software-developer`, sonnet `loom-software-engineer`, opus `loom-senior-software-engineer`, or `loom-lead-engineer` if the brief asks for a lead; codex and agy units via `loom subagents start` with unit id and brief). Units with an empty `after` start together in ONE message; a unit with `after` starts once those returned. A held unit is not started: read its failures, run `loom stage units amend <stage> <unit> [--owns <path>]... [--creates <symbol>]... [--changes <symbol>]...` with only the failed claim's flags (each replaces that whole list; repeat kept entries), and start it once released. A worker proves its unit with its `check` commands via `loom test [--timeout-secs <n>] -- <command>`. Every prompt carries preamble, assignment, files, acceptance, task detail.
+In a stage with no unit queue, staff Claude workers only: one per independent piece, by agent type (haiku `loom-software-developer`, sonnet `loom-software-engineer`, opus `loom-senior-software-engineer`, or `loom-lead-engineer` for a sub-system), independent ones in ONE message; it has no native lane. A held unit of the units section is not started: read its failures, run `loom stage units amend <stage> <unit> [--owns <path>]... [--creates <symbol>]... [--changes <symbol>]...` with only the failed claim's flags (each replaces that whole list; repeat kept entries); the queue takes it once it is released. A worker proves its work with its `check` commands via `loom test [--timeout-secs <n>] -- <command>`. Every prompt carries preamble, assignment, files, acceptance, task detail.
 
 COORDINATOR PREAMBLE — start every coordinator prompt with it:
 
@@ -132,7 +143,7 @@ WORKER RESTRICTIONS - YOU ARE A LEAF AGENT:
 - Return a short report: what changed, anything surprising, anything unresolved
 ```
 
-After each wave of workers returns, the main agent compiles the tree once before the next wave or the gate.
+After each wave of workers returns (in a daemon-run stage, when the watch reports the queue drained), the main agent compiles the tree once before the gate.
 
 ## Rule 7 — Model allocation
 
@@ -167,27 +178,12 @@ After each wave of workers returns, the main agent compiles the tree once before
    security-sensitive code, a data-loss path, stateful git or server
    verification. Exploration beyond one graph lookup or one ranged read goes to
    `Explore` as Session start says, never to a main session on opus or fable.
-   CODEX (effort high)
-   takes straightforward, well-specified implementation (one concern, pinned
-   interfaces, mechanical acceptance, no git, no `.loom/`) when the stage lists
-   codex in implementers, the lane is available and quota has
-   room; a unit the plan marks algorithmically hard runs at xhigh, boilerplate
-   and wiring at medium. No lane is
-   first or default; list order means nothing. Codex may take a
-   bounded exploratory piece: one that explores an unfamiliar path inside the
-   files it owns, using the navigation kit, with pinned interfaces, an equivalent
-   sandbox and mechanical acceptance. Open-ended exploration across modules,
-   unknown-cause debugging, failing-test convergence, verification, review and
-   planning stay with Claude. gpt-6.1-terra: implementation, integration tests,
-   boilerplate, scaffolding and simple unit tests; gpt-6.2-sol: a substantial
-   well-specified unit (about 4 to 6 file-sized changes) or a terra unit that
-   failed once; gpt-6-luna for mechanical work only (scaffolding, very small and
-   easy unit tests, boilerplate, minor UI layout fixes); gpt-6.3-astra when the
-   lower GPT tiers fail the piece, or when the user or the plan asks. AGY (effort high) takes the same pieces under the same rules when
-   the stage lists agy: gemini-helium where codex runs terra, gemini-4-neon
-   at effort medium where it runs sol, gemini-4-carbon when the lower tiers fail the piece, or when the user or the plan asks.
-   Otherwise terra-, luna-, sol-, helium- and neon-tier work goes to sonnet, and
-   boilerplate and simple unit tests to haiku. SONNET (loom-software-engineer, effort medium; pass
+   CODEX and AGY units are the daemon's: it starts each on the lane its unit
+   names, and you never start one or pick its model, effort or number. The floor
+   lanes are gpt-6.1-terra and gemini-helium, and
+   gpt-6-luna for mechanical work only (an unmarked one starts on terra). No lane is first or default;
+   list order means nothing.
+   SONNET (loom-software-engineer, effort medium; pass
    `effort: high` to debug or converge failing tests): pieces that need
    open-ended exploration across modules, debugging, or the initial iteration
    on failing tests, or are too large to brief in that detail. A piece between
@@ -219,23 +215,34 @@ After each wave of workers returns, the main agent compiles the tree once before
    Settle every decision one lookup would answer before choosing a tier; one
    left open is no reason to pick sonnet over haiku. A real failure moves up
    one tier with every attempt and its evidence in the new brief: haiku,
-   sonnet, opus at effort medium, opus at `effort: high`. A native unit whose
-   own attempt fails its checks, or that returned no usable work, is started
-   again one rung up on its own provider (Codex luna, terra, sol, astra; agy
-   helium, neon, carbon) with its partial work, its report and the failing
-   output; a unit leaves its provider only when the provider has no room
-   (ceiling, throttle, quota), and one that fails at the top rung of its ladder
-   is an exception for the main agent and enters no other provider. A failing
-   test, failed criterion or review finding in code a native worker wrote, found
-   after its unit returned, starts at sonnet and never returns to that lane.
+   sonnet, opus at effort medium, opus at `effort: high`.
    Never skip a tier or rerun one on the same failure.
+   The daemon applies the ladder. It starts every unit on its lane, and no
+   provider has a count bound by default: every ready unit starts. A unit
+   whose own attempt fails its check is queued again one rung up on its own provider
+   (Claude: haiku, sonnet, opus; Codex: luna, terra, sol, astra; agy:
+   helium, neon, carbon), with every attempt and its evidence in the new
+   brief. A first attempt moves to another licensed provider when its own has no
+   room, shows the shift signal or is unavailable; a retried one waits, or goes
+   to Claude if its lane is unavailable, at the equivalent rung,
+   never at codex astra. A top-rung failure queues
+   an opus exception; a check naming another unit's file, a lead. A fix of returned work goes to Claude.
+   The daemon holds work back only on a signal of the provider itself: a
+   rate-limit, quota or overload response backs that provider off, and it
+   grows back with clean ends and quiet periods. A unit
+   whose attempt a provider throttle ended is started again after 60 s, and
+   after 120 s when a throttle ends it a second time. A quota window past
+   `ceilings.shift_percent` (default 75) moves new eligible units to another
+   licensed provider with headroom and stops nothing. A ceiling on a
+   provider's running workers is the user's to set (`ceilings.claude_workers`,
+   `ceilings.codex_workers`, `ceilings.agy_workers`; 0 is none). Loom sets no
+   bound for the machine.
 5. THE LADDER ENDS AT `loom-advisor` (fable, read-only), RARELY: spawn it
    only after an opus implementer failed at effort high, typically a stubborn
    bug, with every attempt. Its diagnosis goes to an opus implementer at
    `effort: high`.
 
-A signal's `## Model Budget` `Routing:` line directs lane choice; it never overrides `implementers`,
-a lane-unavailable instruction or the tier this rule names.
+A signal's `## Model Budget` section shows each provider's fresh quota windows and directs nothing.
 
 Keep each assignment within point 3's size; decompose via Rule 6 instead of escalating for
 context headroom. The cheaper the tier, the fuller the brief: paths, `file:line` ranges (opus and
@@ -257,14 +264,14 @@ HEAD). An accept writes it to the worktree.
 **The review loop** (standard and integration-verify stages):
 
 0. Logic probe (first round only): when the change touches a logic-risk area or the description carries an `INVARIANTS:` line, spawn ONE `loom-logic-prober` BY AGENT TYPE when the last writing worker returns, in the same message as the first review round; the reviewers do not wait for its report. Snapshot, brief, restore and failure: `references/logic-probe.md`. Paste its `## Probe Report` into the fix worker's brief with the round's findings and into the follow-up reviewer's brief; the first-round reviewers never receive it.
-1. Spawn `loom-code-reviewer` BY AGENT TYPE, without `name`, with the model and effort `loom stage review status` prints; the guard refuses a mismatch. In the first round, spawn the reviewers in the same message as the logic probe.
+1. Spawn `loom-code-reviewer` BY AGENT TYPE, without `name`, with the model and effort `loom stage review status` prints; the guard refuses a mismatch. In a daemon-run stage the daemon queues the reviews (scoped ones per unit, then one unscoped review) and the watch names each: spawn it as named. After the watch has exited 7, spawn each re-review yourself, briefed from `loom stage review status`. In the first round, spawn the reviewers in the same message as the logic probe.
    The guard uses `models.code_reviewer_model` (opus by default) for the first round,
    `models.code_reviewer_followup_model` (sonnet by default) for later rounds.
    Only this type records rounds. Its hook reads the `loom-review` block from its
    `SubagentHandback` report, else its final message. Invalid/missing blocks do not count. Reviewers lack the signal:
    paste the stage's acceptance criteria (with `exit_code` and `stdout_contains` where set)
    and its description into every reviewer brief. While other units are being written, a finished unit may get a scoped review: list its files in the brief and the reviewer echoes them as `scope:` in its `loom-review` block. A scoped round covers the files it lists. The gate needs every changed file covered at its current content and one unscoped round. Scope a re-review to the files due and the open findings' files; if the stage does not change one of them, run it unscoped. Its reviewer reads the callers of what changed.
-2. Send all findings of a round to ONE fix worker before ONE re-review on the follow-up model.
+2. Send all findings of a round to ONE fix worker before ONE re-review on the follow-up model. In a daemon-run stage the fix worker is a fix request: `loom subagents start --unit-id <id> --brief <absolute path>`.
    Brief with `loom stage review status <stage-id>`: rounds, all open finding ids
    (own and carried), the files due for review and the files covered. Review the files due and the open findings; list each open id under `resolved` or `unresolved`.
    A finding whose scenario names a concrete input gets its regression test first: the fix worker sees it fail on the current tree, then fixes; one it cannot reproduce returns as a dispute candidate.

@@ -9,27 +9,25 @@ Agy is a third implementation lane beside Claude and Codex. It follows every rul
 worker boundary qualifies, and loom's own agy login is signed in. The operator signs loom in once
 with `loom agy login`; loom never uses the operator's own agy login. `loom agy status --live`
 runs one small confined prompt to prove the login works. A stage that lists agy on a machine
-where the lane is unavailable still runs: its signal sends the agy work to Claude. The lane is
+where the lane is unavailable still runs: the daemon places a first attempt on another licensed provider with room (else Claude) and a retried unit on Claude. The lane is
 measured on Linux; macOS is untested.
 
 ## Models and tier words
 
 | Tier word | Model | Effort | Use for |
 | --- | --- | --- | --- |
-| `agy helium` | gemini-helium | high | implementation, integration tests, boilerplate, scaffolding, simple unit tests |
+| `agy helium` | gemini-helium | high (medium if `mechanical`) | implementation, integration tests, boilerplate, scaffolding, simple unit tests |
 | `agy neon` | gemini-4-neon | medium | a substantial well-specified unit, or a helium unit that failed once |
 | `agy carbon` | gemini-4-carbon | high | when the lower tiers fail the piece, or when the user or the plan asks |
 
 A unit may start at `agy helium` wherever it could start at `codex terra`, and moves
-to `agy neon` where it would move to `codex sol`. `--effort xhigh` follows the Codex rule: only
-for a unit the plan marks as algorithmically hard (gemini-4-carbon accepts efforts up to high).
+to `agy neon` where it would move to `codex sol`.
 
 ## Sizing
 
 Each agy job starts near 13,000 tokens before any work. No per-change time or token rates are
 measured for agy: size a helium unit like a terra unit and a neon unit like a sol unit, one
-concern per job, inside the same 1500 s deadline. Codex and agy units share the 6 running
-workers and 32 queued jobs of a stage.
+concern per job, inside the same 1500 s deadline.
 
 ## When to list agy
 
@@ -46,8 +44,6 @@ a native worker wrote (that goes to `loom-software-engineer`). Its brief names n
 `.loom/work/` and no git step. Agy reads loom's AGENTS.md doctrine as its rules file, never
 CLAUDE.md or doc/loom/knowledge/: quote in the brief any rule the unit needs.
 
-## Starting a unit
+## Lane and rung
 
-`loom subagents start --provider agy --unit-id <unit-id> --brief <absolute path> --model gemini-helium --effort high`.
-The worker selector is `agy:<unit-id>`, and `--after` chains across lanes
-(`--after codex:<unit>` or `--after agy:<unit>`).
+A unit starts on the agy lane its plan names, and the daemon starts it. The selector `agy:<unit-id>` names it in `loom subagents status`, `result`, `message` and `cancel`. A unit whose own attempt fails is queued again one rung up (helium, neon, carbon); a fix of its work goes to a Claude worker.

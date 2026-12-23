@@ -1,14 +1,14 @@
 //! Contracts for the model-allocation doctrine: opus runs at effort medium and
 //! implements escalated work itself, the orchestration skill teaches that tier,
 //! both review surfaces carry the frontend rules, and the signal's codex
-//! doctrine names the sol tier beside terra and luna.
+//! doctrine names no model, because the daemon's queue picks it.
 
 use super::format::format_codex_implementers_section;
 use super::test_prose::{
     collapse_whitespace, CLAUDE_MD_TEMPLATE, CODE_REVIEWER_AGENT, ORCHESTRATION_SKILL,
     PLAN_WRITER_SKILL,
 };
-use crate::codex::{CodexLane, CODEX_IMPLEMENTER_EFFORT, CODEX_IMPLEMENTER_MODEL_SOL};
+use crate::codex::CodexLane;
 use crate::models::stage::{Implementer, Implementers};
 
 const SENIOR_ENGINEER_AGENT: &str =
@@ -135,17 +135,13 @@ fn both_review_surfaces_carry_the_frontend_rules() {
 }
 
 #[test]
-fn codex_section_names_the_sol_spawn_form() {
-    assert_eq!(CODEX_IMPLEMENTER_MODEL_SOL, "gpt-6.2-sol");
+fn codex_section_names_no_model_flags() {
     let implementers = Implementers::new(vec![Implementer::Codex, Implementer::Claude]);
     let section = format_codex_implementers_section(&implementers, &CodexLane::Native);
-    let start_form = format!(
-        "loom subagents start --provider codex --unit-id <unit-id> --brief <absolute brief path> --model <model> --effort {CODEX_IMPLEMENTER_EFFORT}"
-    );
-    let sol_option =
-        format!("`--model {CODEX_IMPLEMENTER_MODEL_SOL}` for a substantial well-specified unit");
-    assert!(
-        section.contains(&start_form) && section.contains(&sol_option),
-        "the Codex Implementers section must give the native start command and the sol tier rule:\n{section}"
-    );
+    for needle in ["--model", "--effort", "gpt-6.2-sol"] {
+        assert!(
+            !section.contains(needle),
+            "the Codex Implementers section must not contain {needle:?}:\n{section}"
+        );
+    }
 }

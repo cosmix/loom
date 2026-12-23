@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::models::stage::{Lane, StageType, UnitFacts};
+use crate::models::stage::{Implementer, Implementers, Lane, StageType, UnitFacts};
+use crate::orchestrator::signals::recovery_sections::push_semi_stable;
+use crate::orchestrator::signals::types::EmbeddedContext;
 use crate::unit_claims::{save, ClaimState, UnitClaim};
 
 fn unit(id: &str, lane: Lane, after: &[&str], brief: &str, checks: &[&str]) -> UnitSpec {
@@ -138,6 +140,12 @@ fn a_held_unit_lists_its_failure_and_amend_command() {
     );
 
     let out = render(&py_stage(), temp.path());
+    assert!(
+        out.contains("spawn what the queue names, as named")
+            && !out.contains("start it")
+            && !out.contains("one worker per unit"),
+        "{out}"
+    );
     for needle in [
         "## Units",
         "`u-py` (held)",
@@ -358,4 +366,19 @@ fn held_units_left_out_of_the_section_are_counted() {
         30 - listed
     );
     assert!(out.contains(&count), "{out}");
+}
+
+#[test]
+fn a_stage_the_daemon_fills_no_queue_for_gets_no_units_text() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut stage = rs_stage();
+    stage.stage_type = StageType::IntegrationVerify;
+    stage.implementers = Implementers::new(vec![Implementer::Codex]);
+
+    assert_eq!(render(&stage, temp.path()), "");
+
+    let mut signal = String::new();
+    push_semi_stable(&mut signal, &stage, &EmbeddedContext::default());
+    assert!(signal.contains("This stage has no unit queue"), "{signal}");
+    assert!(!signal.contains("THE DAEMON STARTS"), "{signal}");
 }

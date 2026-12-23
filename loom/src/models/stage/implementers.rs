@@ -16,9 +16,9 @@ pub enum Implementer {
     /// attempt), fable only for visual/UI design or very hard algorithmic design).
     #[default]
     Claude,
-    /// Native Codex workers launched with `loom subagents start --provider codex`.
+    /// Native Codex workers; the daemon starts each from the stage's unit queue.
     Codex,
-    /// Native agy workers launched with `loom subagents start --provider agy`.
+    /// Native agy workers; the daemon starts each from the stage's unit queue.
     Agy,
 }
 
@@ -33,14 +33,10 @@ impl std::fmt::Display for Implementer {
     }
 }
 
-/// The set of agent lanes a stage is licensed to spawn subagents from.
+/// The set of agent lanes licensed for a stage.
 ///
-/// A stage mixes lanes freely: straightforward, well-specified pieces may go to
-/// codex (including a bounded exploratory piece inside the files it owns) while
-/// open-ended exploration goes to sonnet and an architectural call stays with opus.
 /// Order carries no routing meaning — [`Implementers::first_listed`]
-/// reports the first-listed lane and nothing more — and routing is per piece:
-/// every listed lane is available for the parts of the stage that call for it.
+/// reports the first-listed lane and nothing more.
 ///
 /// Serialized transparently as a YAML sequence (`["codex", "claude"]`), so a
 /// stage declares lanes the same way it declares any other list. An omitted
@@ -76,7 +72,7 @@ impl Implementers {
     /// Whether the codex lane is licensed for this stage.
     ///
     /// This is the gate for the codex safety doctrine: any stage that may
-    /// spawn even ONE codex subagent has to carry the blast-radius rules,
+    /// run even ONE codex unit has to carry the blast-radius rules,
     /// whether or not codex is the first-listed lane.
     pub fn includes_codex(&self) -> bool {
         self.0.contains(&Implementer::Codex)

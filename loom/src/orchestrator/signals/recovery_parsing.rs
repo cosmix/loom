@@ -51,7 +51,7 @@ pub fn read_recovery_signal(
     }))
 }
 
-fn read_signal_text(work_dir: &Path, session_id: &str) -> Result<Option<String>> {
+pub(super) fn read_signal_text(work_dir: &Path, session_id: &str) -> Result<Option<String>> {
     let signal_path = work_dir.join("signals").join(format!("{session_id}.md"));
     if !signal_path.exists() {
         return Ok(None);

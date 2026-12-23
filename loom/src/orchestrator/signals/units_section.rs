@@ -11,17 +11,20 @@ const MAX_BYTES: usize = 8 * 1024;
 const MAX_CHECKS_PER_UNIT: usize = 3;
 const MAX_REASON_BYTES: usize = 1024;
 
-const INTRO: &str = "The stage's units, from the plan. A held unit failed its claim check at \
-stage start; the daemon refuses to start it as a native unit and the spawn guard denies a \
-Claude spawn that names its brief (advisory: the main agent doing the work itself is not \
-stopped). The stage completes with held units and completion lists them.\n\n";
+const INTRO: &str = "The units below are listed for orientation. The daemon's queue decides when \
+each one starts, on which provider and rung: spawn what the queue names, as named \
+(`loom subagents watch --queue`; Rule 6 of the loom-orchestration skill has the exits). You never \
+pick a tier, a provider or a number of workers. After the watch exits 7 you spawn each re-review \
+yourself, briefed from `loom stage review status`.\n\n\
+A held unit failed its claim check at stage start: nothing starts it until an amendment releases \
+it (advisory: the main agent doing the work itself is not stopped).\n\n";
 
 const AMEND_RULE: &str = "Amend with only the flags for the claim that failed. Each flag replaces \
 that whole list, so repeat it for every entry the unit keeps.\n\n";
 
-/// Append the `## Units` section when the stage defines units.
+/// Append the `## Units` section when the daemon fills a queue for the stage.
 pub(crate) fn append_units_section(content: &mut String, stage: &Stage, work_dir: &Path) {
-    if stage.unit_record.units.is_empty() {
+    if !stage.has_unit_queue() {
         return;
     }
     let claims = crate::unit_claims::load(work_dir, &stage.id).ok().flatten();
@@ -66,7 +69,7 @@ fn format_unit_row(unit: &UnitSpec, is_held: bool) -> String {
     };
     let lane_col = cell(unit.lane.as_str());
     let after_col = format_after(&unit.after);
-    // Spelled as the record spells it, which is what the spawn guard matches.
+    // Show the plan's brief for orientation; admitted attempts can name a different one.
     let brief_col = format!("`{}`", cell(&normalize(&unit.brief)));
     let checks_col = format_checks(&unit.check);
     format!("| {unit_col} | {lane_col} | {after_col} | {brief_col} | {checks_col} |\n")
@@ -167,7 +170,7 @@ fn held_bullet(stage_id: &str, unit_id: &str, failures: &[String]) -> String {
     let reasons = bounded(reasons);
     format!(
         "- `{id}` is held: {reasons}. Run `loom stage units amend {stage_id} {id} [--owns <path>]... \
-         [--creates <symbol>]... [--changes <symbol>]...` and start it again. \
+         [--creates <symbol>]... [--changes <symbol>]...`; the queue takes it once it is released. \
          `loom stage units show {stage_id}` prints the record.\n"
     )
 }

@@ -26,7 +26,7 @@ Classic mistakes:
 
 ### Briefs as files
 
-Each unit's brief is written to `doc/plans/briefs/<plan-slug>/<unit-id>.md` and committed alongside the plan, not pasted into the stage description. The stage lists its workers as a `units:` block in the stage YAML (the fields are in `SKILL.md` Section 6): `id`, `owns`, `creates`, `changes`, `brief`, `after`, `lane`, `facts`, `check`, `why`. Territories are DISJOINT: only units ordered by `after` may share a path. Workers NEVER spawn subagents. The stage session staffs from the units section of its signal: one worker per unit on the unit's lane, units with an empty `after` together in ONE message, each spawn given a short fixed prompt plus the line `Your brief: <path>. Read it in full before anything else.` The full task detail (exact paths, signatures, patterns to match, explicit steps, acceptance) lives in the brief file.
+Each unit's brief is written to `doc/plans/briefs/<plan-slug>/<unit-id>.md` and committed alongside the plan, not pasted into the stage description. The stage lists its workers as a `units:` block in the stage YAML (the fields are in `SKILL.md` Section 6): `id`, `owns`, `creates`, `changes`, `brief`, `after`, `lane`, `facts`, `check`, `why`. Territories are DISJOINT: only units ordered by `after` may share a path. Workers NEVER spawn subagents. The daemon starts each unit on its lane once the units its `after` names have passed; the stage session spawns the Claude units the queue names, as named, each with a short fixed prompt plus the line `Your brief: <path>. Read it in full before anything else.` The full task detail (exact paths, signatures, patterns to match, explicit steps, acceptance) lives in the brief file.
 
 Start each unit on the floor lane and write its brief by `SKILL.md` Section 4's lowest-lane, fullest-brief rule: a unit above the floor carries a non-empty `why` that names the decision its brief cannot settle. In the example, auth and logging sit above the floor (`sonnet`) for that reason; metrics stays on `haiku` because its brief pins each counter name and registration edit.
 
@@ -57,14 +57,12 @@ units:
     check: ["bun test src/metrics/counters.test.ts"]
 ```
 
-For each Codex job, hand the unit its absolute brief path; nobody retypes the brief.
-Without a committed brief, write one under the worktree scratch directory.
+A native unit's `brief` is a file inside the stage worktree, committed with the plan; nobody retypes it.
 The brief names owned files, entry symbols, done condition and traps, and quotes applicable
 declared-skill rules: Codex opens no skill files. Keep a concern's code, consumers and tests
-together in dependency order, spanning several files where cohesive. Waves follow dependencies
-on another job's result on disk; never slice jobs into waves by the cap of 6.
+together in dependency order, spanning several files where cohesive. A unit that needs another unit's result on disk names it in `after`; nothing else orders units.
 
-Use `loom-software-developer` (haiku) for every unit on lane haiku whose brief settles its decisions, `loom-software-engineer` (sonnet) for a unit that needs exploration or test iteration, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for an opus unit whose brief says it needs a lead (below). On a stage that licenses Codex or agy, the main agent starts its units using the commands in the stage signal. See [Codex Implementers and Lane Choice](codex-implementers.md) and [Agy Implementers](agy-implementers.md).
+Use `loom-software-developer` (haiku) for every unit on lane haiku whose brief settles its decisions, `loom-software-engineer` (sonnet) for a unit that needs exploration or test iteration, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for a unit whose `facts.risk` is `open-design`, which alone makes the daemon queue a lead (below). On a stage that licenses Codex or agy, the daemon starts those units from its queue. See [Codex Implementers and Lane Choice](codex-implementers.md) and [Agy Implementers](agy-implementers.md).
 
 ### Lead engineer units
 
@@ -84,9 +82,9 @@ between its own pieces means the plan settled the design and workers take them. 
 stage own disjoint territories, like any two units. A lead counts as one worker toward the more-than-about-6-workers count;
 a hierarchy of more than ~6 tasks uses leads as its coordinators (`parallelization.md`).
 
-The lead is one unit on `lane: opus`, never a small or single-file one, whose `facts` carry `risk: open-design` and whose `why` says which design decision is open. Its brief says it needs a lead and states the problem, the constraints, the interfaces it must
+The lead is one unit on `lane: opus`, never a small or single-file one, whose `facts` carry `risk: open-design` and whose `why` says which design decision is open. Its brief states the problem, the constraints, the interfaces it must
 keep or expose to other units, the acceptance and the focused test command; it names no team split,
-because choosing one is the lead's job. The stage agent spawns it BY AGENT TYPE like any worker and
+because choosing one is the lead's job. The daemon queues it as a lead entry and the stage agent spawns it as the queue names it; the stage agent
 keeps the gate, the review loop and the commit.
 
 ```yaml
