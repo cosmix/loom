@@ -156,8 +156,9 @@ pub struct QueueEntry {
     pub ready_since: Option<DateTime<Utc>>,
     /// Why the entry stands still for a reason outside the queue: its native start
     /// is refused or its brief cannot be read, the stage's unit-claims record cannot
-    /// be read, or (state Started) its native worker ended and its processes are not
-    /// proven stopped. Cleared when the reason is gone or the worker started.
+    /// be read, (state Started) its native worker ended and its processes are not
+    /// proven stopped, or (state Ended, its check open) its check run cannot be
+    /// read. Cleared when the reason is gone or the worker started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<StartRefusal>,
     /// When the worker started; for a native entry in Admitted, when its start was
@@ -187,6 +188,14 @@ impl QueueEntry {
                 Some(Verdict::Checking | Verdict::Unconfirmed | Verdict::Undecided)
             ),
         }
+    }
+
+    /// The text of a refusal that has stood for longer than `REFUSED_GRACE_SECS`
+    /// at `now`: such an entry no longer counts as moving (SK3).
+    pub fn expired_refusal(&self, now: DateTime<Utc>) -> Option<&str> {
+        let refusal = self.refused.as_ref()?;
+        let grace = chrono::Duration::seconds(REFUSED_GRACE_SECS);
+        (now - refusal.since > grace).then_some(refusal.text.as_str())
     }
 
     /// Admitted or started: the entry counts against its provider's working limit.

@@ -1,11 +1,12 @@
 //! CU5: what a stage's queue says to its session.
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 
 use crate::utils::text::single_line;
 
-use super::queue::{QueueEntry, UnitQueue, UnitState, Verdict, REFUSED_GRACE_SECS};
+use super::decide::ready::is_drained;
+use super::queue::{QueueEntry, UnitQueue, UnitState, Verdict};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QueueAnswer {
@@ -30,10 +31,6 @@ pub fn answer(queue: &UnitQueue, admitted: Vec<String>, now: DateTime<Utc>) -> O
     }
     let lines = decide_lines(queue, now);
     (!lines.is_empty()).then_some(QueueAnswer::Decide(lines))
-}
-
-fn is_drained(queue: &UnitQueue) -> bool {
-    queue.unscoped_review_queued && queue.units.iter().all(is_finished)
 }
 
 /// A passed writer, or a review that ran: nothing is left to decide.
@@ -86,18 +83,13 @@ fn directly_moving(entry: &QueueEntry, now: DateTime<Utc>) -> bool {
             entry.verdict,
             Some(Verdict::Checking | Verdict::Unconfirmed)
         ),
-        UnitState::Started => refused_past_grace(entry, now).is_none(),
+        UnitState::Started => entry.expired_refusal(now).is_none(),
         UnitState::Waiting => false,
     }
 }
 
 fn can_start_when_unblocked(entry: &QueueEntry, now: DateTime<Utc>) -> bool {
-    entry.state == UnitState::Waiting && !entry.held && refused_past_grace(entry, now).is_none()
-}
-
-fn refused_past_grace(entry: &QueueEntry, now: DateTime<Utc>) -> Option<&str> {
-    let refusal = entry.refused.as_ref()?;
-    (now - refusal.since > Duration::seconds(REFUSED_GRACE_SECS)).then_some(refusal.text.as_str())
+    entry.state == UnitState::Waiting && !entry.held && entry.expired_refusal(now).is_none()
 }
 
 fn decide_lines(queue: &UnitQueue, now: DateTime<Utc>) -> Vec<String> {
@@ -120,15 +112,18 @@ fn decide_line(stage_id: &str, entry: &QueueEntry, now: DateTime<Utc>) -> Option
         UnitState::Ended if entry.verdict == Some(Verdict::Undecided) => Some(format!(
             "- {}: undecided: its check could not be judged \
              (its confirmation runs were overlapped by other writers, or its check jobs \
-             ended without running the command); see units/{stage_id}/checks/{}-{}.json",
+             ended without running the command, or that file cannot be read); \
+             see units/{stage_id}/checks/{}-{}.json",
             entry.id, entry.id, entry.attempt,
         )),
         _ if entry.held && !is_finished(entry) => {
             Some(format!("- {}: held by the stage-start check", entry.id))
         }
-        UnitState::Waiting => refused_past_grace(entry, now)
+        UnitState::Waiting => entry
+            .expired_refusal(now)
             .map(|text| format!("- {}: cannot start: {}", entry.id, single_line(text))),
-        UnitState::Started => refused_past_grace(entry, now)
+        UnitState::Started => entry
+            .expired_refusal(now)
             .map(|text| format!("- {}: cannot go on: {}", entry.id, single_line(text))),
         _ => None,
     }

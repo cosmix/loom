@@ -7,25 +7,24 @@ use std::path::Path;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 
-use crate::host_verify::test_jobs::{TestRequest, TestResult, TestState};
+use crate::host_verify::test_jobs::{TestRequest, TestResult};
 use crate::models::stage::units::UnitSpec;
 use crate::models::stage::{Implementer, Implementers, Stage};
 use crate::native_worker::admission::AdmissionOutcome;
-use crate::native_worker::index::fold;
-use crate::native_worker::model::{
-    CancelRequest, EventRecord, NativeEvent, NativeManifest, NativeUnitState, Provider,
-    NATIVE_DEADLINE_SECS,
-};
-use crate::quota::QuotaSnapshot;
+use crate::native_worker::model::{CancelRequest, NativeUnitState};
+use crate::quota::{ProviderQuota, QuotaSnapshot};
 use crate::units::admission::{AdmissionState, Ceilings, ProviderAdmission, TickFacts};
 use crate::units::attempt::tail;
 use crate::units::bind::BindReport;
 use crate::units::place::{PlaceView, Placement, ProviderView};
 use crate::units::queue::{QueueEntry, UnitQueue, UnitState, Worker};
-use crate::units::throttle::{ClaudeRead, ThrottleSignal};
+use crate::units::throttle::{claude_rows, ClaudeRead, ThrottleSignal};
 use crate::units::waits::WaitReason;
 
 use super::ports::{ClaudeWorker, NativeStart, SubmitAnswer, UnitPorts};
+
+mod states;
+pub(super) use states::{ended_result, native_state};
 
 pub(super) struct FakePorts {
     pub(super) held: RefCell<HashSet<String>>,
@@ -126,12 +125,17 @@ impl UnitPorts for FakePorts {
     }
     fn claude_rows(
         &self,
-        _worker: &ClaudeWorker,
+        worker: &ClaudeWorker,
         agent_id: &str,
         offset: u64,
     ) -> Result<ClaudeRead> {
+        let Some(signals) = self.rows.borrow_mut().remove(agent_id) else {
+            // No scripted rows: the worker's transcript, as the live ports read it.
+            let parent = &worker.parent_session_id;
+            return claude_rows(&worker.transcript, parent, agent_id, offset);
+        };
         Ok(ClaudeRead {
-            signals: self.rows.borrow_mut().remove(agent_id).unwrap_or_default(),
+            signals,
             offset: offset + 1,
         })
     }
@@ -249,8 +253,7 @@ impl UnitPorts for FakePorts {
     }
     fn provider_view(
         &self,
-        _snapshot: &QuotaSnapshot,
-        _provider: Implementer,
+        _reading: Option<&ProviderQuota>,
         _now: i64,
         _shift_percent: f64,
         lane_available: bool,
@@ -338,61 +341,4 @@ impl Default for FakePorts {
             calls: Default::default(),
         }
     }
-}
-
-pub(super) fn ended_result(
-    state: TestState,
-    exit_code: Option<i32>,
-    started: DateTime<Utc>,
-    finished: DateTime<Utc>,
-) -> TestResult {
-    TestResult {
-        state,
-        exit_code,
-        started_at: Some(started),
-        finished_at: Some(finished),
-        duration_ms: u64::try_from((finished - started).num_milliseconds()).ok(),
-        waited_ms: 0,
-        output: String::new(),
-        log: None,
-        reason: None,
-    }
-}
-
-pub(super) fn native_state(unit_id: &str, invocation_id: &str) -> NativeUnitState {
-    let at = DateTime::UNIX_EPOCH;
-    let manifest = NativeManifest {
-        v: 1,
-        stage_id: "stage".into(),
-        unit_id: unit_id.into(),
-        invocation_id: invocation_id.into(),
-        owner_session_id: "session".into(),
-        workspace_root: "/workspace".into(),
-        brief_path: "/workspace/brief.md".into(),
-        brief_sha256: crate::utils::sha256_hex(b"brief"),
-        model: "gpt-6.1-terra".into(),
-        effort: "high".into(),
-        deadline_secs: NATIVE_DEADLINE_SECS,
-        created_at: at,
-        provider: Provider::Codex,
-        subagents: false,
-        subagents_off: None,
-    };
-    fold(
-        manifest,
-        &[
-            EventRecord {
-                seq: 1,
-                at,
-                event: NativeEvent::Admitted,
-            },
-            EventRecord {
-                seq: 2,
-                at,
-                event: NativeEvent::TurnStarted {
-                    turn_id: "turn".into(),
-                },
-            },
-        ],
-    )
 }

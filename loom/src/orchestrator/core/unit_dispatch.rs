@@ -24,12 +24,13 @@ use chrono::{DateTime, Utc};
 
 use super::{Orchestrator, OrchestratorConfig};
 use crate::fs::stage_store::load_stage;
-use crate::models::stage::{Stage, StageStatus, StageType};
+use crate::models::stage::{Implementer, Stage, StageStatus, StageType};
 use crate::units::admission::Ceilings;
 use crate::units::queue;
+use crate::units::waits::WaitReason;
 use crate::user_config::{keys, load_strict, ConfigValue};
 use live_ports::LivePorts;
-use place_pass::place_pass;
+use place_pass::{place_pass, PlaceSite};
 use ports::UnitPorts;
 use stage_pass::{stage_pass, warn_once, StagePassReport};
 
@@ -71,11 +72,17 @@ pub(super) struct UnitTickState {
     pub(super) claude_marks: HashMap<(String, String), DateTime<Utc>>,
     /// Ready stages that were held back by the stages-at-once bound (DP8).
     pub(super) capped_stages: HashSet<String>,
-    /// (stage id, unit id) to why the entry waits for room, from the last
-    /// placement that answered Wait and from the retry hold (DP8, AD1). The next
-    /// tick reads which providers had an entry waiting from here. After a restart
-    /// a wait with no entry here is recorded with the reason the admitting view shows.
-    pub(super) wait_reasons: HashMap<(String, String), crate::units::waits::WaitReason>,
+    /// (stage id, unit id) to why the entry waits for room and on whose bound,
+    /// from the last placement that answered Wait and from the retry hold (DP8,
+    /// AD1). The next tick reads which providers had an entry waiting from here.
+    /// After a restart a wait with no entry here is recorded with the reason the
+    /// admitting view shows.
+    pub(super) wait_reasons: HashMap<(String, String), (WaitReason, Implementer)>,
+    /// (stage id, unit id) to the native providers a shifted start of the waiting
+    /// entry was refused on: placement passes them over, so the same
+    /// refused move does not repeat on every tick. A daemon restart forgets it,
+    /// which costs one more refused try.
+    pub(super) refused_shifts: HashMap<(String, String), Vec<Implementer>>,
     /// Native providers some stage of the current snapshot licenses; set by
     /// `start_ready_stages`, read by the scheduling report's subagent lines.
     pub(super) native_providers: Vec<crate::native_worker::model::Provider>,
@@ -110,9 +117,11 @@ impl Orchestrator {
         let placed = place_pass(
             ports,
             &mut self.units,
-            &self.config.work_dir,
-            &self.config.repo_root,
-            self.config.plan_id.as_deref().unwrap_or_default(),
+            PlaceSite {
+                work_dir: &self.config.work_dir,
+                repo_root: &self.config.repo_root,
+                plan_id: self.config.plan_id.as_deref().unwrap_or_default(),
+            },
             &stages,
             &reports,
             now,

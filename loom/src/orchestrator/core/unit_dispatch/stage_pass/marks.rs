@@ -4,12 +4,16 @@ use std::collections::HashMap;
 
 use super::{started, NativeRead, Pass};
 use crate::models::stage::Implementer;
+use crate::orchestrator::core::unit_dispatch::ports::ClaudeWorker;
+use crate::units::bind::ClaudeEnd;
 use crate::units::queue::{UnitQueue, Worker};
 use crate::units::throttle::{ThrottleSignal, ThrottleSource};
 
 impl Pass<'_> {
-    /// The API errors each running Claude worker's transcript gained since the last tick.
-    pub(super) fn claude_marks(&mut self, queue: &UnitQueue) {
+    /// The API errors each running Claude worker's transcript gained since the
+    /// last tick: one window a tick. A worker in `ended` is settled on this
+    /// pass, so its transcript is read to its end first (TH6).
+    pub(super) fn claude_marks(&mut self, queue: &UnitQueue, ended: &[(String, ClaudeEnd)]) {
         for entry in started(queue) {
             let Some(Worker::Claude { agent_id }) = &entry.worker else {
                 continue;
@@ -21,28 +25,33 @@ impl Pass<'_> {
             let Some(worker) = found else {
                 continue;
             };
-            let key = (stage_id.clone(), agent_id.clone());
-            let offset = self.state.claude_offsets.get(&key).copied().unwrap_or(0);
-            let read = match self.ports.claude_rows(&worker, agent_id, offset) {
-                Ok(read) => read,
-                Err(error) => {
-                    self.warn(
-                        &format!("{}/rows/{agent_id}", entry.id),
-                        &format!(
-                            "cannot read the transcript of unit '{}': {error:#}",
-                            entry.id
-                        ),
-                    );
-                    continue;
-                }
-            };
-            self.state.claude_offsets.insert(key.clone(), read.offset);
-            if let Some(newest) = read.signals.iter().map(|signal| signal.at).max() {
-                let mark = self.state.claude_marks.entry(key).or_insert(newest);
-                *mark = newest.max(*mark);
-            }
-            self.report.signals.extend(read.signals);
+            let returned = ended.iter().any(|(id, _)| *id == entry.id);
+            while self.read_window(&entry.id, &worker, agent_id) && returned {}
         }
+    }
+
+    /// Reads the worker's next window; true when its offset moved, so that more
+    /// may follow.
+    fn read_window(&mut self, unit_id: &str, worker: &ClaudeWorker, agent_id: &str) -> bool {
+        let key = (self.stage.id.clone(), agent_id.to_string());
+        let offset = self.state.claude_offsets.get(&key).copied().unwrap_or(0);
+        let read = match self.ports.claude_rows(worker, agent_id, offset) {
+            Ok(read) => read,
+            Err(error) => {
+                self.warn(
+                    &format!("{unit_id}/rows/{agent_id}"),
+                    &format!("cannot read the transcript of unit '{unit_id}': {error:#}"),
+                );
+                return false;
+            }
+        };
+        self.state.claude_offsets.insert(key.clone(), read.offset);
+        if let Some(newest) = read.signals.iter().map(|signal| signal.at).max() {
+            let mark = self.state.claude_marks.entry(key).or_insert(newest);
+            *mark = newest.max(*mark);
+        }
+        self.report.signals.extend(read.signals);
+        read.offset != offset
     }
 
     /// Each started native entry's invocation, read once: a mark and the end it

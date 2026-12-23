@@ -7,11 +7,11 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::agent_state::AgentProgress;
-use crate::fs::safe_fs::{open_read_no_follow, safe_create_dir_all, safe_locked_write};
+use crate::fs::safe_fs::open_read_no_follow;
 use crate::fs::safe_read::{effective_uid, open_regular_no_follow, read_open_bounded};
 use crate::host_verify::store_fs;
 use crate::native_worker::{ids, store};
-use crate::units::queue::{self, AttemptEnd};
+use crate::units::queue::{self, AttemptEnd, QueueEntry};
 
 mod brief;
 pub use brief::{start_brief, write_attempt_brief, write_fix_brief, write_review_brief};
@@ -37,7 +37,7 @@ pub struct Evidence {
 }
 
 /// One command of a unit's check.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CheckCommand {
     /// Stored before the job is submitted, so that a restart submits the same job.
@@ -110,6 +110,24 @@ pub struct CheckRun {
     pub contract_writer_seen: bool,
 }
 
+impl CheckRun {
+    /// The run of `entry`'s attempt with nothing submitted, its worker ended at
+    /// `worker_ended_at`.
+    pub fn new(entry: &QueueEntry, worker_ended_at: DateTime<Utc>) -> Self {
+        Self {
+            unit_id: entry.id.clone(),
+            attempt: entry.attempt,
+            commands: vec![CheckCommand::default(); entry.check.len()],
+            confirming: false,
+            void_confirmations: 0,
+            first_failure: None,
+            worker_ended_at,
+            lost_runs: 0,
+            contract_writer_seen: false,
+        }
+    }
+}
+
 /// After this many void confirmation runs the entry is `Verdict::Undecided`.
 pub const MAX_VOID_CONFIRMATIONS: u8 = 3;
 /// After this many jobs that could not run the entry is `Verdict::Undecided`.
@@ -137,7 +155,8 @@ pub struct ReviewBrief {
     pub open_findings: Vec<String>,
 }
 
-/// Relative to the work dir. Both ids must already be valid.
+/// Relative to the work dir, for a test's valid ids.
+#[cfg(test)]
 pub fn check_run_path(stage_id: &str, unit_id: &str, attempt: u32) -> PathBuf {
     checked_run_path(stage_id, unit_id, attempt).unwrap_or_else(|error| panic!("{error}"))
 }
@@ -188,12 +207,14 @@ fn unit_file_path(stage_id: &str, unit_id: &str, dir: &str, suffix: &str) -> Res
     Ok(stage.join(dir).join(format!("{unit_id}{suffix}")))
 }
 
+/// Replaced by rename: a full disk or a killed daemon leaves the old file
+/// whole, never a torn record that fails every later read.
 fn write_file(work_dir: &Path, relative: &Path, bytes: &[u8]) -> Result<PathBuf> {
-    let root = work_dir.canonicalize()?;
+    let root = store_fs::open_root(work_dir)?;
     let parent = relative.parent().expect("stage record has a parent");
-    safe_create_dir_all(&root, parent, 0o700)?;
-    safe_locked_write(&root, relative, bytes)?;
-    Ok(root.join(relative))
+    store_fs::create_dirs(&root, parent)?;
+    store_fs::replace_file(&root, relative, bytes)?;
+    Ok(work_dir.canonicalize()?.join(relative))
 }
 
 fn save_record<T: Serialize + ?Sized>(work_dir: &Path, relative: &Path, value: &T) -> Result<()> {

@@ -10,7 +10,7 @@ use tempfile::TempDir;
 use super::super::fake_ports::{native_state, FakePorts};
 use super::super::ports::{ClaudeWorker, NativeStart, SubmitAnswer, UnitPorts};
 use super::super::{placeable, StagePassReport, UnitTickState};
-use super::place_pass;
+use super::{past_refused_shift, place_pass, PlaceSite};
 use crate::fs::stage_store::{create_stage, update_stage};
 use crate::host_verify::test_jobs::{TestRequest, TestResult};
 use crate::models::session::Session;
@@ -20,11 +20,11 @@ use crate::native_worker::admission::AdmissionOutcome;
 use crate::native_worker::model::{CancelRequest, NativeChild, NativeUnitState, Ownership, Phase};
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
 use crate::plan::ExecutionGraph;
-use crate::quota::QuotaSnapshot;
+use crate::quota::{ProviderQuota, QuotaSnapshot};
 use crate::units::admission::{self, AdmissionState, Ceilings, ProviderAdmission, TickFacts};
 use crate::units::bind::BindReport;
 use crate::units::decide::fill::entry_for;
-use crate::units::place::{PlaceView, Placement, ProviderView};
+use crate::units::place::{self, PlaceInput, PlaceView, Placement, ProviderView};
 use crate::units::queue::{
     self, AttemptEnd, AttemptRecord, QueueEntry, StartRefusal, UnitQueue, UnitState, Verdict,
     Worker,
@@ -36,6 +36,14 @@ use crate::units::waits::{self, ShiftReason, WaitReason, WaitTotal, Waits};
 const STAGE: &str = "orders-api";
 const SESSION: &str = "session-1";
 const PLAN: &str = "plan-a";
+
+fn site<'a>(work_dir: &'a Path, repo_root: &'a Path) -> PlaceSite<'a> {
+    PlaceSite {
+        work_dir,
+        repo_root,
+        plan_id: PLAN,
+    }
+}
 
 fn at(secs: i64) -> DateTime<Utc> {
     let start = Utc.with_ymd_and_hms(2026, 5, 6, 7, 0, 0);
@@ -136,7 +144,7 @@ impl Fx {
     fn place_after(&mut self, ports: &dyn UnitPorts, reports: &[StagePassReport], secs: i64) {
         let (work, repo) = (&self.work, &self.repo);
         let (state, stages) = (&mut self.state, &self.stages);
-        place_pass(ports, state, work, repo, PLAN, stages, reports, at(secs)).unwrap();
+        place_pass(ports, state, site(work, repo), stages, reports, at(secs)).unwrap();
     }
 
     fn edit(&self, id: &str, change: impl FnOnce(&mut QueueEntry)) {
@@ -290,6 +298,136 @@ fn a_refused_native_admission_is_kept_on_the_entry() {
     assert_eq!(entry.state, UnitState::Started);
     assert_eq!(entry.refused, None);
     assert_eq!(fx.waits().claude.shifted_leading, 1);
+}
+
+#[test]
+fn a_refused_start_does_not_take_the_only_slot_from_a_ready_unit() {
+    let mut fx = Fx::new(numbered(2, Lane::CodexTerra));
+    fx.state.limits.ceilings.codex = Some(1);
+    fx.edit("u1", |entry| {
+        entry.ready_since = Some(at(-600));
+        entry.refused = Some(refusal(at(-600)));
+    });
+    let ports = FakePorts::default();
+    fx.place(&ports, 0);
+    assert_eq!(admitted_ids(&ports), ["u2"]);
+    assert_eq!(fx.get("u2").state, UnitState::Started);
+    assert_eq!(fx.get("u1").state, UnitState::Waiting);
+}
+
+fn refusal(since: DateTime<Utc>) -> StartRefusal {
+    StartRefusal {
+        since,
+        text: "an invocation is held".to_string(),
+    }
+}
+
+/// An available provider with no bound.
+fn headroom(pressed: bool, used: f64) -> ProviderView {
+    ProviderView {
+        lane_available: true,
+        count: 0,
+        ceiling: None,
+        limit: None,
+        under_pressure: pressed,
+        used_percent: Some(used),
+    }
+}
+
+/// What `entry` is answered by the real placement rule, every provider
+/// licensed, after a shifted start of it was refused on `refused`.
+fn asked(entry: &QueueEntry, view: &PlaceView, refused: &[Implementer]) -> Placement {
+    let licensed = Implementers::new(vec![
+        Implementer::Claude,
+        Implementer::Codex,
+        Implementer::Agy,
+    ]);
+    past_refused_shift(refused, view, |view| {
+        place::place(&PlaceInput::from_entry(entry, &licensed), view)
+    })
+}
+
+#[test]
+fn a_refused_shift_falls_back_to_the_entrys_own_lane() {
+    let view = PlaceView {
+        claude: headroom(true, 80.0),
+        codex: headroom(false, 5.0),
+        agy: headroom(false, 50.0),
+    };
+    let unit = entry("u1", Lane::Haiku);
+    let moved = Placement::Admit {
+        lane: Lane::CodexTerra,
+        shift: Some(ShiftReason::LeadingSignal),
+    };
+    assert_eq!(asked(&unit, &view, &[]), moved);
+    let agy = &[Implementer::Agy];
+    assert_eq!(
+        asked(&unit, &view, agy),
+        moved,
+        "another provider was refused"
+    );
+    let again = Placement::Admit {
+        lane: Lane::AgyHelium,
+        shift: Some(ShiftReason::LeadingSignal),
+    };
+    let codex = &[Implementer::Codex];
+    assert_eq!(
+        asked(&unit, &view, codex),
+        again,
+        "only that one is passed over"
+    );
+    let both = &[Implementer::Codex, Implementer::Agy];
+    let mut pressed = view.clone();
+    pressed.agy.under_pressure = true;
+    let own = Placement::Admit {
+        lane: Lane::Haiku,
+        shift: None,
+    };
+    assert_eq!(asked(&unit, &pressed, codex), own);
+    assert_eq!(asked(&unit, &view, both), own);
+}
+
+#[test]
+fn a_refused_shift_from_an_unavailable_lane_falls_back_to_claude() {
+    let view = PlaceView {
+        claude: headroom(false, 50.0),
+        codex: ProviderView {
+            lane_available: false,
+            ..headroom(false, 0.0)
+        },
+        agy: headroom(false, 5.0),
+    };
+    let unit = entry("u1", Lane::CodexTerra);
+    let agy = &[Implementer::Agy];
+    let claude = Placement::Admit {
+        lane: Lane::Haiku,
+        shift: Some(ShiftReason::LaneUnavailable),
+    };
+    assert_eq!(asked(&unit, &view, agy), claude);
+
+    let mut full = view.clone();
+    full.claude.ceiling = Some(0);
+    let again = Placement::Admit {
+        lane: Lane::AgyHelium,
+        shift: Some(ShiftReason::LaneUnavailable),
+    };
+    assert_eq!(asked(&unit, &full, agy), again, "nothing else can take it");
+}
+
+#[test]
+fn the_tick_asks_again_after_a_refused_shift() {
+    let mut fx = Fx::new(numbered(1, Lane::Haiku));
+    let ports = FakePorts::default();
+    shift_to_codex(&ports, "u1");
+    let asks = || {
+        let calls = ports.calls.borrow();
+        calls.iter().filter(|&&call| call == "place").count()
+    };
+    *ports.refusal.borrow_mut() = Some("an invocation is held".to_string());
+    fx.place(&ports, 0);
+    assert_eq!(asks(), 1);
+    fx.place(&ports, 5);
+    assert_eq!(asks(), 3);
 }
 
 #[test]
@@ -503,8 +641,10 @@ fn a_throttled_retry_waits_its_hold() {
         assert_eq!(retry.state, UnitState::Waiting, "beside: {beside}");
         assert_eq!(retry.ready_since, Some(at(30)), "beside: {beside}");
         let key = (STAGE.to_string(), "u1".to_string());
-        let reason = fx.state.wait_reasons.get(&key);
+        let waits_on = fx.state.wait_reasons.get(&key);
+        let (reason, bound) = waits_on.map(|(reason, bound)| (reason, bound)).unzip();
         assert_eq!(reason, Some(&WaitReason::WorkingLimit), "beside: {beside}");
+        assert_eq!(bound, Some(&Implementer::Claude), "beside: {beside}");
         if beside {
             assert_eq!(fx.get("u2").state, UnitState::Admitted);
         }
@@ -696,6 +836,11 @@ impl UnitPorts for Watching {
         self.seen.borrow_mut().extend(seen);
         self.inner.admit_unit(work_dir, stage, unit)
     }
+    /// A forced answer, else the real placement rule.
+    fn place(&self, entry: &QueueEntry, licensed: &Implementers, view: &PlaceView) -> Placement {
+        let forced = self.inner.forced.borrow().get(&entry.id).copied();
+        forced.unwrap_or_else(|| place::place(&PlaceInput::from_entry(entry, licensed), view))
+    }
     fn apply_report(&self, queue: &mut UnitQueue, report: &BindReport) {
         self.inner.apply_report(queue, report);
     }
@@ -720,8 +865,7 @@ impl UnitPorts for Watching {
         fn contract_writer_out(work: &Path, stage: &Stage) -> bool;
         fn lanes_available() -> (bool, bool);
         fn quota(work: &Path) -> QuotaSnapshot;
-        fn provider_view(snapshot: &QuotaSnapshot, provider: Implementer, now: i64, shift: f64, available: bool, count: usize, state: &ProviderAdmission) -> ProviderView;
-        fn place(entry: &QueueEntry, licensed: &Implementers, view: &PlaceView) -> Placement;
+        fn provider_view(reading: Option<&ProviderQuota>, now: i64, shift: f64, available: bool, count: usize, state: &ProviderAdmission) -> ProviderView;
         fn fresh_admission(ceilings: &Ceilings) -> AdmissionState;
         fn apply_ceilings(state: &AdmissionState, ceilings: &Ceilings) -> AdmissionState;
         fn apply_tick(state: &AdmissionState, facts: &TickFacts) -> AdmissionState;
@@ -738,8 +882,86 @@ fn a_failed_admission_save_reads_the_transcripts_again() {
 
     let (work, repo) = (&fx.work, &fx.repo);
     let (state, stages) = (&mut fx.state, &fx.stages);
-    let placed = place_pass(&ports, state, work, repo, PLAN, stages, &[], at(0));
+    let placed = place_pass(&ports, state, site(work, repo), stages, &[], at(0));
 
     assert!(placed.is_err());
     assert!(fx.state.claude_offsets.is_empty());
+}
+
+#[test]
+fn a_refusal_of_the_units_own_start_does_not_stop_a_shift() {
+    let busy = started(
+        entry("u2", Lane::Haiku),
+        Worker::Unbound {
+            agent_type: "loom-software-developer".into(),
+            since: at(-60),
+        },
+    );
+    let mut fx = Fx::new(vec![entry("u1", Lane::CodexTerra), busy]);
+    fx.edit("u1", |entry| entry.refused = Some(refusal(at(-30))));
+    let ports = Watching {
+        inner: FakePorts::default(),
+        seen: RefCell::default(),
+    };
+    ports.inner.lanes.set((false, true));
+    *ports.inner.refusal.borrow_mut() = Some("an invocation is held".to_string());
+
+    fx.place(&ports, 0);
+    let providers: Vec<_> = ports
+        .inner
+        .admitted
+        .borrow()
+        .iter()
+        .map(|s| s.provider)
+        .collect();
+    assert_eq!(
+        providers,
+        [Implementer::Agy],
+        "its own refusal hides no provider"
+    );
+    fx.place(&ports, 5);
+    let entry = fx.get("u1");
+    assert_eq!(
+        entry.state,
+        UnitState::Admitted,
+        "the refused shift is passed over"
+    );
+    assert_eq!(entry.lane.provider(), Implementer::Claude);
+}
+
+#[test]
+fn a_start_that_errs_after_its_record_exists_is_recorded_as_started() {
+    let mut fx = Fx::new(numbered(1, Lane::CodexTerra));
+    let ports = FakePorts::default();
+    *ports.refusal.borrow_mut() = Some("cannot sync the directory".to_string());
+    let found = ("inv-u1".to_string(), at(0));
+    ports.started.borrow_mut().insert("u1".to_string(), found);
+    fx.place(&ports, 0);
+    let entry = fx.get("u1");
+    assert_eq!(entry.state, UnitState::Started);
+    assert_eq!(entry.worker, Some(native("inv-u1")));
+    assert_eq!(entry.refused, None);
+}
+
+#[test]
+fn a_unit_waiting_on_claudes_bound_is_counted_as_claudes_wait() {
+    let busy = started(
+        entry("u1", Lane::Haiku),
+        Worker::Unbound {
+            agent_type: "loom-software-developer".into(),
+            since: at(-60),
+        },
+    );
+    let mut fx = Fx::new(vec![busy, entry("u2", Lane::CodexTerra)]);
+    fx.state.limits.ceilings.claude = Some(1);
+    let ports = FakePorts::default();
+    ports.lanes.set((false, false));
+    // The real rule's answer for a unit whose lane is out while Claude is full.
+    let full = Placement::Wait(Some(WaitReason::Ceiling));
+    ports.forced.borrow_mut().insert("u2".to_string(), full);
+    fx.place(&ports, 0);
+    fx.place(&ports, 5);
+    let ticks = ports.ticks.borrow();
+    assert!(ticks[1].claude.waiting_for_room);
+    assert!(!ticks[1].codex.waiting_for_room);
 }

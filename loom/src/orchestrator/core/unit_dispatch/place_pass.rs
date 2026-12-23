@@ -2,6 +2,7 @@
 //! admission state from the tick's signals and ends (AD1), then one placement
 //! over the ready entries of all stages (AD4).
 
+mod order;
 mod record;
 mod start;
 
@@ -18,16 +19,30 @@ use crate::fs::stage_store::load_stage;
 use crate::models::stage::{Implementer, Stage, StageStatus};
 use crate::native_worker::model::{NativeUnitState, Ownership, Phase};
 use crate::units::admission::{self, AdmissionState, Ceilings, ProviderTick, TickFacts};
-use crate::units::decide::ready::{ready_waiting, retry_not_before};
-use crate::units::place::{PlaceView, Placement};
-use crate::units::queue::{self, QueueEntry, UnitQueue, UnitState, Worker};
+use crate::units::decide::ready::retry_not_before;
+use crate::units::place::{self, PlaceView, Placement};
+use crate::units::queue::{self, QueueEntry, UnitQueue, Worker};
 use crate::units::waits::WaitReason;
 
+use order::{bound_on, past_refused_shift, ready_entries, waited_on, waiting_entry, Candidate};
 use record::Decision;
 
-/// (stage id, unit id) to why the entry waits for room.
-type WaitReasons = HashMap<(String, String), WaitReason>;
+/// (stage id, unit id) to why the entry waits for room, and on whose bound.
+type WaitReasons = HashMap<(String, String), (WaitReason, Implementer)>;
+/// (stage id, unit id) to the native providers a shifted start was refused on.
+type RefusedShifts = HashMap<(String, String), Vec<Implementer>>;
 type Queues = BTreeMap<String, UnitQueue>;
+
+/// Where one placement runs.
+#[derive(Clone, Copy)]
+pub(super) struct PlaceSite<'a> {
+    /// The work directory holding the queues and the admission state.
+    pub(super) work_dir: &'a Path,
+    /// The repository the stages' worktrees belong to.
+    pub(super) repo_root: &'a Path,
+    /// The id of the running plan, empty without one.
+    pub(super) plan_id: &'a str,
+}
 
 /// What one placement reads and never changes.
 struct Tick<'a> {
@@ -47,27 +62,32 @@ struct Tick<'a> {
 /// over the ready entries of every listed stage (AD4). `stages` pairs each stage whose pass
 /// succeeded with its holds read with its session id; `reports` are the reports of every pass that
 /// returned one.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn place_pass(
     ports: &dyn UnitPorts,
     state: &mut UnitTickState,
-    work_dir: &Path,
-    repo_root: &Path,
-    plan_id: &str,
+    site: PlaceSite<'_>,
     stages: &[(Stage, String)],
     reports: &[StagePassReport],
     now: DateTime<Utc>,
 ) -> Result<()> {
+    let PlaceSite {
+        work_dir,
+        repo_root,
+        plan_id,
+    } = site;
     let UnitTickState {
         limits,
         claude_offsets,
         wait_reasons,
+        refused_shifts,
         warned,
         ..
     } = state;
     let previous = std::mem::take(wait_reasons);
     let loaded = load_admission(work_dir, warned);
     let queues = load_queues(work_dir, warned);
+    // Forgotten once the unit no longer waits, and with its stage's queue.
+    refused_shifts.retain(|key, _| waiting_entry(&queues, key).is_some());
     let mut facts = tick_facts(limits.ceilings, reports, &queues, &previous, now);
     count_slots(ports, work_dir, &queues, &mut facts, warned);
 
@@ -85,15 +105,7 @@ pub(super) fn place_pass(
         admission: &admission,
         now,
     };
-    for (stage, session_id) in stages {
-        if let Some(queue) = queues.get(&stage.id) {
-            tick.finish_starts(&stage.id, session_id, queue, warned);
-        }
-    }
-    let decisions = tick.decide(stages, &queues, wait_reasons, warned);
-    for ((stage, session_id), decisions) in stages.iter().zip(decisions) {
-        tick.apply(&stage.id, session_id, decisions, warned);
-    }
+    tick.carry_out(stages, &queues, refused_shifts, wait_reasons, warned);
     save_admission(work_dir, loaded.as_ref(), &admission, claude_offsets)
 }
 
@@ -163,12 +175,8 @@ fn tick_facts(
         provider.count += 1;
         provider.ended_starts.push(*started_at);
     }
-    for (stage_id, unit_id) in previous.keys() {
-        let entries = queues.get(stage_id).map(|queue| &queue.units);
-        let entry = entries.into_iter().flatten().find(|e| e.id == *unit_id);
-        if let Some(entry) = entry.filter(|entry| entry.state == UnitState::Waiting) {
-            facts.of_mut(entry.lane.provider()).waiting_for_room = true;
-        }
+    for bound in waited_on(queues, previous) {
+        facts.of_mut(bound).waiting_for_room = true;
     }
     facts
 }
@@ -232,50 +240,68 @@ fn native_state(
     }
 }
 
-/// A ready entry of the stage at `stage` in the tick's list.
-struct Candidate<'a> {
-    stage: usize,
-    entry: &'a QueueEntry,
-}
-
 impl Tick<'_> {
+    /// Finishes the starts earlier ticks left, then places the ready entries.
+    fn carry_out(
+        &self,
+        stages: &[(Stage, String)],
+        queues: &Queues,
+        refused_shifts: &mut RefusedShifts,
+        wait_reasons: &mut WaitReasons,
+        warned: &mut HashSet<String>,
+    ) {
+        for (stage, session_id) in stages {
+            if let Some(queue) = queues.get(&stage.id) {
+                self.finish_starts(&stage.id, session_id, queue, refused_shifts, warned);
+            }
+        }
+        let decisions = self.decide(stages, queues, refused_shifts, wait_reasons, warned);
+        for ((stage, session_id), decisions) in stages.iter().zip(decisions) {
+            self.apply(&stage.id, session_id, decisions, refused_shifts, warned);
+        }
+    }
+
     /// What becomes of each ready entry, per listed stage; writes nothing. Only
     /// an entry whose record changes has a decision.
     fn decide(
         &self,
         stages: &[(Stage, String)],
         queues: &Queues,
+        refused_shifts: &RefusedShifts,
         wait_reasons: &mut WaitReasons,
         warned: &mut HashSet<String>,
     ) -> Vec<Vec<(String, Decision)>> {
         let mut decisions: Vec<Vec<(String, Decision)>> = Vec::new();
         decisions.resize_with(stages.len(), Vec::new);
-        let mut wait = |found: &Candidate, reason: WaitReason, decisions: &mut Vec<Vec<_>>| {
-            let key = (stages[found.stage].0.id.clone(), found.entry.id.clone());
-            wait_reasons.insert(key, reason);
+        let key = |found: &Candidate| (stages[found.stage].0.id.clone(), found.entry.id.clone());
+        let mut wait = |found: &Candidate, why, decisions: &mut Vec<Vec<_>>| {
+            wait_reasons.insert(key(found), why);
             if found.entry.ready_since.is_none() {
                 decisions[found.stage].push((found.entry.id.clone(), Decision::Wait));
             }
         };
-        let (on_hold, candidates): (Vec<_>, Vec<_>) = ready_entries(stages, queues)
-            .into_iter()
-            .partition(|found| retry_not_before(found.entry).is_some_and(|at| at > self.now));
-        for found in &on_hold {
-            wait(found, WaitReason::WorkingLimit, &mut decisions);
-        }
-        if candidates.is_empty() {
-            return decisions;
-        }
-        let mut view = self.view();
-        for found in &candidates {
+        // Read only when some entry is past its retry hold.
+        let mut view = None;
+        for found in &ready_entries(stages, queues) {
+            let own = found.entry.lane.provider();
+            if retry_not_before(found.entry).is_some_and(|at| at > self.now) {
+                wait(found, (WaitReason::WorkingLimit, own), &mut decisions);
+                continue;
+            }
+            let view = view.get_or_insert_with(|| self.view());
             let (stage, _) = &stages[found.stage];
-            match self.ports.place(found.entry, &stage.implementers, &view) {
+            let ask = |view: &PlaceView| self.ports.place(found.entry, &stage.implementers, view);
+            let refused = refused_shifts.get(&key(found));
+            let refused = refused.map_or(&[][..], Vec::as_slice);
+            match past_refused_shift(refused, view, ask) {
                 Placement::Admit { lane, shift } => {
                     view.of_mut(lane.provider()).count += 1;
                     let admit = Decision::Admit { lane, shift };
                     decisions[found.stage].push((found.entry.id.clone(), admit));
                 }
-                Placement::Wait(Some(reason)) => wait(found, reason, &mut decisions),
+                Placement::Wait(Some(reason)) => {
+                    wait(found, (reason, bound_on(view, own)), &mut decisions)
+                }
                 Placement::Wait(None) => warn_text(
                     warned,
                     format!(
@@ -294,8 +320,7 @@ impl Tick<'_> {
         let provider = |provider: Implementer, lane_available: bool| {
             let facts = self.facts.of(provider);
             self.ports.provider_view(
-                &snapshot,
-                provider,
+                place::reading_of(&snapshot, provider),
                 self.now.timestamp(),
                 self.shift_percent,
                 lane_available,
@@ -310,28 +335,6 @@ impl Tick<'_> {
             agy: provider(Implementer::Agy, agy),
         }
     }
-}
-
-/// Every ready entry: the longest waiting first, then those that start to wait
-/// now; ties by stage id, then queue order.
-fn ready_entries<'a>(stages: &[(Stage, String)], queues: &'a Queues) -> Vec<Candidate<'a>> {
-    let mut found = Vec::new();
-    for (index, (stage, _)) in stages.iter().enumerate() {
-        let Some(queue) = queues.get(&stage.id) else {
-            continue;
-        };
-        let ready = ready_waiting(queue).into_iter();
-        found.extend(ready.map(|at| Candidate {
-            stage: index,
-            entry: &queue.units[at],
-        }));
-    }
-    // A stable sort: the entries of one stage keep their queue order.
-    found.sort_by_key(|candidate| {
-        let since = candidate.entry.ready_since;
-        (since.is_none(), since, &stages[candidate.stage].0.id)
-    });
-    found
 }
 
 #[cfg(test)]

@@ -139,9 +139,15 @@ impl CheckPass<'_> {
     /// One entry's pass. The queue changes last, after every record of the
     /// step is on disk, so an error leaves the entry as it was.
     fn drive_one(&mut self, queue: &mut UnitQueue, index: usize) -> Result<()> {
+        let stored = match self.load_run(&queue.units[index]) {
+            Ok(stored) => stored,
+            Err(error) => return self.hold_unreadable(&mut queue.units[index], &error),
+        };
+        // Only an unreadable record refuses an entry whose check is open.
+        queue.units[index].refused = None;
         let entry = &queue.units[index];
-        let stored = self.load_run(entry)?;
-        let mut run = stored.clone().unwrap_or_else(|| self.new_run(entry));
+        let fresh = || CheckRun::new(entry, self.now);
+        let mut run = stored.clone().unwrap_or_else(fresh);
         ensure!(
             run.commands.len() == entry.check.len(),
             "its check run holds {} commands, its check {}",
@@ -170,20 +176,6 @@ impl CheckPass<'_> {
             self.save_run(&run)?;
         }
         self.conclude(queue, index, run)
-    }
-
-    fn new_run(&self, entry: &QueueEntry) -> CheckRun {
-        CheckRun {
-            unit_id: entry.id.clone(),
-            attempt: entry.attempt,
-            commands: vec![unsubmitted(); entry.check.len()],
-            confirming: false,
-            void_confirmations: 0,
-            first_failure: None,
-            worker_ended_at: self.now,
-            lost_runs: 0,
-            contract_writer_seen: false,
-        }
     }
 
     /// When each other writer of the tree wrote; an open end is a writer that
@@ -302,11 +294,7 @@ fn job_is_out(command: &CheckCommand) -> bool {
 
 /// A command with no job, no result and no rerun by name.
 fn unsubmitted() -> CheckCommand {
-    CheckCommand {
-        job_id: None,
-        result: None,
-        rerun: None,
-    }
+    CheckCommand::default()
 }
 
 /// Clears each failed command for its rerun (DP4).

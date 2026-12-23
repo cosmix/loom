@@ -15,7 +15,7 @@ use tempfile::TempDir;
 
 use super::check_jobs::drive_checks;
 use super::fill_queue;
-use super::place_pass::place_pass;
+use super::place_pass::{place_pass, PlaceSite};
 use super::ports::{ClaudeWorker, NativeStart, SubmitAnswer, UnitPorts};
 use super::stage_pass::{stage_pass, StagePassReport};
 use super::UnitTickState;
@@ -31,7 +31,7 @@ use crate::native_worker::model::{
     CancelRequest, EventRecord, NativeEvent, NativeManifest, NativeUnitState, Outcome, Ownership,
     Phase, Provider,
 };
-use crate::quota::QuotaSnapshot;
+use crate::quota::{ProviderQuota, QuotaSnapshot};
 use crate::unit_claims::{self, AmendedClaims, ClaimState, UnitClaim, UnitClaims};
 use crate::units::admission::{self, AdmissionState, Ceilings, ProviderAdmission, TickFacts};
 use crate::units::bind::BindReport;
@@ -235,8 +235,7 @@ impl UnitPorts for Double {
     }
     fn provider_view(
         &self,
-        _: &QuotaSnapshot,
-        _: Implementer,
+        _: Option<&ProviderQuota>,
         _: i64,
         _: f64,
         lane_available: bool,
@@ -592,9 +591,11 @@ impl Fx {
         place_pass(
             double,
             state,
-            work,
-            repo,
-            PLAN,
+            PlaceSite {
+                work_dir: work,
+                repo_root: repo,
+                plan_id: PLAN,
+            },
             &stages,
             &[report],
             at(secs),

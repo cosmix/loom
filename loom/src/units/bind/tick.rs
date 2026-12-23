@@ -39,12 +39,14 @@ pub(super) struct OpenRow<'a> {
 }
 
 impl OpenRow<'_> {
-    /// Whether the row can be the start of a claim made at `claimed_at`.
-    fn in_window(&self, agent_type: &str, claimed_at: DateTime<Utc>) -> bool {
+    /// Whether the row can be the start of a claim made at `claimed_at`: it
+    /// follows the claim within the grace, or however late when its prompt
+    /// cannot be read, since nothing then shows that it belongs elsewhere.
+    fn explains(&self, agent_type: &str, claimed_at: DateTime<Utc>) -> bool {
         let after = self.worker.started - claimed_at;
         self.worker.agent_type == agent_type
             && after >= -Duration::seconds(CLOCK_ROUNDING_SECS)
-            && after <= Duration::seconds(CLAIM_GRACE_SECS)
+            && (self.head.is_none() || after <= Duration::seconds(CLAIM_GRACE_SECS))
     }
 }
 
@@ -282,7 +284,7 @@ impl Tick<'_> {
             }
             let mut started = rows
                 .iter()
-                .filter(|row| row.in_window(&token.agent_type, claimed_at))
+                .filter(|row| row.explains(&token.agent_type, claimed_at))
                 .peekable();
             if started.peek().is_none() {
                 report.give_backs.push(token.unit_id);
@@ -323,7 +325,7 @@ impl Tick<'_> {
             let group: Vec<&UnboundStart> = all.iter().filter(of_type).collect();
             let theirs: Vec<&StartedWorker> = rows
                 .iter()
-                .filter(|row| group.iter().any(|s| row.in_window(agent_type, s.since)))
+                .filter(|row| group.iter().any(|s| row.explains(agent_type, s.since)))
                 .map(|row| row.worker)
                 .collect();
             if let ([start], [worker]) = (group.as_slice(), theirs.as_slice()) {

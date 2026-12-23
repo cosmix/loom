@@ -11,14 +11,14 @@ use crate::fs::{session_files::load_session_exact, stage_store::load_stage, work
 use crate::git::worktree::{stage_worktree_path, WorktreeGit};
 use crate::host_verify::test_jobs::{self, RefusalKind, TestRequest, TestResult, TestSubmission};
 use crate::models::stage::units::UnitSpec;
-use crate::models::stage::{Implementer, Implementers, Stage};
+use crate::models::stage::{Implementers, Stage};
 use crate::native_worker::admission::{self, AdmissionOutcome, UnitStart};
 use crate::native_worker::model::{CancelRequest, NativeUnitState};
 use crate::native_worker::{index, store};
 use crate::orchestrator::busy::{self, BusyOp};
 use crate::orchestrator::{coherence::contract_writer_runs, tick::Phase};
 use crate::plan::regenerated::from_root;
-use crate::quota::{self, QuotaSnapshot};
+use crate::quota::{self, ProviderQuota, QuotaSnapshot};
 use crate::stage_service::observer::stage_worktree_and_target;
 use crate::subagent_lifecycle::claude_running;
 use crate::unit_claims;
@@ -306,22 +306,14 @@ impl UnitPorts for LivePorts {
 
     fn provider_view(
         &self,
-        snapshot: &QuotaSnapshot,
-        provider: Implementer,
+        reading: Option<&ProviderQuota>,
         now: i64,
         shift_percent: f64,
         lane_available: bool,
         count: usize,
         state: &ProviderAdmission,
     ) -> ProviderView {
-        place::provider_view(
-            place::reading_of(snapshot, provider),
-            now,
-            shift_percent,
-            lane_available,
-            count,
-            state,
-        )
+        place::provider_view(reading, now, shift_percent, lane_available, count, state)
     }
 
     fn place(&self, entry: &QueueEntry, licensed: &Implementers, view: &PlaceView) -> Placement {
