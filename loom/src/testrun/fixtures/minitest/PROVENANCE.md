@@ -15,10 +15,24 @@ Fixture project: `project/` (`test/fixture_test.rb` is the project of `TESTS.md`
 | `failed/verbose` | captured | ruby 3.3.8, minitest 5.20.0 | `ruby -Itest test/multi_test.rb -v` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | verbose reporter |
 | `failed/load-error` | captured | ruby 3.3.8, minitest 5.20.0 | `ruby -Itest test/broken_test.rb` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | load or syntax failure (parser returns None) |
 | `failed/selected-multi` | captured | ruby 3.3.8, minitest 5.20.0 | `ruby -Itest test/multi_test.rb -n '/^(?:MultiTest#test_two_fails\|MultiTest#test_five_raises)$/'` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-multi) |
-| `failed/selected-pattern` | captured | ruby 3.3.8, minitest 5.20.0 | `ruby -Itest test/names_test.rb -n '/^NamesTest#test_adds \(2 \+ 2\) \[x\] \$1 \^a\\|b\.c\*$/'` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-pattern) |
+| `failed/selected-pattern` | captured | ruby 3.3.8, minitest 5.20.0 | see `failed/selected-pattern` below (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-pattern) |
 | `failed/selected-spec` | captured | ruby 3.3.8, minitest 5.20.0 | `ruby -Itest test/nested_test.rb -n '/^(?:Widget::when nested#test_0001_also fails\|Widget#test_0001_rejects an invalid value)$/'` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-spec) |
-| `failed/selected-spec-pattern` | captured | ruby 3.3.8, minitest 5.20.0 | `ruby -Itest test/names_test.rb -n '/^Names \(spec\)#test_0001_adds \(2 \+ 2\) \[x\] \$1 \^a\\|b\.c\* and has "quotes"$/'` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-spec-pattern) |
+| `failed/selected-spec-pattern` | captured | ruby 3.3.8, minitest 5.20.0 | see `failed/selected-spec-pattern` below (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-spec-pattern) |
 | `failed/selected-method-only` | captured | ruby 3.3.8, minitest 5.20.0 | `ruby -Itest test/multi_test.rb -n '/^test_two_fails$/'` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-method-only) |
+
+Commands holding a `|`, which a table cell cannot show unchanged:
+
+`failed/selected-pattern`:
+
+```sh
+ruby -Itest test/names_test.rb -n '/^NamesTest#test_adds \(2 \+ 2\) \[x\] \$1 \^a\\|b\.c\*$/'
+```
+
+`failed/selected-spec-pattern`:
+
+```sh
+ruby -Itest test/names_test.rb -n '/^Names \(spec\)#test_0001_adds \(2 \+ 2\) \[x\] \$1 \^a\\|b\.c\* and has "quotes"$/'
+```
 
 ## Uncovered forms
 

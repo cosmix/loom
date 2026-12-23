@@ -2,8 +2,6 @@
 >
 > Test sweeps and fixtures
 
->
-
 ## A loader stall outlived a memory-only watchdog
 
 **What happened:** The full runtime suite and an isolated commit check stalled in newly launched binaries. A host process sample showed the main test target at _dyld_start with no Rust frames and negligible memory after more than five minutes.

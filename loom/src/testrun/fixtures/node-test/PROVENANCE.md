@@ -22,11 +22,19 @@ Fixture project: `project/`. Each command runs from `project/`. The sources are 
 | `failed/load-error` | captured | node v22.18.0 | `node --test broken.test.js` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | load or syntax failure (parser returns None) |
 | `failed/selected-leaf` | captured | node v22.18.0 | `node --test --test-reporter=spec --test-name-pattern='^deep_fails$' nested.test.js` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-leaf) |
 | `failed/selected-subtest` | captured | node v22.18.0 | `node --test --test-reporter=spec --test-name-pattern='^child_fails$' nested.test.js` (exit 0) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-subtest) |
-| `failed/selected-pattern` | captured | node v22.18.0 | `node --test --test-reporter=spec --test-name-pattern='^adds \(2 \+ 2\) \[x\] \$1 \^a\\|b\.c\*$' names.test.js` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-pattern) |
+| `failed/selected-pattern` | captured | node v22.18.0 | see `failed/selected-pattern` below (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-pattern) |
 | `failed/selected-two` | captured | node v22.18.0 | `node --test --test-reporter=spec --test-name-pattern='^two_fails$' --test-name-pattern='^four_fails$' multi.test.js` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-two) |
 | `failed/selected-escapes` | captured | node v22.18.0 | `node --test --test-reporter=spec --test-name-pattern='^hash # and back\\slash$' escapes.test.js` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | selection evidence for the narrowing rule (selected-escapes) |
 | `failed/describe` | captured | node v22.18.0 | `node --test describe.test.js` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | nested describe/it, no t.test subtests |
 | `failed/describe-spec` | captured | node v22.18.0 | `node --test --test-reporter=spec describe.test.js` (exit 1) | scratch project path replaced by /home/user/project; nothing else changed | nested describe/it, no t.test subtests |
+
+Commands holding a `|`, which a table cell cannot show unchanged:
+
+`failed/selected-pattern`:
+
+```sh
+node --test --test-reporter=spec --test-name-pattern='^adds \(2 \+ 2\) \[x\] \$1 \^a\\|b\.c\*$' names.test.js
+```
 
 ## Uncovered forms
 
