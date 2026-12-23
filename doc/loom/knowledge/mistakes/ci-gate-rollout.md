@@ -142,3 +142,13 @@
 **Why:** `web/scripts/source-hash.mjs` hashes every tracked or untracked file under `web/` except `dist/`, `output/`, `node_modules/`, test files and markdown, so build and journey scripts are inputs too, although the error text names only `web/src`.
 **Prevention:** after any edit under `web/` outside those exclusions, run `cd web && bun run build` and commit `web/dist/.source-hash` with it.
 **Fix:** rebuilt `web/dist` and committed the new stamp.
+
+## A CI-Only Gate Failed on a Runner and an Index Nobody Provisioned
+
+**What happened:** tests running real `pytest` contracts reached `main` while no workflow installed `pytest`, so `LOOM_TEST_REQUIRE_SANDBOX_FREE=1` failed them in CI while they passed on the developer machine. A markdown lint fix edited a knowledge file by hand and left `doc/loom/knowledge/INDEX.md` stale, failing the knowledge check in the Hook syntax job.
+
+**Why:** the developer machine already had the tool, and the local pre-push hook runs neither the tests nor `loom knowledge check`.
+
+**Prevention:** a test that needs an external runner lands with the step installing it in every workflow that runs that test under `LOOM_TEST_REQUIRE_SANDBOX_FREE`. After any edit to a knowledge file, run `loom knowledge sync` and `loom knowledge check`.
+
+**Fix:** `ci.yml` and `nightly.yml` install a pinned `pytest`; the index was regenerated.

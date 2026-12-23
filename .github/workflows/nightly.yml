@@ -421,6 +421,12 @@ jobs:
         id: tools
         run: brew install tmux ripgrep jq
 
+      # The contract freeze tests run real pytest contracts, and under
+      # LOOM_TEST_REQUIRE_SANDBOX_FREE a missing runner fails them. It goes into
+      # the interpreter's own site-packages, which confined commands can read.
+      - name: Install pytest
+        run: python3 -m pip install --break-system-packages pytest==9.0.2
+
       # Seeds the host caches that stage_cache::toolchain_tests:: reads, then
       # exports the coordinates the probes need through GITHUB_ENV.
       - name: Seed the toolchain caches

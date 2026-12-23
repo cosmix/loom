@@ -235,6 +235,12 @@ jobs:
           ./scripts/ci-apt-install.sh tmux ripgrep bubblewrap zsh
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
+      # The contract freeze tests run real pytest contracts, and under
+      # LOOM_TEST_REQUIRE_SANDBOX_FREE a missing runner fails them. It goes into
+      # the interpreter's own site-packages, which confined commands can read.
+      - name: Install pytest
+        run: sudo python3 -m pip install --break-system-packages --ignore-installed pytest==9.0.2
+
       - name: Run the bubblewrap capsule probe
         if: matrix.suite == 'lib'
         working-directory: loom
