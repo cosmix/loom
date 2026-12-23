@@ -76,7 +76,7 @@ pub fn parse_worker_set(workers: &[String]) -> Result<Vec<WorkerSpec>> {
     Ok(specs.into_iter().collect())
 }
 
-fn scope_from_environment() -> Result<IdentityScope> {
+pub(super) fn scope_from_environment() -> Result<IdentityScope> {
     let stage_id = required_safe_env("LOOM_STAGE_ID")?;
     let loom_session_id = required_safe_env("LOOM_SESSION_ID")?;
     let work_dir = canonical_env_dir("LOOM_WORK_DIR")?;

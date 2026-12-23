@@ -10,7 +10,8 @@ pub const HOOK_PARSER: &str = include_str!("../../../../loom-hooks/_parser.sh");
 pub const HOOK_IDENTITY: &str = include_str!("../../../../loom-hooks/_identity.sh");
 pub const HOOK_HEARTBEAT: &str = include_str!("../../../../loom-hooks/_heartbeat.sh");
 pub const HOOK_SPAWN_POLICY: &str = include_str!("../../../../loom-hooks/_spawn_policy.sh");
-pub const HOOK_UNIT_CLAIMS: &str = include_str!("../../../../loom-hooks/_unit_claims.sh");
+/// Unit-queue check sourced by `spawn-guard.sh` (never registered as a hook directly)
+pub const HOOK_UNIT_QUEUE: &str = include_str!("../../../../loom-hooks/_unit_queue.sh");
 pub const HOOK_COMMON: &str = include_str!("../../../../loom-hooks/_common.sh");
 pub const HOOK_WORKTREE_POLICY_LOADER: &str =
     include_str!("../../../../loom-hooks/_worktree_policy.sh");
@@ -155,6 +156,7 @@ pub const RETIRED_HOOK_ASSETS: &[&str] = &[
     "commit-guard.sh",
     "learning-validator.sh",
     "_git-command.sh",
+    "_unit_claims.sh",
 ];
 
 /// All Loom hook scripts with their filenames. The complete asset set is
@@ -174,9 +176,9 @@ pub const LOOM_HOOKS: &[(&str, &str)] = &[
     ("_identity.sh", HOOK_IDENTITY),
     ("_heartbeat.sh", HOOK_HEARTBEAT),
     ("_spawn_policy.sh", HOOK_SPAWN_POLICY),
-    ("_unit_claims.sh", HOOK_UNIT_CLAIMS),
     ("_bounded.sh", HOOK_BOUNDED),
     ("_lifecycle.sh", HOOK_LIFECYCLE),
+    ("_unit_queue.sh", HOOK_UNIT_QUEUE),
     ("_read_discipline.sh", HOOK_READ_DISCIPLINE),
     ("_read_ledger.sh", HOOK_READ_LEDGER),
     ("_progress-classification.sh", HOOK_PROGRESS_CLASSIFICATION),

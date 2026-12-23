@@ -6,6 +6,7 @@ mod model;
 mod native;
 mod output;
 mod parent_scan;
+mod queue;
 mod stall;
 
 #[cfg(test)]
@@ -60,7 +61,7 @@ pub struct WatchRequest {
 
 pub fn run(request: WatchRequest) -> Result<()> {
     if request.queue {
-        todo!("replaced by stage claude-units")
+        return queue::run_queue(request.timeout_secs, request.json);
     }
     reject_legacy_form(&request)?;
     let (identity, work_dir) = match identity::resolve_from_environment_with_work_dir(

@@ -1,5 +1,7 @@
-use std::os::fd::AsFd;
+use std::fs::File;
+use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, Utc};
@@ -7,7 +9,8 @@ use nix::errno::Errno;
 use nix::unistd::{unlinkat, UnlinkatFlags};
 use serde::{Deserialize, Serialize};
 
-use crate::fs::safe_read::{is_not_found, list_dir_no_follow, EntryKind};
+use crate::fs::safe_fs;
+use crate::fs::safe_read::{is_not_found, list_dir_no_follow, single_link_regular_file, EntryKind};
 use crate::fs::safe_replace::open_parent_at;
 use crate::host_verify::store_fs;
 
@@ -47,14 +50,17 @@ pub fn claimed_dir(work_dir: &Path, stage_id: &str) -> Result<PathBuf> {
     Ok(queue::stage_dir(work_dir, stage_id)?.join(CLAIMED))
 }
 
-pub fn write(work_dir: &Path, stage_id: &str, token: &ClaimToken) -> Result<()> {
-    ensure!(
-        is_unit_id(&token.unit_id),
-        "invalid unit id {:?}",
-        token.unit_id
-    );
+/// The unit's token file in `dir` (`ADMITTED` or `CLAIMED`), relative to the
+/// work directory. Both ids are validated before they enter the path.
+fn token_rel(stage_id: &str, dir: &str, unit_id: &str) -> Result<PathBuf> {
+    ensure!(is_unit_id(unit_id), "invalid unit id {unit_id:?}");
     let stage = queue::stage_dir(Path::new(""), stage_id)?;
-    let admitted = stage.join(ADMITTED);
+    Ok(stage.join(dir).join(format!("{unit_id}.json")))
+}
+
+pub fn write(work_dir: &Path, stage_id: &str, token: &ClaimToken) -> Result<()> {
+    let admitted = token_rel(stage_id, ADMITTED, &token.unit_id)?;
+    let claimed = token_rel(stage_id, CLAIMED, &token.unit_id)?;
     let name = format!("{}.json", token.unit_id);
     let mut bytes = serde_json::to_vec_pretty(token)?;
     bytes.push(b'\n');
@@ -67,8 +73,7 @@ pub fn write(work_dir: &Path, stage_id: &str, token: &ClaimToken) -> Result<()> 
     );
 
     let root = store_fs::open_root(work_dir)?;
-    store_fs::create_dirs(&root, &admitted)?;
-    let claimed = stage.join(CLAIMED).join(&name);
+    create_parent(&root, &admitted)?;
     // Drop the old claim before publishing the new attempt.
     match open_parent_at(root.as_fd(), &claimed) {
         Ok(parent) => match unlinkat(&parent, name.as_str(), UnlinkatFlags::NoRemoveDir) {
@@ -80,7 +85,12 @@ pub fn write(work_dir: &Path, stage_id: &str, token: &ClaimToken) -> Result<()> 
         Err(error) if is_not_found(&error) => {}
         Err(error) => return Err(error),
     }
-    store_fs::replace_file(&root, &admitted.join(name), &bytes)
+    store_fs::replace_file(&root, &admitted, &bytes)
+}
+
+fn create_parent(root: &OwnedFd, rel: &Path) -> Result<()> {
+    let parent = rel.parent().context("a token path has no directory")?;
+    store_fs::create_dirs(root, parent)
 }
 
 pub fn admitted(work_dir: &Path, stage_id: &str) -> Result<Vec<ClaimToken>> {
@@ -114,61 +124,142 @@ fn tokens_in(work_dir: &Path, stage_id: &str, dir: &str) -> Result<Vec<ClaimToke
         };
         let path = relative.join(&name);
         // A claim can move a token after the directory listing.
-        if let Some(token) = store_fs::read_json::<ClaimToken>(work_dir, &path, MAX_TOKEN_BYTES)? {
-            ensure!(
-                token.unit_id == unit_id,
-                "{} holds the token of unit {:?}",
-                path.display(),
-                token.unit_id
-            );
-            tokens.push(token);
-        }
+        tokens.extend(read_token(work_dir, &path, unit_id)?);
     }
     tokens.sort_by(|left, right| left.unit_id.cmp(&right.unit_id));
     Ok(tokens)
 }
 
-/// Claims the unit's admitted token for one spawn: renames
-/// `admitted/<unit-id>.json` to `claimed/<unit-id>.json` beneath the work directory
-/// without following a symlink, stamps the claimed file's modification time with
-/// the claim time and returns the token read back from `claimed/`. Ok(None) when no
-/// admitted token of that id exists: never admitted, or another spawn won the rename.
-pub fn claim(_work_dir: &Path, _stage_id: &str, _unit_id: &str) -> Result<Option<ClaimToken>> {
-    todo!("replaced by stage claude-units")
+/// The token in the file `rel`, which must be the one of `unit_id`; `None`
+/// when the file is absent.
+fn read_token(work_dir: &Path, rel: &Path, unit_id: &str) -> Result<Option<ClaimToken>> {
+    let token = store_fs::read_json::<ClaimToken>(work_dir, rel, MAX_TOKEN_BYTES)?;
+    if let Some(token) = &token {
+        ensure!(
+            token.unit_id == unit_id,
+            "{} holds the token of unit {:?}",
+            rel.display(),
+            token.unit_id
+        );
+    }
+    Ok(token)
+}
+
+/// Opens a token file beneath `root`, refusing a symlink in any component and
+/// anything but a regular file with one name. `None` when it is absent.
+fn open_token(root: &OwnedFd, rel: &Path, flags: i32) -> Result<Option<File>> {
+    // O_NONBLOCK: a FIFO in the file's place must not block the open.
+    let opened = safe_fs::open_safely(root.as_raw_fd(), rel, flags | libc::O_NONBLOCK, 0);
+    let file = match opened {
+        Ok(fd) => File::from(fd),
+        Err(error) if is_not_found(&error) => return Ok(None),
+        Err(error) => {
+            return Err(error).with_context(|| format!("cannot open {}", rel.display()));
+        }
+    };
+    single_link_regular_file(&file).with_context(|| format!("refusing {}", rel.display()))?;
+    Ok(Some(file))
+}
+
+/// Renames a token file; `false` when `from` is absent.
+fn move_token(root: &OwnedFd, from: &Path, to: &Path) -> Result<bool> {
+    match safe_fs::safe_rename_in_workdir(root.as_raw_fd(), from, to) {
+        Ok(()) => Ok(true),
+        Err(error) if is_not_found(&error) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// Claims the unit's admitted token for one spawn: stamps the token's
+/// modification time with the claim time, renames `admitted/<unit-id>.json` to
+/// `claimed/<unit-id>.json` beneath the work directory without following a
+/// symlink, and returns the token read back from `claimed/`. Ok(None) when no
+/// admitted token of that id exists: never admitted, or another spawn won the
+/// rename; also when the daemon withdrew the token before it was read back.
+pub fn claim(work_dir: &Path, stage_id: &str, unit_id: &str) -> Result<Option<ClaimToken>> {
+    let admitted = token_rel(stage_id, ADMITTED, unit_id)?;
+    let claimed = token_rel(stage_id, CLAIMED, unit_id)?;
+    let root = store_fs::open_root(work_dir)?;
+    // Stamped before the rename: a claimed file that still carried its admission
+    // time would read as a claim past the grace, and the daemon would give it back.
+    let Some(file) = open_token(&root, &admitted, libc::O_WRONLY)? else {
+        return Ok(None);
+    };
+    file.set_modified(SystemTime::now())
+        .with_context(|| format!("cannot stamp {}", admitted.display()))?;
+    create_parent(&root, &claimed)?;
+    // The rename alone decides which of several concurrent callers wins.
+    if !move_token(&root, &admitted, &claimed)? {
+        return Ok(None);
+    }
+    read_token(work_dir, &claimed, unit_id).map_err(|error| {
+        match move_token(&root, &claimed, &admitted) {
+            Ok(_) => error,
+            Err(undo) => error.context(format!("cannot give the token back: {undo:#}")),
+        }
+    })
 }
 
 /// Renames `claimed/<unit-id>.json` back to `admitted/<unit-id>.json`. Ok(true) when a
 /// claimed token went back, Ok(false) when the unit had none claimed.
-pub fn give_back(_work_dir: &Path, _stage_id: &str, _unit_id: &str) -> Result<bool> {
-    todo!("replaced by stage claude-units")
+pub fn give_back(work_dir: &Path, stage_id: &str, unit_id: &str) -> Result<bool> {
+    let claimed = token_rel(stage_id, CLAIMED, unit_id)?;
+    let admitted = token_rel(stage_id, ADMITTED, unit_id)?;
+    move_token(&store_fs::open_root(work_dir)?, &claimed, &admitted)
 }
 
 /// The time the unit's token was claimed (the claimed file's modification time,
 /// which claim sets), or None when the unit has no claimed token.
-pub fn claimed_at(
-    _work_dir: &Path,
-    _stage_id: &str,
-    _unit_id: &str,
-) -> Result<Option<DateTime<Utc>>> {
-    todo!("replaced by stage claude-units")
+pub fn claimed_at(work_dir: &Path, stage_id: &str, unit_id: &str) -> Result<Option<DateTime<Utc>>> {
+    let claimed = token_rel(stage_id, CLAIMED, unit_id)?;
+    let root = store_fs::open_root(work_dir)?;
+    let Some(file) = open_token(&root, &claimed, libc::O_RDONLY)? else {
+        return Ok(None);
+    };
+    Ok(Some(file.metadata()?.modified()?.into()))
 }
 
 /// The one line that names the exact Agent call for an admitted unit. The spawn
 /// guard's denial, `loom subagents watch --queue` and the Stop rule print it.
 /// `reviewer` is the (model, effort) pair the reviewer pin requires, used for a review token.
-pub fn spawn_line(_token: &ClaimToken, _reviewer: Option<&(String, String)>) -> String {
-    todo!("replaced by stage claude-units")
+pub fn spawn_line(token: &ClaimToken, reviewer: Option<&(String, String)>) -> String {
+    let pair = |model: &str, effort: &str| format!("model \"{model}\", effort \"{effort}\"");
+    let runs_on = match (token.kind, reviewer) {
+        (UnitKind::Review, Some((model, effort))) => pair(model, effort),
+        (UnitKind::Review, None) => {
+            "model and effort: run `loom stage review status` for the reviewer pair".to_owned()
+        }
+        _ => pair(
+            token.model.as_deref().unwrap_or("none"),
+            token.effort.as_deref().unwrap_or("none"),
+        ),
+    };
+    format!(
+        "- {id}: subagent_type \"{agent}\", {runs_on}, description \"{id}: <a few words>\", prompt first line \"{head}\"",
+        id = token.unit_id,
+        agent = token.agent_type,
+        head = token.prompt_head,
+    )
 }
 
 /// spawn_line for every admitted token of the stage, in unit id order.
 pub fn admitted_lines(
-    _work_dir: &Path,
-    _stage_id: &str,
-    _reviewer: Option<&(String, String)>,
+    work_dir: &Path,
+    stage_id: &str,
+    reviewer: Option<&(String, String)>,
 ) -> Result<Vec<String>> {
-    todo!("replaced by stage claude-units")
+    // `admitted` sorts by unit id.
+    let tokens = admitted(work_dir, stage_id)?;
+    Ok(tokens
+        .iter()
+        .map(|token| spawn_line(token, reviewer))
+        .collect())
 }
 
 #[cfg(test)]
 #[path = "token_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "token_claim_tests.rs"]
+mod claim_tests;

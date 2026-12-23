@@ -49,53 +49,56 @@ fn install(dir: &Path, files: &[(&str, &str)]) {
     }
 }
 
+const SPAWN_GUARD_FILES: &[(&str, &str)] = &[
+    ("_bounded.sh", HOOK_BOUNDED),
+    ("_common.sh", HOOK_COMMON),
+    ("_parser.sh", loom::fs::permissions::constants::HOOK_PARSER),
+    (
+        "_parser_expand.sh",
+        loom::fs::permissions::constants::HOOK_PARSER_EXPAND,
+    ),
+    (
+        "_parser_scan.sh",
+        loom::fs::permissions::constants::HOOK_PARSER_SCAN,
+    ),
+    (
+        "_identity.sh",
+        loom::fs::permissions::constants::HOOK_IDENTITY,
+    ),
+    (
+        "_stage_lookup.sh",
+        loom::fs::permissions::constants::HOOK_STAGE_LOOKUP,
+    ),
+    (
+        "_containment.sh",
+        loom::fs::permissions::constants::HOOK_CONTAINMENT,
+    ),
+    (
+        "_heartbeat.sh",
+        loom::fs::permissions::constants::HOOK_HEARTBEAT,
+    ),
+    (
+        "_spawn_policy.sh",
+        loom::fs::permissions::constants::HOOK_SPAWN_POLICY,
+    ),
+    (
+        "_lifecycle.sh",
+        loom::fs::permissions::constants::HOOK_LIFECYCLE,
+    ),
+    (
+        "_unit_queue.sh",
+        loom::fs::permissions::constants::HOOK_UNIT_QUEUE,
+    ),
+    ("_read_discipline.sh", HOOK_READ_DISCIPLINE),
+    ("_read_ledger.sh", HOOK_READ_LEDGER),
+    ("spawn-guard.sh", HOOK_SPAWN_GUARD),
+    ("bin/loom", STUB),
+];
+
 fn install_spawn_guard() -> (TempDir, PathBuf) {
     let temp = TempDir::new().expect("create hook dir");
     fs::create_dir_all(temp.path().join("bin")).expect("create stub bin");
-    install(
-        temp.path(),
-        &[
-            ("_bounded.sh", HOOK_BOUNDED),
-            ("_common.sh", HOOK_COMMON),
-            ("_parser.sh", loom::fs::permissions::constants::HOOK_PARSER),
-            (
-                "_parser_expand.sh",
-                loom::fs::permissions::constants::HOOK_PARSER_EXPAND,
-            ),
-            (
-                "_parser_scan.sh",
-                loom::fs::permissions::constants::HOOK_PARSER_SCAN,
-            ),
-            (
-                "_identity.sh",
-                loom::fs::permissions::constants::HOOK_IDENTITY,
-            ),
-            (
-                "_stage_lookup.sh",
-                loom::fs::permissions::constants::HOOK_STAGE_LOOKUP,
-            ),
-            (
-                "_containment.sh",
-                loom::fs::permissions::constants::HOOK_CONTAINMENT,
-            ),
-            (
-                "_heartbeat.sh",
-                loom::fs::permissions::constants::HOOK_HEARTBEAT,
-            ),
-            (
-                "_spawn_policy.sh",
-                loom::fs::permissions::constants::HOOK_SPAWN_POLICY,
-            ),
-            (
-                "_unit_claims.sh",
-                loom::fs::permissions::constants::HOOK_UNIT_CLAIMS,
-            ),
-            ("_read_discipline.sh", HOOK_READ_DISCIPLINE),
-            ("_read_ledger.sh", HOOK_READ_LEDGER),
-            ("spawn-guard.sh", HOOK_SPAWN_GUARD),
-            ("bin/loom", STUB),
-        ],
-    );
+    install(temp.path(), SPAWN_GUARD_FILES);
     let hook = temp.path().join("spawn-guard.sh");
     (temp, hook)
 }
