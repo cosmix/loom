@@ -607,3 +607,56 @@ fn a_waived_directory_or_glob_covers_a_creates_hit() {
     }
     assert_eq!(failures(&tree, &[stage("s1", &units)], None).len(), 1);
 }
+
+#[test]
+fn at_stage_start_a_sibling_units_file_may_use_the_created_symbol() {
+    let tree = FakeTree::new(&[
+        ("src/orders/store.py", "def load_orders(): pass"),
+        ("src/orders/api.py", "load_orders()"),
+        ("src/legacy/dump.py", "def save_orders(): pass"),
+    ]);
+    let units = [
+        unit("w1", &["src/orders/store.py"], &[], &["load_orders"]),
+        unit("w2", &["src/orders/api.py"], &[], &["save_orders"]),
+    ];
+    let plan = [stage("s1", &units)];
+    let at_start: Vec<String> = failures(&tree, &plan, Some("s1"))
+        .into_iter()
+        .map(|failure| failure.claim)
+        .collect();
+    assert_eq!(at_start, ["save_orders"]);
+    let at_verify = failures(&tree, &plan, None);
+    assert_eq!(at_verify.len(), 2, "{at_verify:?}");
+}
+
+#[test]
+fn a_module_qualified_symbol_resolves_in_the_module_file() {
+    for (path, body, sym) in [
+        ("src/payments.py", "def refund(): pass", "payments.refund"),
+        (
+            "web/src/payments/api.ts",
+            "export function refund() {}",
+            "payments.refund",
+        ),
+        (
+            "internal/payments/charge.go",
+            "func Refunded() {}",
+            "payments/Refunded",
+        ),
+    ] {
+        let tree = FakeTree::new(&[(path, body), ("src/app.py", "noop()")]);
+        let units = [unit("u1", &[], &[sym], &[])];
+        assert_eq!(failures(&tree, &[stage("s1", &units)], None), [], "{sym}");
+    }
+}
+
+#[test]
+fn a_module_path_adds_no_creates_hit_and_no_consumer() {
+    let tree = FakeTree::new(&[("src/payments.py", "def refund(): pass")]);
+    let creating = [unit("u1", &[], &[], &["payments.refund"])];
+    assert_eq!(failures(&tree, &[stage("s1", &creating)], None), []);
+
+    let changing = [unit("u1", &[], &["payments.refund"], &[])];
+    let report = unowned_consumers(&tree, &[stage("s1", &changing)], None, &[]).unwrap();
+    assert_eq!(report.warnings, []);
+}

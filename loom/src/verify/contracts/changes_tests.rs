@@ -69,20 +69,32 @@ fn harness_files_ignore_the_operators_global_excludes() {
             &root,
             &["config", "core.excludesFile", excludes.to_str().unwrap()],
         );
-        write_files(
-            &root,
-            &[
-                (&included, ""),
-                (&ignored, ""),
-                (".gitignore", &format!("{ignored}\n")),
-            ],
-        );
+        write_files(&root, &[(".gitignore", &format!("{ignored}\n"))]);
+        git(&root, &["add", ".gitignore"]);
+        let commit = ["-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "x"];
+        git(&root, &commit);
+        write_files(&root, &[(&included, ""), (&ignored, "")]);
 
         let matches =
             harness_files(&pinned(&root), &root, &[format!("support/*.{extension}")]).unwrap();
 
         assert_eq!(matches, vec![included]);
     }
+}
+
+#[test]
+fn harness_files_lists_a_file_hidden_by_the_repository_exclude_file() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let root = contract_worktree(&tmp.path().join("repo"), "s1");
+    let exclude = git(&root, &["rev-parse", "--git-path", "info/exclude"]);
+    let exclude = root.join(exclude);
+    std::fs::create_dir_all(exclude.parent().unwrap()).unwrap();
+    std::fs::write(exclude, "support/\n").unwrap();
+    write_files(&root, &[("support/helper.rs", "")]);
+
+    let matches = harness_files(&pinned(&root), &root, &["support/**".to_string()]).unwrap();
+
+    assert_eq!(matches, vec!["support/helper.rs"]);
 }
 
 /// The sandbox's placeholders at protected dotfiles are not changes
@@ -249,4 +261,19 @@ fn the_bases_harness_files_are_relative_to_the_working_dir() {
     assert_eq!(found, BTreeSet::from(["tests/data/a.txt".to_string()]));
     let at_top = harness_files_at(&repo, &worktree, "HEAD", &harness).unwrap();
     assert_eq!(at_top, BTreeSet::from(["tests/data/a.txt".to_string()]));
+}
+
+#[test]
+fn harness_files_read_a_bracketed_directory_name_literally() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let root = contract_worktree(&tmp.path().join("repo"), "s1");
+    write_files(
+        &root,
+        &[("app/[id]/fixtures/a.json", ""), ("app/id/a.json", "")],
+    );
+    let harness = ["app/[id]/**".to_string()];
+
+    let matches = harness_files(&pinned(&root), &root, &harness).unwrap();
+
+    assert_eq!(matches, vec!["app/[id]/fixtures/a.json"]);
 }

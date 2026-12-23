@@ -167,9 +167,12 @@ impl Orchestrator {
         // the charge: a replacement that did not start must not spend budget.
         let work_dir = self.config.work_dir.clone();
         let _admission = crate::fs::stage_admission::lock_for_daemon(&work_dir, stage_id)?;
-        let Some((stage, _)) = self.current_contract_session(stage_id, session_id)? else {
+        if self
+            .current_contract_session(stage_id, session_id)?
+            .is_none()
+        {
             return Ok(());
-        };
+        }
         if load_freeze(&work_dir, stage_id)?.is_some() {
             // A freeze takes precedence over replacement.
             return Ok(());
@@ -182,6 +185,15 @@ impl Orchestrator {
             return Ok(());
         };
         self.forget_contract_session(stage_id, session_id);
+        // This exit is paid for. A replacement that fails before the stage
+        // names it must not leave the ended writer to be reported again.
+        let stage = self.update_stage(stage_id, |current| {
+            let named = &mut current.unit_record.contract_session;
+            if named.as_deref() == Some(session_id) {
+                *named = None;
+            }
+            Ok(())
+        })?;
         clear_status_line();
         eprintln!(
             "Contract session '{session_id}' of stage '{stage_id}' ended without freezing its \
@@ -222,8 +234,8 @@ impl Orchestrator {
         Ok(current.map(|session| (stage, session)))
     }
 
-    /// Drop the tracked writer, its heartbeat and its signal. Its stage slot is kept until
-    /// replacement or escalation validates it against the current attempt.
+    /// Drop the tracked writer, its heartbeat and its signal. The caller settles
+    /// its stage slot.
     fn forget_contract_session(&mut self, stage_id: &str, session_id: &str) {
         if self
             .contract_sessions

@@ -255,7 +255,12 @@ fn run_line(input: &KindPromptInput<'_>, plan: &ContractSpec, contract: &Contrac
         return NO_ADAPTER_FOR_WRITER_TEST.to_string();
     }
     match resolve_run(contract, adapter, worktree, &input.site.path, None) {
-        Ok(run) => format!("`{}` from `{}`", run.command, run.cwd),
+        Ok(run) => format!(
+            "`{}` from `{}` (the directory is resolved in the stage worktree; the freeze \
+             resolves it in the base checkout, so a runner config added by an implementer can \
+             make them differ)",
+            run.command, run.cwd
+        ),
         Err(error) => format!("(cannot be run: {error:#})"),
     }
 }

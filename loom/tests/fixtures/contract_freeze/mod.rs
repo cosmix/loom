@@ -309,9 +309,17 @@ fn isolate_process() {
         ] {
             std::env::remove_var(name);
         }
+        // The freeze job runs git in this process, so the shared git isolation is
+        // read off a command and applied to the process environment.
+        let mut git_isolation = Command::new("git");
+        test_support::git_repo::isolate(&mut git_isolation);
+        for (name, value) in git_isolation.get_envs() {
+            match value {
+                Some(value) => std::env::set_var(name, value),
+                None => std::env::remove_var(name),
+            }
+        }
         for (name, value) in [
-            ("GIT_CONFIG_GLOBAL", "/dev/null"),
-            ("GIT_CONFIG_NOSYSTEM", "1"),
             ("RUSTC_WRAPPER", ""),
             ("CARGO_NET_OFFLINE", "true"),
             ("GOTOOLCHAIN", "local"),

@@ -309,3 +309,69 @@ fn a_confined_contract_cannot_change_the_provision_stamp() {
     assert!(dirs.checkout.join(".git/written").exists(), "it ran");
     assert_eq!(fs::read_to_string(&stamp).unwrap().len(), 64);
 }
+
+const HELPER: &str = "tests/support/helper.sh";
+
+/// A red contract whose test runs a helper only the `harness` glob covers.
+fn helper_fixture(glob: &str) -> Fixture {
+    let contracts = [("c", "tests/c.sh", "sh tests/support/helper.sh")];
+    let fx = shell(&[], &[glob], &contracts);
+    fx.write("tests/c.sh", "\n");
+    fx.write(HELPER, "exit 1\n");
+    fx
+}
+
+#[test]
+#[serial]
+fn a_harness_glob_with_a_dot_prefix_binds_the_helper() {
+    let fx = helper_fixture("./tests/support/**");
+    let (record, result) = freeze(&fx);
+    assert_eq!(result.error, None);
+    assert!(matches!(fx.apply(&record), Applied::FreezeAccepted { .. }));
+    let frozen = load_freeze(&fx.work_dir, STAGE).unwrap().unwrap();
+    let paths: Vec<&str> = frozen.files.iter().map(|file| file.path.as_str()).collect();
+    assert!(paths.contains(&HELPER), "{paths:?}");
+}
+
+#[test]
+#[serial]
+fn a_harness_glob_with_a_bracketed_directory_name_binds_its_files() {
+    const DATA: &str = "app/[id]/fixtures/a.json";
+    let contracts = [(
+        "c",
+        "tests/c.sh",
+        "sh -c 'cat app/*/fixtures/a.json; exit 1'",
+    )];
+    let fx = shell(&[], &["app/[id]/**"], &contracts);
+    fx.write("tests/c.sh", "\n");
+    fx.write(DATA, "{}\n");
+    let (record, result) = freeze(&fx);
+    assert_eq!(result.error, None);
+    assert!(matches!(fx.apply(&record), Applied::FreezeAccepted { .. }));
+    let frozen = load_freeze(&fx.work_dir, STAGE).unwrap().unwrap();
+    assert!(frozen.files.iter().any(|file| file.path == DATA));
+}
+
+#[test]
+#[serial]
+fn a_helper_hidden_by_an_uncommitted_gitignore_returns_to_the_writer() {
+    let fx = helper_fixture("tests/support/**");
+    let job = fx.job(JobState::Running);
+    fx.write("tests/.gitignore", "support/\n");
+    let names_both = |text: &str| text.contains(HELPER) && text.contains("tests/.gitignore");
+
+    let refused = digest::freeze_digest(&fx.work_dir, STAGE, &fx.worktree);
+    let error = format!(
+        "{:#}",
+        refused.expect_err("the digest drops no file silently")
+    );
+    assert!(names_both(&error), "{error}");
+
+    let (record, result) = fx.run(job);
+    assert!(names_both(error_of(&result)), "{result:?}");
+    let message = refused_with(fx.apply(&record));
+    assert!(
+        message.starts_with("returned to the contract writer (1 of"),
+        "{message}"
+    );
+}

@@ -294,6 +294,8 @@ fn check_changes(site: &Site, stage: &Stage, base: &str) -> Result<()> {
             special.join(", ")
         );
     }
+    let (dir, harness) = (&site.working_dir, &stage.harness);
+    changes::check_hidden_harness(&site.git, dir, base, harness, &stage.id)?;
     stage_scaffold(
         &site.git,
         &site.worktree_root,

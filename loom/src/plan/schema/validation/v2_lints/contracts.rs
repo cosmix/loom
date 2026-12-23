@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::super::base_tree::HeadTree;
 use crate::plan::schema::{detect_stage_type, ContractSpec, StageDefinition, StageType};
 use crate::skills::project::ProjectProfile;
-use crate::testrun::recognize::invocations;
+use crate::testrun::recognize::{has_flag, invocations};
 use crate::testrun::{registry, TestRunnerAdapter};
 use crate::verify::contracts::collection::harness_source_matches;
 use crate::verify::contracts::collection::rust::derive_scaffold;
@@ -253,7 +253,8 @@ pub(in crate::plan::schema) fn runs_full_suite(command: &str, cwd: &Path) -> boo
         registry::all()
             .iter()
             .find(|adapter| adapter.recognizes(argv))
-            .is_some_and(|adapter| adapter.is_full_run(argv))
+            // `--no-run` only builds the tests.
+            .is_some_and(|adapter| adapter.is_full_run(argv) && !has_flag(argv, "--no-run"))
     })
 }
 

@@ -14,6 +14,7 @@ use crate::orchestrator::core::unit_claims_check::{
 };
 use crate::orchestrator::tick::Phase;
 use crate::plan::claims::{GitTree, TreeView};
+use crate::plan::regenerated::read_snapshot;
 use crate::unit_claims::{self, AmendedClaims, ClaimState, UnitClaim, UnitClaims};
 use crate::utils::text::single_line;
 use crate::verify::contracts::site::stage_site;
@@ -21,7 +22,7 @@ use crate::verify::contracts::site::stage_site;
 mod ownership;
 mod recheck;
 
-use ownership::{check_owns_collide, check_owns_inside, normalize_entry};
+use ownership::{check_owns_collide, check_owns_inside, check_owns_regenerated, normalize_entry};
 use recheck::bounded_check;
 
 const MAX_ENTRIES: usize = 64;
@@ -68,12 +69,14 @@ pub(crate) fn apply_amend_with(
     let cleaned = clean_request(&request)?;
     let current = unit_claims::effective_units(work_dir, stage)
         .map_err(|error| unreadable_record(stage, &error))?;
-    check_owns_inside(stage, &cleaned.owns)?;
+    check_owns_inside(stage, &current, unit, &cleaned.owns)?;
     check_owns_collide(&current, unit, &cleaned.owns)?;
-    let (units, amended) = amended_units(current, &request, cleaned);
-
     let recheck_error =
         |error: anyhow::Error| format!("cannot check the claims again: {}", clean_error(&error));
+    let regenerated = read_snapshot(work_dir).map_err(recheck_error)?;
+    check_owns_regenerated(stage, &current, unit, &cleaned.owns, &regenerated)?;
+    let (units, amended) = amended_units(current, &request, cleaned);
+
     let run = || -> anyhow::Result<UnitClaims> {
         let plan = read_plan_context(work_dir)?;
         let texts = read_claim_texts(work_dir, worktree, &units)?;

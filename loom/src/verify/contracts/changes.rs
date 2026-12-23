@@ -15,6 +15,8 @@ use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
+pub(crate) use hidden::{check_hidden_harness, HIDDEN_HARNESS_MARK};
+
 use super::special_walk::{escaped, reachable_special_paths, special_paths};
 use super::{harness_matches, may_hold_writer_file, store};
 use crate::fs::work_dir::WorkDir;
@@ -23,6 +25,18 @@ use crate::git::status_entries::{parse_porcelain_v1_z, PORCELAIN_V1_Z};
 use crate::git::tool_artifacts::is_tool_artifact;
 use crate::git::worktree::{is_worktree_scaffold_path, WorktreeGit};
 use crate::plan::schema::ContractSpec;
+
+#[path = "hidden_harness.rs"]
+mod hidden;
+
+/// The ignore rules a harness listing honours: the worktree's `.gitignore`
+/// files, whose effect [`check_hidden_harness`] holds to the stage base. Neither
+/// `info/exclude` nor `core.excludesFile` is read, and a `.gitignore` is never
+/// itself ignored.
+const WORKTREE_EXCLUDES: [&str; 2] = [
+    "--exclude-per-directory=.gitignore",
+    "--exclude=!.gitignore",
+];
 
 /// The commit the stage branch forked from: the merge base of `HEAD` and the
 /// merge target configured in the state directory `work_dir`, a default
@@ -176,11 +190,13 @@ fn ignored_paths(repo: &WorktreeGit) -> Result<BTreeSet<PathBuf>> {
         .collect())
 }
 
-/// Tracked and untracked (not ignored) files under the working directory that
-/// match a `harness` glob. Only the working directory is listed, so a glob
-/// such as `**/*.rs` never reaches a file beside or above it. A match whose
-/// name cannot be shown as text fails the call (`listed_name`); a file the
-/// globs do not match is no harness file, whatever its name.
+/// Tracked and untracked files under the working directory that match a
+/// `harness` glob, less the untracked ones `.gitignore` files ignore and those in
+/// a nested repository (`check_hidden_harness` judges both). Only the
+/// working directory is listed, so a glob such as `**/*.rs` never reaches a file
+/// beside or above it. A match whose name cannot be shown as text fails the call
+/// (`listed_name`); a file the globs do not match is no harness file, whatever
+/// its name.
 pub fn harness_files(
     repo: &WorktreeGit,
     working_dir: &Path,
@@ -191,16 +207,8 @@ pub fn harness_files(
     }
     let prefix = working_dir_prefix(repo.work_tree(), working_dir)?;
     let scope = format!(":(literal){}/", prefix.join("/"));
-    // The writer's sandbox and the daemon can have different home directories.
-    let mut args = vec![
-        "-c",
-        "core.excludesFile=/dev/null",
-        "ls-files",
-        "-z",
-        "--cached",
-        "--others",
-        "--exclude-standard",
-    ];
+    let mut args = vec!["ls-files", "-z", "--cached", "--others"];
+    args.extend(WORKTREE_EXCLUDES);
     if !prefix.is_empty() {
         args.extend(["--", scope.as_str()]);
     }
@@ -233,18 +241,23 @@ pub(crate) fn harness_files_at(
 fn harness_among(listed: &[u8], prefix: &[String], harness: &[String]) -> Result<Vec<String>> {
     let mut matches = BTreeSet::new();
     for entry in nul_separated(listed) {
-        let shown = String::from_utf8_lossy(entry);
-        let path = from_working_dir(prefix, &shown);
-        if is_worktree_scaffold_path(&shown)
-            || store::validate_relative(&path).is_err()
-            || !harness_matches(&path, harness)
-        {
-            continue;
+        if let Some(path) = harness_match(entry, prefix, harness) {
+            listed_name(entry)?;
+            matches.insert(path);
         }
-        listed_name(entry)?;
-        matches.insert(path);
     }
     Ok(matches.into_iter().collect())
+}
+
+/// The repository path `entry` relative to the working directory `prefix` when
+/// it matches a `harness` glob there; a name that is not UTF-8 lossily.
+fn harness_match(entry: &[u8], prefix: &[String], harness: &[String]) -> Option<String> {
+    let shown = String::from_utf8_lossy(entry);
+    let path = from_working_dir(prefix, &shown);
+    let matches = !is_worktree_scaffold_path(&shown)
+        && store::validate_relative(&path).is_ok()
+        && harness_matches(&path, harness);
+    matches.then_some(path)
 }
 
 fn nul_separated(bytes: &[u8]) -> impl Iterator<Item = &[u8]> {

@@ -252,3 +252,18 @@ mod in_a_subdirectory {
         assert!(!found[0].message.contains("no Cargo package"), "{found:?}");
     }
 }
+
+#[test]
+fn a_build_of_the_test_binaries_is_no_full_suite_run() {
+    use crate::plan::schema::types::{AcceptanceCriterion, StageType};
+    let stage = StageDefinition {
+        stage_type: Some(StageType::IntegrationVerify),
+        acceptance: vec![AcceptanceCriterion::Simple(
+            "cargo test --all-targets --no-run".to_string(),
+        )],
+        ..Default::default()
+    };
+    let mut findings = Vec::new();
+    super::check_full_test_run(&stage, None, &mut findings);
+    assert_eq!(findings.len(), 1);
+}

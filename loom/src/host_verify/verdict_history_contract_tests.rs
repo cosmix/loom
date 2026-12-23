@@ -24,6 +24,7 @@ fn held() -> Fixture {
 }
 
 #[test]
+#[serial_test::serial]
 fn an_unreadable_newer_completion_record_refuses_reuse() {
     let fx = held();
     let older = fx.passed();

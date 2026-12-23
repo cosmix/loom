@@ -46,7 +46,7 @@ Tests pass and code compiles, yet the feature is never wired up — command not 
 
 **CRITICAL PATH RULE:** all paths (`artifacts`, `wiring.source`) are relative to the stage's `working_dir`. `working_dir: "loom"` + `src/x.rs` → `.worktrees/<stage>/loom/src/x.rs`. Never `../`. Double-path (`loom/loom/...`) is the classic mistake.
 
-**YAML WARNING:** never put triple backticks inside a `description` field — breaks the parser (often surfaces as a misleading "missing artifacts/wiring" error). Use plain indented text.
+**YAML WARNING:** never put triple backticks inside a `description` field — they can cut the plan's YAML block short. `YAML parse error` means the block is not valid plan metadata: a bad indent, an unquoted `:`, an unknown field. Use plain indented text.
 
 ## The one rule that matters: verify the CONSUMER, not the PRODUCER
 

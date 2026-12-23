@@ -177,3 +177,15 @@ fn a_submodule_recurse_setting_lists_no_submodule_files() {
         vec!["src/lib.rs", "src/store/load.py"]
     );
 }
+
+#[test]
+fn a_word_is_searched_once_per_tree() {
+    let repo = repo();
+    let root = repo.path();
+    let tree = GitTree::at_head(root).expect("construct GitTree");
+    let first = tree.files_holding_word("load_store").expect("first search");
+    write_file(root, "src/more.py", "load_store\n");
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "more"]);
+    assert_eq!(tree.files_holding_word("load_store").expect("again"), first);
+}

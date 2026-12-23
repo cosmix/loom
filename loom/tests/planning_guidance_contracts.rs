@@ -305,6 +305,17 @@ fn put_named_briefs(root: &Path, plan: &str) {
     }
 }
 
+/// What `--strict` reads besides the plan: the manifest its cargo commands need
+/// and the skill index its `skills:` names are checked against.
+fn put_strict_inputs(root: &Path) {
+    put(root, "Cargo.toml", "[package]\nname = \"feature-a\"\n");
+    put(
+        root,
+        "home/.claude/skills/loom-rust/SKILL.md",
+        "---\nname: loom-rust\ndescription: Rust.\n---\n",
+    );
+}
+
 #[test]
 fn template_skeleton_carries_implements_and_verifies() {
     let path = repo_file("../skills/loom-plan-writer/references/plan-template.md");
@@ -329,6 +340,7 @@ fn template_skeleton_carries_implements_and_verifies() {
     let plan = block.join("\n") + "\n";
     put_named_briefs(temp.path(), &plan);
     put(temp.path(), "doc/plans/PLAN-feature-a.md", &plan);
+    put_strict_inputs(temp.path());
     let mut verify = Command::new(env!("CARGO_BIN_EXE_loom"));
     for (key, _) in std::env::vars_os() {
         if key.to_string_lossy().starts_with("LOOM_") {
@@ -336,9 +348,10 @@ fn template_skeleton_carries_implements_and_verifies() {
         }
     }
     let out = verify
-        .args(["plan", "verify", "doc/plans/PLAN-feature-a.md"])
+        .args(["plan", "verify", "--strict", "doc/plans/PLAN-feature-a.md"])
         .current_dir(temp.path())
         .env("LOOM_HOME", temp.path().join("home"))
+        .env("HOME", temp.path().join("home"))
         .output()
         .unwrap();
     assert!(

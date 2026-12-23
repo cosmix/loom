@@ -57,9 +57,11 @@ fn freeze_rule(stage_id: &str) -> String {
          names what to fix: fix what it names and run it again with the same flags; when it \
          names a file you wrote (a formatter, lint or search check), fix that file. The wait \
          ends with a line saying whether the refusal was returned to you (`n of 3`) or filed. \
-         A static refusal is returned to you; it is filed as a `freeze-refusal` dispute on \
-         the third static refusal in the session, or when you stay quiet 5 minutes after a \
-         refusal, and any other refusal is filed at once. If you believe the stage's contract \
+         Returned to you: a static refusal, a contract that does not build at the stage's \
+         base, a contract file changed during the run, the run's time limit, an unavailable \
+         base checkout and an interrupted run. These share one count; the third in the \
+         session, or 5 quiet minutes after one, files a `freeze-refusal` dispute. Any other \
+         refusal is filed at once. If you believe the stage's contract \
          setup (its contracts or harness) or a static criterion makes the freeze impossible, \
          record why with `loom memory note \"freeze-dispute: <evidence>\"`, run the freeze \
          anyway, and stop once it is filed: a filed refusal goes to an adjudicator, who reads \

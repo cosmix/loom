@@ -103,7 +103,9 @@ fn stage_commands(stage: &StageDefinition) -> Vec<(String, &str, bool)> {
 }
 
 /// Every unit check command, labelled; none is a wiring test.
-fn unit_check_commands(stage: &StageDefinition) -> impl Iterator<Item = (String, &str, bool)> {
+pub(super) fn unit_check_commands(
+    stage: &StageDefinition,
+) -> impl Iterator<Item = (String, &str, bool)> {
     stage.units.iter().flat_map(|unit| {
         unit.check.iter().enumerate().map(|(idx, check)| {
             let label = format!("Unit '{}' check #{}", unit.id, idx + 1);

@@ -84,15 +84,21 @@ impl Orphan {
     pub(crate) fn pid(&self) -> u32 {
         self.pid
     }
-}
 
-impl Drop for Orphan {
-    fn drop(&mut self) {
+    /// Kill the orphan now, for a test whose subject has to see it exit, and
+    /// wait at most [`CLEANUP_BOUND`] until it is gone.
+    pub(crate) fn kill_now(&self) {
         let Some(identity) = self.identity else {
             return;
         };
         let send = |target| kill(target, Signal::SIGKILL);
         settle(retire_orphan(identity, send, CLEANUP_BOUND));
+    }
+}
+
+impl Drop for Orphan {
+    fn drop(&mut self) {
+        self.kill_now();
     }
 }
 

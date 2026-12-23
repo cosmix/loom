@@ -321,10 +321,28 @@ impl<'a> WorkTree<'a> {
                 }
                 Found::File(meta) => self.store_file(path, &meta)?,
                 Found::Link | Found::LinkedParent => bail!("a symlink at {}", shown(path)),
+                // A directory where the input tree holds a file: the files
+                // below are listed, and stored, as paths of their own. A
+                // listed name ending in `/` is a nested repository.
+                Found::Other if !path.ends_with('/') && self.root.join(path).is_dir() => {
+                    self.remove_replaced(path)?;
+                }
                 Found::Other => bail!("not a regular file: {}", shown(path)),
             }
         }
         text(self.checked(&["write-tree"])?)
+    }
+
+    /// Drop `path`, now a directory, from the index. A submodule stays a
+    /// failure: nothing below it is listed, so it would be lost.
+    fn remove_replaced(&self, path: &str) -> Result<()> {
+        let entries = self.checked(&["ls-files", "--stage", "-z", "--", path])?;
+        let submodule = entries
+            .split(|byte| *byte == 0)
+            .any(|entry| entry.starts_with(b"160000 "));
+        ensure!(!submodule, "not a regular file: {}", shown(path));
+        self.checked(&["update-index", "--force-remove", "--", path])?;
+        Ok(())
     }
 
     fn store_file(&self, path: &str, meta: &Metadata) -> Result<()> {

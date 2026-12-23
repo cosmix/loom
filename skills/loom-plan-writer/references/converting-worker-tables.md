@@ -18,7 +18,7 @@ The conversion is a judgement over the plan's text. Two sessions may convert one
 
 | Unit key | Where it comes from |
 | --- | --- |
-| `id` | The Worker cell in lower case, every character outside `a-z`, `0-9` and `-` replaced by `-`. An id is unique in the plan: when two stages use one label, prefix each with its stage id (`store-w1`, `web-w1`). List every rename. |
+| `id` | The Worker cell in lower case, every character outside `a-z`, `0-9` and `-` replaced by `-`, leading hyphens dropped, at most 64 bytes. An id is unique in the plan: when two stages use one label, prefix each with its stage id (`store-w1`, `web-w1`). List every rename. |
 | `owns` | The Files owned cell, one entry per path or glob, without backticks and without a trailing note such as `(new)`. Keep every entry as written. |
 | `brief` | The Brief path cell. A row without one has no brief: ask who writes it. |
 | `lane` | The Tier cell, through the lane table below. |
@@ -55,7 +55,7 @@ Invent no units. Read the description and `files:`. When the description names t
 ## Finish
 
 1. Write the `units:` list as a key of the stage, beside `files:`.
-2. Change nothing else. Never widen `files:`, add a `waive` entry, change `implementers` or drop a path to make a finding go away. An `owns` entry outside the stage's `files:`, or a lane whose provider `implementers` does not list, is a defect the old plan already had: report it and ask.
+2. Change nothing else. Never widen `files:`, add a `waive` entry, change `implementers` or drop a path to make a finding go away. An `owns` entry outside the stage's `files:`, or a lane whose provider `implementers` does not list, is a defect the old plan already had: report it and ask. So are two rows that own one file with no stated order (verify refuses the overlap).
 3. Run `loom plan verify --strict <plan>`. Repair what your conversion caused, and run it again until the only findings left are the ones you report.
 4. Remove the table of every stage whose units now verify, from the description and from the prose, with any sentence that only points at it. Keep the rest of the text. A stage you left without units keeps its table.
 5. Show the author the diff of the plan file, then your list: every rename, every dropped note, every `after` with its sentence, every stage or unit you left open and the question that settles it. Do not commit, and do not run the plan.

@@ -111,6 +111,13 @@ loom:
         - "cargo clippy -- -D warnings"   # the project's lint (ruff check ., go vet ./..., bunx eslint .)
         - "cargo build"
         - "myapp --help"           # functional smoke
+      before_stage:                 # true at the stage's base, false once the work is done
+        - command: "myapp feature-a --help"
+          exit_code: 2
+          description: "The subcommand does not exist yet."
+      after_stage:                  # a post-condition of this stage's own work
+        - command: "myapp feature-a --help"
+          description: "The new subcommand is reachable."
       code_review:
         dimensions: ["security", "architecture", "build/test/sandbox", "functional", "performance"]
       files: ["src/feature_a/**", "src/main.rs", "src/lib.rs", "tests/feature_a_contracts.rs", "tests/feature_a_extra.rs"]

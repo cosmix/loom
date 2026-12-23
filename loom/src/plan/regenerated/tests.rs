@@ -166,3 +166,30 @@ fn a_missing_section_reads_as_no_entries() {
     .unwrap();
     assert!(read_snapshot(other_work.path()).unwrap().is_empty());
 }
+
+#[test]
+fn a_literal_entry_covers_itself_and_what_lies_below_it() {
+    for glob in ["web/dist", "web/dist/", "./web/dist"] {
+        let entries = [entry(&[glob], "bun run build", "web")];
+        assert!(is_regenerated("web/dist", &entries), "{glob}");
+        assert!(is_regenerated("web/dist/app.js", &entries), "{glob}");
+        assert!(!is_regenerated("web/distance/app.js", &entries), "{glob}");
+        assert_eq!(matching("web/dist/a/b.js", &entries).len(), 1, "{glob}");
+    }
+    let bracketed = [entry(&["web/app/[id]/gen.ts"], "bun run gen", "web")];
+    assert!(is_regenerated("web/app/[id]/gen.ts", &bracketed));
+    assert!(!is_regenerated("web/app/about/gen.ts", &bracketed));
+}
+
+#[test]
+fn a_directory_entry_under_a_double_star_glob_is_regenerated() {
+    let entries = [
+        entry(&["web/dist/**"], "bun run build", "web"),
+        entry(&["services/*/gen/**"], "buf generate", "."),
+    ];
+    assert!(is_regenerated("web/dist", &entries));
+    assert!(is_regenerated("web/dist/", &entries));
+    assert!(is_regenerated("services/orders/gen", &entries));
+    assert!(!is_regenerated("web", &entries));
+    assert!(!is_regenerated("services/orders", &entries));
+}

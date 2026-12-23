@@ -28,7 +28,7 @@ const ACTIVITY: { word: string; tone: Tone; meaning: string }[] = [
     word: "writing contract tests",
     tone: "contract",
     meaning:
-      "a contract writer is writing the stage's failing contract tests before implementation starts; the card glows purple until it hands over",
+      "a contract writer is writing the stage's failing contract tests beside the implementers; the card glows purple until the contracts freeze",
   },
   {
     word: "contracts written, testing 9/11 · 6m12s",

@@ -807,6 +807,27 @@ fn control_characters_are_stripped_from_messages() {
     }
 }
 
+#[test]
+fn control_characters_of_contract_and_harness_entries_are_stripped() {
+    let plan = plan_with(Flavour::Python, |m| {
+        let stage = &mut m.loom.stages[1];
+        stage.harness = vec!["/\x1b[31ma".to_string(), "tests/\x1b**x".to_string()];
+        let mut absolute = stage.contracts[0].clone();
+        absolute.id = "bad\x1b[31mid".to_string();
+        absolute.file = "/\x1b[31mtests/x.py".to_string();
+        absolute.cwd = Some("../\x1b[31m".to_string());
+        let mut elsewhere = stage.contracts[0].clone();
+        elsewhere.file = "tests/\x1b[31mx.py".to_string();
+        elsewhere.cwd = Some("other\x1b[31m".to_string());
+        stage.contracts.extend([absolute, elsewhere]);
+    });
+    let errors = errors_of(&plan);
+    assert!(errors.len() >= 6, "{errors:?}");
+    for error in &errors {
+        assert!(!error.message.contains('\x1b'), "{error:?}");
+    }
+}
+
 fn lane_warnings_for(flavour: Flavour, lane: Lane, facts: UnitFacts, why: &str) -> Vec<String> {
     let plan = plan_with(flavour, |m| {
         let unit = &mut m.loom.stages[1].units[0];
@@ -862,5 +883,113 @@ fn lane_fact_warnings_per_lane() {
         assert!(lane_warnings_for(flavour, Lane::Haiku, unsettled_sec, "").is_empty());
         assert!(lane_warnings_for(flavour, Lane::CodexTerra, default, "").is_empty());
         assert!(lane_warnings_for(flavour, Lane::AgyHelium, default, "").is_empty());
+    }
+}
+
+#[test]
+fn an_owns_entry_above_the_working_dir_is_inside_the_files_that_name_it() {
+    for (working_dir, entry) in [("loom", "../web/x.json"), ("web", "../api/schema.py")] {
+        for flavour in ALL_FLAVOURS {
+            let plan = plan_with(flavour, |m| {
+                m.loom.stages[1].working_dir = working_dir.to_string();
+                m.loom.stages[1].files = vec![entry.to_string()];
+                m.loom.stages[1].units[0].owns = vec![entry.to_string()];
+            });
+            assert!(errors_of(&plan).is_empty(), "{:?}", errors_of(&plan));
+        }
+    }
+}
+
+#[test]
+fn an_owns_entry_leaving_the_repository_stays_outside() {
+    for entry in ["../../x.json", "/abs/x.json"] {
+        let plan = plan_with(Flavour::TypeScript, |m| {
+            m.loom.stages[1].working_dir = "web".to_string();
+            m.loom.stages[1].files = vec!["**".to_string(), entry.to_string()];
+            m.loom.stages[1].units[0].owns = vec![entry.to_string()];
+        });
+        let errors = errors_of(&plan);
+        assert_eq!(errors.len(), 1, "{entry}: {errors:?}");
+        assert!(errors[0].message.contains("outside the stage's files"));
+    }
+}
+
+#[test]
+fn units_may_own_different_files_of_a_dynamic_route_directory() {
+    let plan = plan_with(Flavour::TypeScript, |m| {
+        m.loom.stages[1].files = vec!["app/[id]/**".to_string(), "app/about/**".to_string()];
+        m.loom.stages[1].units = vec![
+            make_unit("w1-page", &["app/[id]/page.tsx"]),
+            make_unit("w2-layout", &["app/[id]/layout.tsx"]),
+            make_unit("w3-about", &["app/about/page.tsx"]),
+        ];
+    });
+    assert!(errors_of(&plan).is_empty(), "{:?}", errors_of(&plan));
+}
+
+#[test]
+fn a_regenerated_working_dir_and_glob_are_checked() {
+    for (working_dir, path, problem) in [
+        (
+            "/abs",
+            "web/dist/**",
+            "working_dir '/abs' must be a relative path",
+        ),
+        (
+            "web/../..",
+            "web/dist/**",
+            "working_dir 'web/../..' cannot contain a `..` component",
+        ),
+        (
+            "web",
+            "web/dist/**x",
+            "path 'web/dist/**x' is not a valid glob",
+        ),
+        ("web", "web/[x", "path 'web/[x' is not a valid glob"),
+    ] {
+        let plan = plan_with(Flavour::Python, |m| {
+            m.loom.regenerated = vec![RegeneratedPath {
+                paths: vec![path.to_string()],
+                command: "make gen".to_string(),
+                working_dir: working_dir.to_string(),
+            }];
+        });
+        let errors = errors_of(&plan);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].message.contains(problem), "{errors:?}");
+    }
+}
+
+#[test]
+fn a_harness_entry_that_is_no_glob_is_an_error() {
+    let plan = plan_with(Flavour::Python, |m| {
+        m.loom.stages[1].harness = vec!["tests/**x".to_string(), "app/[id]/**".to_string()];
+    });
+    let errors = errors_of(&plan);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0]
+            .message
+            .contains("harness entry 'tests/**x' is not a valid glob"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_regenerated_directory_entry_in_owns_names_the_remedy() {
+    for owned in ["web/dist", "web/dist/app.js"] {
+        let plan = plan_with(Flavour::TypeScript, |m| {
+            m.loom.regenerated = vec![web_regenerated()];
+            m.loom.stages[1].files.push(owned.to_string());
+            m.loom.stages[1].units[0].owns.push(owned.to_string());
+        });
+        let errors = errors_of(&plan);
+        assert_eq!(errors.len(), 1, "{owned}: {errors:?}");
+        let message = &errors[0].message;
+        assert!(message.contains("regenerated path"), "{message}");
+        assert!(
+            message.contains("list it in the stage's `files:` and drop it from `owns`"),
+            "{message}"
+        );
     }
 }

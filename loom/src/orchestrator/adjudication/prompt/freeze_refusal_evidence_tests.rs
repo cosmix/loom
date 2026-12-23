@@ -238,7 +238,9 @@ fn a_plan_set_test_without_an_adapter_is_shown_as_its_command() {
     );
 
     assert!(
-        section.contains("  run: `sh x_contract.sh` from `.`\n"),
+        section.contains(
+            "  run: `sh x_contract.sh` from `.` (the directory is resolved in the stage worktree"
+        ),
         "{section}"
     );
 }

@@ -14,9 +14,11 @@ use std::path::Path;
 use anyhow::Result;
 use chrono::Utc;
 
-use crate::models::session::SessionExitReason;
+use crate::fs::session_files::load_session_exact;
+use crate::models::session::{SessionExitReason, SessionType};
 use crate::models::stage::StageStatus;
-use crate::native_worker::index::{stage_disposition, NativeDisposition};
+use crate::native_worker::index::{stage_disposition, stage_units, NativeDisposition};
+use crate::native_worker::model::{Ownership, Phase};
 use crate::orchestrator::core::orchestrator::PendingPark;
 use crate::orchestrator::core::Orchestrator;
 use crate::orchestrator::monitor::MonitorEvent;
@@ -185,25 +187,25 @@ fn warn_survivors(stage_id: &str, cause: &str, survivors: &[String]) {
     );
 }
 
-/// The children of `session_id` in `stage_id`: native workers and the
-/// session's journaled subagents hold its lead, and a Claude subagent start
-/// with no stop yet counts while it is recent.
+/// The children of `session_id` in `stage_id`: native workers
+/// ([`native_workers_hold`]) and the session's journaled subagents hold its
+/// lead, and a Claude subagent start with no stop yet counts while it is recent.
 fn session_child_disposition(
     work_dir: &Path,
     stage_id: &str,
     session_id: &str,
 ) -> ChildDisposition {
-    let native = stage_disposition(work_dir, stage_id);
-    if let NativeDisposition::Unverified(reason) = native {
-        return ChildDisposition::Unknown(reason);
-    }
+    let native = match native_workers_hold(work_dir, stage_id, session_id) {
+        Ok(held) => held,
+        Err(reason) => return ChildDisposition::Unknown(reason),
+    };
     let index = match replay(work_dir) {
         Ok(index) => index,
         Err(error) => return ChildDisposition::Unknown(error.to_string()),
     };
     match index.session_child_disposition(stage_id, session_id) {
         ChildDisposition::NoChildren
-            if matches!(native, NativeDisposition::Active(_))
+            if native
                 || claude_start_running(
                     &index,
                     work_dir,
@@ -217,4 +219,36 @@ fn session_child_disposition(
         }
         journal => journal,
     }
+}
+
+/// Whether a native worker holds `session_id`'s lead, or why that cannot be
+/// told. A contract writer runs beside the stage session, so only the workers it
+/// started hold it; every worker of the stage, a predecessor's included, holds
+/// any other session.
+fn native_workers_hold(work_dir: &Path, stage_id: &str, session_id: &str) -> Result<bool, String> {
+    let writer = load_session_exact(work_dir, session_id)
+        .ok()
+        .flatten()
+        .is_some_and(|session| session.session_type == SessionType::Contract);
+    if !writer {
+        return match stage_disposition(work_dir, stage_id) {
+            NativeDisposition::None => Ok(false),
+            NativeDisposition::Active(_) => Ok(true),
+            NativeDisposition::Unverified(reason) => Err(reason),
+        };
+    }
+    let mut held = false;
+    for unit in stage_units(work_dir, stage_id) {
+        // A record that cannot be read may be the writer's own.
+        let unit = unit.map_err(|error| format!("stage {stage_id}: {error}"))?;
+        if unit.manifest.owner_session_id != session_id {
+            continue;
+        }
+        if unit.ownership == Ownership::Unverified {
+            let id = &unit.manifest.invocation_id;
+            return Err(format!("native worker {id}: ownership unverified"));
+        }
+        held |= unit.phase != Phase::Terminal || unit.ownership == Ownership::Held;
+    }
+    Ok(held)
 }

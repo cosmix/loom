@@ -11,12 +11,14 @@ use super::super::{
     },
     structural_checks::transitive_dependencies,
     types::{Implementer, LoomMetadata, StageDefinition, StageType, UnitSpec, ValidationError},
-    types_v2::RegeneratedPath,
 };
 use super::v2_fields::path_problem;
+use crate::context::rank_source::join_working_dir;
 use crate::models::dispute::{strip_control, truncate_to_byte_limit};
-use crate::plan::regenerated::{from_root, is_regenerated};
+use crate::plan::regenerated::from_root;
 use crate::planning::kinds::is_slug_chars;
+
+mod regenerated;
 
 const MAX_UNIT_ID_BYTES: usize = 64;
 
@@ -65,8 +67,8 @@ pub(super) fn push_unit_problems(metadata: &LoomMetadata, errors: &mut Vec<Valid
             stage_id: Some(stage.id.clone()),
         }));
     }
-    regenerated_problems(metadata, errors);
-    regenerated_listed_problems(metadata, errors);
+    regenerated::push_entry_problems(metadata, errors);
+    regenerated::push_owned_problems(metadata, errors);
 }
 
 /// Every standard stage needs at least one unit; the first such error appends `CONVERSION_HINT`.
@@ -226,9 +228,7 @@ fn owns_problems<'a>(
                 messages.push(format!("unit '{}' has a blank owns entry", strip(&unit.id)));
                 continue;
             }
-            let covered = normalize_path(entry)
-                .is_some_and(|path| matches_declared_files(&path, &stage.files));
-            if !covered {
+            if !inside_files(entry, stage) {
                 let (uid, raw) = (strip(&unit.id), strip(entry));
                 messages.push(format!(
                     "unit '{uid}' owns '{raw}', which is outside the stage's files"
@@ -246,6 +246,15 @@ fn owns_problems<'a>(
             owners.push(current);
         }
     }
+}
+
+/// Whether the `owns` entry lies in the stage's `files:`, both read from the repository root,
+/// so `../web/x.json` under `working_dir: loom` is `web/x.json` on both sides. An entry that
+/// leaves the repository lies nowhere.
+fn inside_files(entry: &str, stage: &StageDefinition) -> bool {
+    let rooted = |entry: &str| join_working_dir(Some(&stage.working_dir), entry.trim());
+    let files: Vec<String> = stage.files.iter().filter_map(|file| rooted(file)).collect();
+    rooted(entry).is_some_and(|path| matches_declared_files(&path, &files))
 }
 
 /// An `owns` entry from the repository root, normalized as containment reads it. An entry
@@ -322,71 +331,6 @@ fn waive_problems(stage: &StageDefinition, messages: &mut Vec<String>) {
         if entry.reason.trim().is_empty() {
             let path = strip(&entry.path);
             messages.push(format!("waive entry '{path}' has a blank reason"));
-        }
-    }
-}
-
-/// Check plan-level `regenerated` entries for paths, command, and relative paths.
-fn regenerated_problems(metadata: &LoomMetadata, errors: &mut Vec<ValidationError>) {
-    let mut push = |message| {
-        errors.push(ValidationError {
-            message,
-            stage_id: None,
-        })
-    };
-    for (idx, entry) in metadata.loom.regenerated.iter().enumerate() {
-        let n = idx + 1;
-        if entry.paths.is_empty() {
-            push(format!("regenerated entry #{n} has no paths"));
-        }
-        if entry.command.trim().is_empty() {
-            push(format!("regenerated entry #{n} has a blank command"));
-        }
-        for path in &entry.paths {
-            let shown = strip(path);
-            if path.trim().is_empty() {
-                push(format!("regenerated entry #{n} path '{shown}' is blank"));
-            } else if let Some(problem) = path_problem(path) {
-                push(format!("regenerated entry #{n} path '{shown}' {problem}"));
-            }
-        }
-    }
-}
-
-/// Check that no unit lists a path covered by a plan `regenerated` glob in `owns`.
-fn regenerated_listed_problems(metadata: &LoomMetadata, errors: &mut Vec<ValidationError>) {
-    if metadata.loom.regenerated.is_empty() {
-        return;
-    }
-    for stage in &metadata.loom.stages {
-        for unit in &stage.units {
-            for entry in unit.owns.iter().filter(|e| !e.trim().is_empty()) {
-                let root = root_of(&stage.working_dir, entry);
-                let found = metadata
-                    .loom
-                    .regenerated
-                    .iter()
-                    .flat_map(|e| &e.paths)
-                    .filter(|g| !g.trim().is_empty())
-                    .find(|g| {
-                        let p = RegeneratedPath {
-                            paths: vec![(*g).clone()],
-                            command: String::new(),
-                            working_dir: String::new(),
-                        };
-                        is_regenerated(&root, &[p])
-                    });
-                if let Some(glob) = found {
-                    let (g, u, s, t) =
-                        (strip(glob), strip(&unit.id), strip(&stage.id), strip(entry));
-                    errors.push(ValidationError {
-                        message: format!(
-                            "regenerated path '{g}' is owned by unit '{u}' of stage '{s}' as '{t}'"
-                        ),
-                        stage_id: Some(stage.id.clone()),
-                    });
-                }
-            }
         }
     }
 }

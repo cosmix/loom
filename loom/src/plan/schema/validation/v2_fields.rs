@@ -11,6 +11,7 @@ use super::super::types::{
 };
 use super::super::types_v2::ProvisionEntry;
 use super::v2_lints::LintFinding;
+use super::v2_units::strip;
 use crate::planning::kinds::is_slug_chars;
 
 mod provision_installs;
@@ -106,7 +107,13 @@ fn push_v2_rules(metadata: &LoomMetadata, errors: &mut Vec<ValidationError>) {
         push_contract_problems(&stage.contracts, &stage.working_dir, &mut messages);
         for entry in &stage.harness {
             if let Some(problem) = path_problem(entry) {
-                messages.push(format!("harness entry '{entry}' {problem}"));
+                messages.push(format!("harness entry '{}' {problem}", strip(entry)));
+            } else if glob::Pattern::new(entry).is_err() {
+                // It would match nothing, so no file under it would be guarded or frozen.
+                messages.push(format!(
+                    "harness entry '{}' is not a valid glob",
+                    strip(entry)
+                ));
             }
         }
         push_reachable_problems(&stage.reachable, &mut messages);
@@ -174,7 +181,7 @@ fn push_contract_problems(
         if !is_slug_chars(&contract.id) {
             messages.push(format!(
                 "{label} id '{}' must match ^[a-z0-9][a-z0-9-]*$",
-                contract.id
+                strip(&contract.id)
             ));
         } else if !seen.insert(contract.id.as_str()) {
             messages.push(format!("{label} id '{}' is used twice", contract.id));
@@ -193,7 +200,10 @@ fn push_contract_problems(
             messages.push(format!("{label} `test` cannot be empty"));
         }
         if let Some(problem) = path_problem(&contract.file) {
-            messages.push(format!("{label} file '{}' {problem}", contract.file));
+            messages.push(format!(
+                "{label} file '{}' {problem}",
+                strip(&contract.file)
+            ));
         }
         if let Some(problem) = cwd_problem(contract, working_dir) {
             messages.push(format!("{label} {problem}"));
@@ -209,7 +219,7 @@ fn cwd_problem(contract: &ContractSpec, working_dir: &str) -> Option<String> {
         return Some("cwd must not be empty (use \".\" for the worktree root)".to_string());
     }
     if let Some(problem) = path_problem(cwd) {
-        return Some(format!("cwd '{cwd}' {problem}"));
+        return Some(format!("cwd '{}' {problem}", strip(cwd)));
     }
     // A malformed `file` or `working_dir` is reported on its own.
     let (Some(dir), Some(file)) = (
@@ -220,9 +230,10 @@ fn cwd_problem(contract: &ContractSpec, working_dir: &str) -> Option<String> {
     };
     (!file.starts_with(&dir)).then(|| {
         format!(
-            "cwd '{cwd}' does not contain the contract file '{}' (relative to working_dir \
-             '{working_dir}')",
-            contract.file
+            "cwd '{}' does not contain the contract file '{}' (relative to working_dir '{}')",
+            strip(cwd),
+            strip(&contract.file),
+            strip(working_dir)
         )
     })
 }

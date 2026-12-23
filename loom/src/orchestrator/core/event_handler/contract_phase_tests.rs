@@ -512,6 +512,42 @@ fn a_failed_charge_keeps_the_ended_writer_tracked() {
     assert_eq!(session_count(&work), records);
 }
 
+/// The ended writer's exit and the replacement that failed before the stage
+/// named it cost one attempt each, and the old writer raises no second exit.
+#[test]
+#[serial]
+fn a_replacement_that_fails_before_it_is_named_charges_the_exit_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let _hooks = HooksDirGuard::install();
+    let temp = handoff_work_dir();
+    let work = temp.path().join(".loom").join("work");
+    let ended = contract_session(&work);
+    let mut orchestrator = manual_orchestrator(&work, temp.path());
+    let implementer = track_beside(&mut orchestrator, &work, StageStatus::Executing, &ended);
+    end_writer(&work, &ended);
+    let sessions = work.join("sessions");
+    let set_mode =
+        |mode| std::fs::set_permissions(&sessions, std::fs::Permissions::from_mode(mode)).unwrap();
+
+    // No record can be written for the replacement.
+    set_mode(0o555);
+    orchestrator
+        .on_contract_session_ended("test-stage", &ended.id)
+        .unwrap();
+    set_mode(0o755);
+
+    assert_eq!(attempts_spent(&work, "test-stage").unwrap(), 2);
+    let stage = load_stage("test-stage", &work).unwrap();
+    assert_eq!(stage.unit_record.contract_session, None);
+    assert_stage_session_unchanged(&orchestrator, &stage, &implementer);
+
+    orchestrator
+        .on_contract_session_ended("test-stage", &ended.id)
+        .unwrap();
+
+    assert_eq!(attempts_spent(&work, "test-stage").unwrap(), 2);
+}
+
 #[path = "contract_phase_wait_tests.rs"]
 mod wait_tests;
 

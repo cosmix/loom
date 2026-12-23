@@ -303,7 +303,7 @@ pub fn generate_knowledge_stable_prefix() -> String {
 ///
 /// Single source of truth shared by the regular signal path (`format/mod.rs`)
 /// and the recovery signal path (`recovery_format.rs`), so a stage resumed via
-/// `loom stage recover` / `loom stage retry` gets exactly the same execution
+/// `loom stage retry` gets exactly the same execution
 /// rules — including the mini adversarial code review — as a fresh spawn.
 pub(crate) fn stable_prefix_for(stage_type: crate::models::stage::StageType) -> String {
     use crate::models::stage::StageType;

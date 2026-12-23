@@ -182,7 +182,7 @@ pub(crate) fn refuse_held_unit(
     let stage_id = single_line(&stage.id);
     let first = first_failure(&claims, &unit.id);
     Err(format!(
-        "unit {id} is held: {first}; run loom stage units amend {stage_id} {id} --owns ... and start it again"
+        "unit {id} is held: {first}; run loom stage units amend {stage_id} {id} [--owns <path>]... [--creates <symbol>]... [--changes <symbol>]... with only the flags for the failed claim (each replaces that whole list) and start it again"
     ))
 }
 

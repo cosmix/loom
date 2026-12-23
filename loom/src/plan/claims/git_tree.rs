@@ -36,20 +36,9 @@ impl GitTree {
         files.sort();
         Ok(self.files.get_or_init(|| files))
     }
-}
 
-impl TreeView for GitTree {
-    fn tracked_files(&self) -> Result<Vec<String>> {
-        Ok(self.listed()?.clone())
-    }
-
-    fn files_holding_word(&self, word: &str) -> Result<Vec<String>> {
-        if word.is_empty() {
-            bail!("symbol is empty");
-        }
-        if word.chars().any(|c| c.is_whitespace() || c.is_control()) {
-            bail!("symbol holds whitespace or a control character");
-        }
+    /// The tracked files holding `word`, from git.
+    fn grep(&self, word: &str) -> Result<Vec<String>> {
         let output = self.run(&[
             "grep",
             "-l",
@@ -81,6 +70,32 @@ impl TreeView for GitTree {
                 String::from_utf8_lossy(&output.stderr).trim()
             ),
         }
+    }
+}
+
+impl TreeView for GitTree {
+    fn tracked_files(&self) -> Result<Vec<String>> {
+        Ok(self.listed()?.clone())
+    }
+
+    fn files_holding_word(&self, word: &str) -> Result<Vec<String>> {
+        if word.is_empty() {
+            bail!("symbol is empty");
+        }
+        if word.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            bail!("symbol holds whitespace or a control character");
+        }
+        // A poisoned cache still holds whole entries: each is inserted after its search.
+        let mut words = self
+            .words
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(files) = words.get(word) {
+            return Ok(files.clone());
+        }
+        let files = self.grep(word)?;
+        words.insert(word.to_string(), files.clone());
+        Ok(files)
     }
 
     fn exists(&self, path: &str) -> Result<bool> {

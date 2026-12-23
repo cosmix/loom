@@ -28,6 +28,22 @@ pub(super) fn common_symbol(parts: &[&str]) -> bool {
     matches!(parts, [seg] if searchable(seg) && too_common(seg))
 }
 
+/// Files holding the last segment of a qualified symbol whose path has a component or stem
+/// equal to the segment before it: `payments.refund` in `src/payments.py`. It only resolves a
+/// `changes` symbol; `creates` and consumers read the content alone.
+fn module_holders(tree: &dyn TreeView, parts: &[&str]) -> Result<Vec<String>> {
+    let [.., qual, last] = parts else {
+        return Ok(Vec::new());
+    };
+    let mut files = tree.files_holding_word(last)?;
+    files.retain(|file| {
+        file.split('/').any(|part| {
+            part == *qual || part.rsplit_once('.').is_some_and(|(stem, _)| stem == *qual)
+        })
+    });
+    Ok(files)
+}
+
 pub(super) fn holders(tree: &dyn TreeView, sym: &str) -> Result<Vec<String>> {
     let parts = segments(sym);
     let Some(last) = parts.last() else {
@@ -115,14 +131,25 @@ fn created_by_another_unit<'a>(
     })
 }
 
+/// Why `sym` is not new: a counted file outside the unit's `owns` and every waive holds it. At
+/// stage start the files the stage's units own do not count: after a retry they hold the
+/// stage's own commits.
 fn creates_failure_reason(
     sym: &str,
     files: &[String],
     unit: &UnitSpec,
     plan: &[StageUnits<'_>],
+    only_stage: Option<&str>,
 ) -> Option<String> {
+    let siblings: Vec<String> = only_stage
+        .into_iter()
+        .flat_map(|id| checked(plan, Some(id)))
+        .flat_map(|stage| stage.units)
+        .flat_map(|unit| unit.owns.iter().cloned())
+        .collect();
     let mut outside = files.iter().filter(|file| {
         !owned_by(file, &unit.owns)
+            && !owned_by(file, &siblings)
             && !plan
                 .iter()
                 .flat_map(|stage| stage.waive)
@@ -158,12 +185,12 @@ fn failure_reason(
     }
     let files = counted(cache.get(sym)?, excluded, plan);
     if kind == ClaimKind::CreatesSymbol {
-        return Ok(creates_failure_reason(sym, &files, unit, plan));
+        return Ok(creates_failure_reason(sym, &files, unit, plan, only_stage));
     }
-    Ok(
-        (files.is_empty() && !created_by_another_unit(&parts, unit, checked(plan, only_stage)))
-            .then(|| format!("no tracked file holds {sym} as a whole word")),
-    )
+    let resolves = !files.is_empty()
+        || created_by_another_unit(&parts, unit, checked(plan, only_stage))
+        || !counted(module_holders(cache.tree, &parts)?, excluded, plan).is_empty();
+    Ok((!resolves).then(|| format!("no tracked file holds {sym} as a whole word")))
 }
 
 pub(super) fn resolve_symbols(

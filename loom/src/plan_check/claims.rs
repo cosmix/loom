@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-use crate::models::dispute::strip_control;
 use crate::plan::claims::{
     resolve_claims, unowned_consumers, ClaimFailure, ClaimKind, ClaimText, ClaimWarning, GitTree,
     StageUnits, TreeView,
@@ -12,6 +11,7 @@ use crate::plan::claims::{
 use crate::plan::inputs::collect_inputs_with_text;
 use crate::plan::regenerated::from_root;
 use crate::plan::schema::{LoomConfig, StageDefinition, UnitSpec, WaivedPath};
+use crate::utils::text::single_line;
 use crate::verify::contracts::normalize;
 
 use super::report::VerifyError;
@@ -70,7 +70,7 @@ pub(crate) fn claim_findings(
 }
 
 fn skip_note(reason: &str) -> String {
-    format!("claim checks skipped: {}", strip_control(reason, &[]))
+    format!("claim checks skipped: {}", single_line(reason))
 }
 
 fn skipped(reason: &str) -> ClaimFindings {
@@ -206,7 +206,7 @@ fn collect_claim_texts(
 }
 
 fn read_claim_text(full: &Path, source: &str, notes: &mut Vec<String>) -> String {
-    let clean = strip_control(source, &[]);
+    let clean = single_line(source);
     match std::fs::metadata(full) {
         Ok(meta) if meta.len() > MAX_CLAIM_TEXT_BYTES => {
             notes.push(format!("claim text {clean} skipped: over 1 MiB"));
@@ -239,7 +239,7 @@ fn run_claim_checks(
             findings.errors.extend(
                 failures
                     .iter()
-                    .map(|failure| format_failure(failure, plan_source)),
+                    .map(|failure| format_failure(failure, plan_source, stages)),
             );
         }
         Err(e) => {
@@ -254,7 +254,7 @@ fn run_claim_checks(
                 .extend(report.warnings.iter().map(format_consumer));
             findings
                 .notes
-                .extend(report.notes.iter().map(|note| strip_control(note, &[])));
+                .extend(report.notes.iter().map(|note| single_line(note)));
         }
         Err(e) => {
             findings.notes.push(skip_note(&format!("{e:#}")));
@@ -272,24 +272,62 @@ fn kind_word(kind: ClaimKind) -> &'static str {
     }
 }
 
-fn format_failure(failure: &ClaimFailure, plan_source: &str) -> VerifyError {
+/// The brief of the unit a failure names.
+fn brief_of<'a>(stages: &[StageUnits<'a>], failure: &ClaimFailure) -> Option<&'a str> {
+    let stage = stages
+        .iter()
+        .find(|stage| stage.stage_id == failure.stage_id)?;
+    let unit = stage.units.iter().find(|unit| unit.id == failure.unit_id)?;
+    Some(&unit.brief)
+}
+
+/// What to add to a failure's reason: the way out of it, and for a path claim where it is
+/// written.
+fn remedy(failure: &ClaimFailure, stages: &[StageUnits<'_>]) -> String {
+    let unqualified = !failure.claim.contains([':', '.', '#', '/']);
+    match failure.kind {
+        ClaimKind::Path => {
+            let named = brief_of(stages, failure)
+                .map(|brief| format!(" (named in {})", single_line(brief)))
+                .unwrap_or_default();
+            format!(
+                "{named}; list it in a unit's owns, or write a placeholder such as `<root>/path`"
+            )
+        }
+        ClaimKind::ChangesSymbol if failure.reason.starts_with("no tracked file holds") => {
+            "; list a symbol this unit adds under `creates`".to_string()
+        }
+        ClaimKind::CreatesSymbol if unqualified && failure.reason.contains(" already exists ") => {
+            "; if this is a different symbol, qualify it with its type, module or package"
+                .to_string()
+        }
+        _ => String::new(),
+    }
+}
+
+fn format_failure(
+    failure: &ClaimFailure,
+    plan_source: &str,
+    stages: &[StageUnits<'_>],
+) -> VerifyError {
     let stage_id = (!failure.stage_id.is_empty()).then(|| failure.stage_id.clone());
     let kind = kind_word(failure.kind);
-    let claim = strip_control(&failure.claim, &[]);
-    let reason = strip_control(&failure.reason, &[]);
+    let claim = single_line(&failure.claim);
+    let mut reason = single_line(&failure.reason);
+    reason.push_str(&remedy(failure, stages));
     let message = if failure.unit_id.is_empty() {
-        let source = strip_control(plan_source, &[]);
+        let source = single_line(plan_source);
         format!("plan text {source}: {kind} claim '{claim}' does not resolve: {reason}")
     } else {
-        let unit = strip_control(&failure.unit_id, &[]);
+        let unit = single_line(&failure.unit_id);
         format!("unit '{unit}': {kind} claim '{claim}' does not resolve: {reason}")
     };
     VerifyError { stage_id, message }
 }
 
 fn format_consumer(warning: &ClaimWarning) -> String {
-    let stage = strip_control(&warning.stage_id, &[]);
-    let unit = strip_control(&warning.unit_id, &[]);
-    let reason = strip_control(&warning.reason, &[]);
+    let stage = single_line(&warning.stage_id);
+    let unit = single_line(&warning.unit_id);
+    let reason = single_line(&warning.reason);
     format!("Stage '{stage}' unit '{unit}': {reason}")
 }

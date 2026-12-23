@@ -6,6 +6,7 @@ use anyhow::Result;
 
 use crate::verify::contracts::harness_matches;
 
+use super::symbol_refs::{cut_symbol, extensions};
 use super::{ClaimFailure, ClaimKind, ClaimText, StageUnits, TreeView};
 
 pub(super) fn path_claims(text: &str, top_level: &BTreeSet<String>) -> Vec<String> {
@@ -43,8 +44,8 @@ fn line_claims<'a>(line: &'a str, top_level: &BTreeSet<String>, claims: &mut BTr
     }
 }
 
-/// The path inside a span: a `::name` and an `#anchor` are cut, then trailing punctuation and
-/// `:line` suffixes until none is left.
+/// The path inside a span: a `::name` and an `#anchor` are cut, then trailing punctuation,
+/// `()` and `:line` suffixes until none is left, then a `:name` or `@name` after a file name.
 fn cut(span: &str) -> &str {
     let span = span.split_once("::").map_or(span, |(path, _)| path);
     let mut span = span.split_once('#').map_or(span, |(path, _)| path);
@@ -55,12 +56,16 @@ fn cut(span: &str) -> &str {
         }
         span = next;
     }
+    let span = cut_symbol(span);
     span.strip_suffix('/').unwrap_or(span)
 }
 
-/// One trailing piece less: punctuation, a `)` that closes nothing, or a line suffix.
+/// One trailing piece less: punctuation, a `()`, a `)` that closes nothing, or a line suffix.
 fn cut_tail(span: &str) -> &str {
     let trimmed = span.trim_end_matches(['.', ',', ';', ':']);
+    if let Some(rest) = trimmed.strip_suffix("()") {
+        return rest;
+    }
     if trimmed.matches(')').count() > trimmed.matches('(').count() {
         if let Some(rest) = trimmed.strip_suffix(')') {
             return rest;
@@ -95,24 +100,29 @@ fn keep(token: &str, top_level: &BTreeSet<String>) -> bool {
         })
 }
 
+/// Whether an entry of `owns` names `path`, a directory holding it or a path below it, or
+/// matches it as a glob, with brackets read as a class or as part of a directory name.
 pub(super) fn owned_by(path: &str, owns: &[String]) -> bool {
     owns.iter().any(|entry| {
+        let directory = entry.strip_suffix("/**").unwrap_or(entry);
         entry == path
             || entry
                 .strip_prefix(path)
                 .is_some_and(|rest| rest.starts_with('/'))
             || path
-                .strip_prefix(entry.trim_end_matches('/'))
+                .strip_prefix(directory.trim_end_matches('/'))
                 .is_some_and(|rest| rest.starts_with('/'))
     }) || harness_matches(path, owns)
 }
 
 /// What a path claim is resolved against: the files at the base and what the plan writes.
-struct Known {
-    files: Vec<String>,
-    owns: Vec<String>,
+pub(super) struct Known {
+    pub(super) files: Vec<String>,
+    pub(super) owns: Vec<String>,
     /// First components of `files` and of `owns`.
     top_level: BTreeSet<String>,
+    /// Extensions of `files` and of `owns`.
+    pub(super) extensions: BTreeSet<String>,
 }
 
 impl Known {
@@ -136,15 +146,17 @@ impl Known {
             .filter(|first| !first.contains(['*', '?', '[', '{']))
             .map(str::to_owned)
             .collect();
+        let extensions = extensions(files.iter().chain(&owns));
         Ok(Self {
             files,
             owns,
             top_level,
+            extensions,
         })
     }
 
     /// Whether `dir` holds a tracked file or an owned path; a tracked file is no directory.
-    fn is_directory(&self, dir: &str) -> bool {
+    pub(super) fn is_directory(&self, dir: &str) -> bool {
         self.files.iter().chain(&self.owns).any(|path| {
             path.strip_prefix(dir)
                 .is_some_and(|rest| rest.starts_with('/'))
@@ -156,7 +168,10 @@ impl Known {
         let Some((parent, _)) = claim.rsplit_once('/') else {
             return Ok(false);
         };
-        Ok(self.is_directory(parent) && !tree.exists(claim)? && !owned_by(claim, &self.owns))
+        Ok(self.is_directory(parent)
+            && !tree.exists(claim)?
+            && !owned_by(claim, &self.owns)
+            && !self.names_symbol(tree, claim)?)
     }
 }
 

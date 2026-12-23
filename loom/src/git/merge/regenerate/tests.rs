@@ -655,6 +655,20 @@ fn a_directory_replaced_by_a_file_is_stored() {
     fixture.assert_tree(&tree, &[("gen/sub", "file\n")]);
 }
 
+#[test]
+fn a_file_replaced_by_a_directory_is_stored() {
+    let command = "rm gen/out.txt && mkdir gen/out.txt && cat a.txt b.txt > gen/out.txt/all";
+
+    let fixture = Fixture::text(command);
+    fixture.assert_tree(&fixture.stored(), &[("gen/out.txt/all", "a2\nb2\n")]);
+}
+
+#[test]
+fn a_special_file_in_the_output_fails() {
+    Fixture::text("rm gen/out.txt && mkfifo gen/out.txt")
+        .assert_fails("not a regular file: gen/out.txt");
+}
+
 /// The stage adds a file to a directory `main` split in two: git says so in a
 /// message only, and no listed path carries it.
 #[test]

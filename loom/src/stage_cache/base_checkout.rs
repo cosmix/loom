@@ -155,7 +155,7 @@ fn ensure_dirs_below(
         let name = entry.file_name();
         let stays = name == OsStr::new(base) || name == OsStr::new(&cache_name);
         if !stays && !kept.iter().any(|kept| name == OsStr::new(kept)) {
-            remove(&entry.path())?;
+            discard(&entry.path())?;
         }
     }
     let stage_name = cache
@@ -197,7 +197,7 @@ pub(crate) fn keep(dir: &Path, common: &str, commit: &str) -> Result<bool> {
         if is_clean_at(dir, common, &index, commit)? {
             return Ok(true);
         }
-        remove(dir)?;
+        discard(dir)?;
     }
     std::fs::create_dir(dir).with_context(|| format!("cannot create {}", dir.display()))?;
     fill(dir, common, scratch.path(), commit)?;
@@ -271,15 +271,6 @@ fn present(path: &Path) -> Result<bool> {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error).with_context(|| format!("cannot inspect {}", path.display())),
     }
-}
-
-fn remove(path: &Path) -> Result<()> {
-    let removed = if std::fs::symlink_metadata(path)?.is_dir() {
-        std::fs::remove_dir_all(path)
-    } else {
-        std::fs::remove_file(path)
-    };
-    removed.with_context(|| format!("cannot remove the stale base checkout {}", path.display()))
 }
 
 /// A shared clone in `dir` for the criteria, filled with `commit`'s tree

@@ -10,6 +10,7 @@ use crate::plan::schema::{UnitSpec, WaivedPath};
 mod consumers;
 mod git_tree;
 mod paths;
+mod symbol_refs;
 mod symbols;
 
 #[cfg(test)]
@@ -35,6 +36,8 @@ pub struct GitTree {
     root: PathBuf,
     /// Tracked files at HEAD, listed once. `OnceLock` keeps the tree `Send + Sync`.
     files: std::sync::OnceLock<Vec<String>>,
+    /// The files holding each word already searched.
+    words: std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>,
 }
 
 impl GitTree {
@@ -43,6 +46,7 @@ impl GitTree {
         Ok(GitTree {
             root: root.to_path_buf(),
             files: std::sync::OnceLock::new(),
+            words: std::sync::Mutex::default(),
         })
     }
 }
