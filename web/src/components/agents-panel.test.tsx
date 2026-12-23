@@ -49,7 +49,7 @@ describe("AgentsPanel", () => {
     expect(within(panel).getByText("5", { selector: "span.text-3xl" })).toBeTruthy();
     const split = within(within(panel).getByRole("list", { name: "agents by kind" }));
     expect(split.getByText("Stage sessions").parentElement?.textContent).toBe("Stage sessions1");
-    expect(split.getByText("Subagents").parentElement?.textContent).toBe("Subagents3");
+    expect(split.getByText("Claude").parentElement?.textContent).toBe("Claude3");
     expect(split.getByText("Codex").parentElement?.textContent).toBe("Codex1");
     expect(split.getByText("Agy").parentElement?.textContent).toBe("Agy0");
   });
@@ -112,7 +112,7 @@ describe("AgentsPanel", () => {
 
     const chart = screen.getByRole("img", { name: /agents working now/ });
     expect(chart.getAttribute("aria-label")).toBe(
-      "5 agents working now: 1 stage session, 3 subagents, 1 Codex worker, 0 Agy workers. " +
+      "5 agents working now: 1 stage session, 3 Claude workers, 1 Codex worker, 0 Agy workers. " +
         "Peak in the last 30 minutes: 5, now.",
     );
     expect(chart.querySelectorAll("rect")).toHaveLength(2 + 1 + 3);
@@ -140,7 +140,7 @@ describe("AgentsPanel", () => {
     expect(screen.getByRole("img").getAttribute("aria-label")).toContain("0 agents working now");
   });
 
-  it("keeps a lone worker beside many subagents visible without moving the bar's top", () => {
+  it("keeps a lone worker beside many Claude workers visible without moving the bar's top", () => {
     renderWorking({
       main: series({}),
       subagent: series({ 59: 40 }),
@@ -173,7 +173,7 @@ describe("AgentsPanel", () => {
     expect(agyItem?.className).not.toContain("text-muted-foreground");
     const chart = screen.getByRole("img", { name: /agents working now/ });
     expect(chart.getAttribute("aria-label")).toBe(
-      "7 agents working now: 1 stage session, 3 subagents, 1 Codex worker, 2 Agy workers. " +
+      "7 agents working now: 1 stage session, 3 Claude workers, 1 Codex worker, 2 Agy workers. " +
         "Peak in the last 30 minutes: 7, now.",
     );
     expect(screen.getByText(/^Peak/, { selector: "p" }).textContent).toBe("Peak 7 · now");
@@ -184,7 +184,7 @@ describe("AgentsPanel", () => {
     expect(agy[1]?.parentElement?.textContent ?? "").toContain("2 Agy workers");
   });
 
-  it("a lone agy worker stays visible beside many subagents", () => {
+  it("a lone agy worker stays visible beside many Claude workers", () => {
     renderWorking({
       main: series({}),
       subagent: series({ 59: 40 }),

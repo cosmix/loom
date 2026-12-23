@@ -19,7 +19,7 @@ import { AgentsWorking, coverageText } from "./agents-working";
 const BOTH_LANES = [model("claude-sonnet-5-6"), model("gpt-6.2-sol", usage(100), "codex")];
 
 /// A plan working on Wednesday 18 November from 09:00: four cells of five minutes with 1, 3,
-/// 14 and 2 agents, the busiest 6 main, 4 subagents and 4 codex.
+/// 14 and 2 agents, the busiest 6 main, 4 claude and 4 codex.
 function busy() {
   const digest = plan("busy", [stage([hour(at(18, 9), 3600)])], BOTH_LANES);
   return withWorking(digest, at(18, 9), [1, 2, 6, 2], [0, 1, 4, 0], [0, 0, 4, 0]);
@@ -54,7 +54,7 @@ describe("agents working at the same time", () => {
     show();
 
     expect(figure("Peak")).toContain("14");
-    expect(figure("Peak")).toContain("Wed, Nov 18, 09:10: 6 main, 4 subagents, 4 codex, in 1 plan");
+    expect(figure("Peak")).toContain("Wed, Nov 18, 09:10: 6 main, 4 claude, 4 codex, in 1 plan");
     expect(figure("Usual while working")).toContain("5.0");
     expect(figure("With 7 or more")).toContain("5m");
     expect(figure("With 7 or more")).toContain("25% of the 20m agents were working");
@@ -64,7 +64,7 @@ describe("agents working at the same time", () => {
     const section = show();
 
     section.getByText(
-      "Main agents, subagents and codex workers across every plan. Each column is the busiest 5 minutes of 6 hours. Recorded for 1 of the 2 plans in this selection.",
+      "Main agents, claude workers and codex workers across every plan. Each column is the busiest 5 minutes of 6 hours. Recorded for 1 of the 2 plans in this selection.",
     );
   });
 
@@ -73,7 +73,7 @@ describe("agents working at the same time", () => {
 
     section.getByRole("img", { name: "Agents working at once, peak 14" });
     section.getByText("peak 14");
-    expect(legend()).toEqual(["Main agents", "Subagents", "Codex workers"]);
+    expect(legend()).toEqual(["Main agents", "Claude workers", "Codex workers"]);
   });
 
   it("lists the time at each level in ranges", () => {
@@ -99,7 +99,7 @@ describe("agents working at the same time", () => {
       .getAllByRole("row")
       .map((row) => row.textContent);
     expect(rows).toEqual([
-      "Step startsAgentsMain agentsSubagentsCodex workers",
+      "Step startsAgentsMain agentsClaude workersCodex workers",
       "Wed, Nov 18, 09:0014644",
       "Wed, Nov 18, 09:152200",
     ]);
@@ -109,13 +109,13 @@ describe("agents working at the same time", () => {
     show([busy(), bare()], ONE_DAY);
 
     expect(cursor().getAttribute("aria-valuetext")).toBe(
-      "Wed, Nov 18, 09:00, 14 agents at the busiest: 6 main, 4 subagents, 4 codex",
+      "Wed, Nov 18, 09:00, 14 agents at the busiest: 6 main, 4 claude, 4 codex",
     );
     expect(screen.queryByTestId("agents-reading")).toBeNull();
 
     fireEvent.focus(cursor());
     expect(screen.getByTestId("agents-reading").textContent).toBe(
-      "14 agents at the busiest: 6 main, 4 subagents, 4 codexWed, Nov 18, 09:00",
+      "14 agents at the busiest: 6 main, 4 claude, 4 codexWed, Nov 18, 09:00",
     );
 
     fireEvent.keyDown(cursor(), { key: "ArrowRight" });
@@ -153,10 +153,10 @@ describe("agents working in one lane", () => {
   it("the Claude lane drops codex from the legend, the sentences and the table", () => {
     const section = show([busy(), bare()], { lane: "claude" });
 
-    expect(legend()).toEqual(["Main agents", "Subagents"]);
-    section.getByText(/^Main agents and subagents across every plan\./);
+    expect(legend()).toEqual(["Main agents", "Claude workers"]);
+    section.getByText(/^Main agents and claude workers across every plan\./);
     expect(figure("Peak")).toContain("10");
-    expect(figure("Peak")).toContain("Wed, Nov 18, 09:10: 6 main, 4 subagents, in 1 plan");
+    expect(figure("Peak")).toContain("Wed, Nov 18, 09:10: 6 main, 4 claude, in 1 plan");
     expect(screen.queryByRole("columnheader", { name: "Codex workers" })).toBeNull();
   });
 
