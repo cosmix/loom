@@ -179,6 +179,11 @@ fn only_the_workspace_backed_keys_carry_a_project_scope() {
         assert_eq!(entry.scopes, expected, "{}", entry.name);
         assert_eq!(entry.project.is_some(), project, "{}", entry.name);
     }
+    for name in ["native.codex_subagents", "native.agy_subagents"] {
+        let native = entry(&payload, name);
+        assert_eq!(native.scopes, ["user"], "{name}");
+        assert!(native.project.is_none(), "{name}");
+    }
 }
 
 #[test]
@@ -316,8 +321,8 @@ fn every_entry_reports_the_registrys_own_default() {
 }
 
 /// The project scope covers `context.ceiling_tokens`, plus every
-/// `[pressure]`/`[models]`/`[plan]`/`[docs]`/`[ceilings]` key — every key
-/// `workspace::backs` resolves. The key-level set is derived from [`KEYS`]
+/// `[pressure]`/`[models]`/`[plan]`/`[docs]`/`[ceilings]` key.
+/// The `[native]` keys have user scope only. The key-level set is derived from [`KEYS`]
 /// rather than typed out by hand, so this test keeps testing the right
 /// thing when another key is added.
 #[test]

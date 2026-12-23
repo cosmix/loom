@@ -314,17 +314,21 @@ fn to_toml_string_renders_every_key_resolved() {
     let config = parse_document("[context]\nceiling_tokens = 55555\n").unwrap();
     let rendered = config.to_toml_string();
 
-    // Section order: ceilings, context, docs, models, plan, pressure, update.
+    // Sections print in alphabetical order.
     let ceilings_at = rendered.find("[ceilings]").unwrap();
     let context_at = rendered.find("[context]").unwrap();
+    let docs_at = rendered.find("[docs]").unwrap();
     let models_at = rendered.find("[models]").unwrap();
+    let native_at = rendered.find("[native]").unwrap();
     let plan_at = rendered.find("[plan]").unwrap();
     let pressure_at = rendered.find("[pressure]").unwrap();
     let update_at = rendered.find("[update]").unwrap();
     assert!(
         ceilings_at < context_at
-            && context_at < models_at
-            && models_at < plan_at
+            && context_at < docs_at
+            && docs_at < models_at
+            && models_at < native_at
+            && native_at < plan_at
             && plan_at < pressure_at
             && pressure_at < update_at,
         "{rendered}"
@@ -402,7 +406,13 @@ const LITERAL_DEFAULTS: &[(&str, &str)] = &[
     ("models.integration_verify_model", "opus"),
     ("models.integration_verify_effort", "high"),
     ("docs.root", "doc"),
+    ("native.codex_subagents", "true"),
+    ("native.agy_subagents", "true"),
     ("ceilings.max_parallel", "6"),
+    ("ceilings.claude_workers", "0"),
+    ("ceilings.codex_workers", "0"),
+    ("ceilings.agy_workers", "0"),
+    ("ceilings.shift_percent", "75"),
     ("ceilings.check_commands", "4"),
 ];
 

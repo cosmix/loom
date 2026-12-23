@@ -159,15 +159,20 @@ fn the_key_is_registered_last_with_minimum_one() {
 fn to_toml_string_renders_ceilings() {
     let default_toml = UserConfig::default().to_toml_string();
     assert!(
-        default_toml.starts_with("[ceilings]\ncheck_commands = 4\nmax_parallel = 6\n\n[context]\n"),
+        default_toml.starts_with(concat!(
+            "[ceilings]\nagy_workers = 0\ncheck_commands = 4\nclaude_workers = 0\n",
+            "codex_workers = 0\nmax_parallel = 6\nshift_percent = 75\n\n[context]\n",
+        )),
         "{default_toml}"
     );
 
     let configured = parse_document("[ceilings]\ncheck_commands = 8\n").unwrap();
     let configured_toml = configured.to_toml_string();
     assert!(
-        configured_toml
-            .starts_with("[ceilings]\ncheck_commands = 8\nmax_parallel = 6\n\n[context]\n"),
+        configured_toml.starts_with(concat!(
+            "[ceilings]\nagy_workers = 0\ncheck_commands = 8\nclaude_workers = 0\n",
+            "codex_workers = 0\nmax_parallel = 6\nshift_percent = 75\n\n[context]\n",
+        )),
         "{configured_toml}"
     );
 }

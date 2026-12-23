@@ -8,6 +8,7 @@
 
 use anyhow::Result;
 
+use super::keys_ceilings::{CEILINGS_KEYS, NATIVE_KEYS};
 use super::keys_hosted::HOSTED_KEYS;
 use super::keys_models::MODELS_KEYS;
 use super::value::ConfigValue;
@@ -43,24 +44,24 @@ pub struct KeySpec {
 }
 
 /// The smallest value a [`ValueKind::Number`] key accepts. Every number key
-/// is non-negative; `pressure.rounds`, `pressure.step_timeout_secs` and
-/// the ceilings keys must also be non-zero.
+/// is non-negative. Zero is valid for worker ceilings and means no ceiling.
 pub fn number_min(name: &str) -> u32 {
     match name {
         "pressure.rounds"
         | "pressure.step_timeout_secs"
         | "ceilings.max_parallel"
+        | "ceilings.shift_percent"
         | "ceilings.check_commands" => 1,
         _ => 0,
     }
 }
 
 /// The largest value a [`ValueKind::Number`] key accepts.
-/// `ceilings.check_commands` is bounded by `MAX_CHECK_COMMANDS`; every other
-/// number key takes any `u32`.
+/// Only `ceilings.check_commands` and `ceilings.shift_percent` have maxima below `u32::MAX`.
 pub fn number_max(name: &str) -> u32 {
     match name {
         "ceilings.check_commands" => super::ceilings::MAX_CHECK_COMMANDS,
+        "ceilings.shift_percent" => 100,
         _ => u32::MAX,
     }
 }
@@ -279,25 +280,12 @@ const TAIL_KEYS: &[KeySpec] = &[
     },
 ];
 
-const CEILINGS_KEYS: &[KeySpec] = &[
-    KeySpec {
-        name: "ceilings.max_parallel",
-        section: "ceilings",
-        field: "max_parallel",
-        kind: ValueKind::Number,
-        help: "Maximum concurrent stage sessions per run (default 6). Override with loom run -p N",
-    },
-    KeySpec {
-        name: "ceilings.check_commands",
-        section: "ceilings",
-        field: "check_commands",
-        kind: ValueKind::Number,
-        help: "How many project commands loom runs at once (1 to 256; default 4)",
-    },
-];
-
-const KEY_COUNT: usize =
-    HEAD_KEYS.len() + MODELS_KEYS.len() + TAIL_KEYS.len() + HOSTED_KEYS.len() + CEILINGS_KEYS.len();
+const KEY_COUNT: usize = HEAD_KEYS.len()
+    + MODELS_KEYS.len()
+    + TAIL_KEYS.len()
+    + HOSTED_KEYS.len()
+    + NATIVE_KEYS.len()
+    + CEILINGS_KEYS.len();
 
 const fn all_keys() -> [KeySpec; KEY_COUNT] {
     let groups = [
@@ -305,6 +293,7 @@ const fn all_keys() -> [KeySpec; KEY_COUNT] {
         MODELS_KEYS,
         TAIL_KEYS,
         HOSTED_KEYS,
+        NATIVE_KEYS,
         CEILINGS_KEYS,
     ];
     let mut keys = [HEAD_KEYS[0]; KEY_COUNT];

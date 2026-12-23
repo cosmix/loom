@@ -233,3 +233,6 @@ fn clearing_a_set_key_writes_the_key_out_of_the_file() {
     assert!(!saved.contains("check_interval_hours"), "{saved}");
     assert_eq!(state.selected_row().source(Scope::User), Source::Default);
 }
+
+#[cfg(test)]
+mod ceilings;

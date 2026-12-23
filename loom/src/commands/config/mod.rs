@@ -224,3 +224,6 @@ fn resolved_toml(config: &UserConfig, workspace: Option<&Workspace>) -> Result<S
     }
     Ok(doc.to_string())
 }
+
+#[cfg(test)]
+mod ceilings_contract_tests;

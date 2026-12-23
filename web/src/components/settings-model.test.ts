@@ -22,7 +22,7 @@ const fixture = configResponseSchema.parse(fixtureJson);
 describe("sectionRows", () => {
   const sections = sectionRows(fixture.entries);
 
-  it("groups the fixture into seven sections in registry order", () => {
+  it("groups the fixture into eight sections in registry order", () => {
     expect(sections.map((s) => s.section)).toEqual([
       "update",
       "context",
@@ -30,6 +30,7 @@ describe("sectionRows", () => {
       "models",
       "plan",
       "docs",
+      "native",
       "ceilings",
     ]);
   });
@@ -94,8 +95,6 @@ describe("sectionRows", () => {
   });
 
   it("projectAllowed matches whether any entry in the section scopes to project", () => {
-    // Computed from the fixture's own `scopes` field, not hardcoded: every
-    // section but `update` carries at least one project-scoped entry here.
     const want = sections.map((section) => ({
       section: section.section,
       projectAllowed: fixture.entries.some(
@@ -106,6 +105,7 @@ describe("sectionRows", () => {
       want,
     );
     expect(sections.find((s) => s.section === "update")?.projectAllowed).toBe(false);
+    expect(sections.find((s) => s.section === "native")?.projectAllowed).toBe(false);
   });
 
   it("a lone half of a pair stays a single row", () => {
@@ -129,17 +129,31 @@ describe("sectionRows", () => {
     expect(sections.find((s) => s.section === "context")?.title).toBe("context");
   });
 
-  it("shows separate project settings for stage sessions and check commands", () => {
+  it("shows each run ceiling as a separate project setting", () => {
     const ceilings = sections.find((s) => s.section === "ceilings");
     expect(ceilings?.title).toBe("run ceilings");
     expect(ceilings?.caption).toBe(
       "limits on what runs at once, and how long jobs waited for a slot",
     );
     expect(ceilings?.projectAllowed).toBe(true);
+    expect(ceilings?.rows).toHaveLength(6);
     expect(ceilings?.rows.every((row) => row.kind === "single")).toBe(true);
     expect(ceilings?.rows.flatMap(rowEntries).map((e) => e.name)).toEqual([
       "ceilings.max_parallel",
+      "ceilings.claude_workers",
+      "ceilings.codex_workers",
+      "ceilings.agy_workers",
+      "ceilings.shift_percent",
       "ceilings.check_commands",
+    ]);
+  });
+
+  it("shows two user-only subagent settings", () => {
+    const native = sections.find((s) => s.section === "native");
+    expect(native?.rows).toHaveLength(2);
+    expect(native?.rows.flatMap(rowEntries).map((e) => e.name)).toEqual([
+      "native.codex_subagents",
+      "native.agy_subagents",
     ]);
   });
 });
