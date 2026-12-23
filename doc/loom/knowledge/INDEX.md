@@ -301,6 +301,6 @@
 | [token-accounting-and-proof-defects](concerns/token-accounting-and-proof-defects.md) |  | 294 |
 | [unpassable-reachable-entries](concerns/unpassable-reachable-entries.md) | Reachable entries the graph cannot satisfy | 63 |
 | [verification-gate-bugs](concerns/verification-gate-bugs.md) | Gate bugs: dispute budget, stale wiring, ignored-file scan | 13 |
-| [verification-v2-followups](concerns/verification-v2-followups.md) |  | 257 |
+| [verification-v2-followups](concerns/verification-v2-followups.md) |  | 258 |
 | [web-dashboard-latent-issues](concerns/web-dashboard-latent-issues.md) | UI | 100 |
 | [worktree-build-cold-start](concerns/worktree-build-cold-start.md) | Cold | 127 |
