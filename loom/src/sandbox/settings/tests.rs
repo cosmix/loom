@@ -196,16 +196,16 @@ fn test_generate_settings_with_filesystem() {
     assert_eq!(deny[0], "Edit(.loom/work/**)");
 
     // allow_write paths come first, then the narrowly-scoped `.loom/work/...` state reads agents
-    // need (config.toml, signals/handoffs/disputes/memory/contracts/reviews/verification/unit-claims).
+    // need (config.toml, signals/handoffs/disputes/memory/contracts/reviews/verification/unit-claims/units).
     // The set is deliberately scoped to subdirs an agent touches — never bare `.loom/work/**`,
     // which would also expose `admin.token` / `user.token` (S-1).
     let allow = json["permissions"]["allow"].as_array().unwrap();
-    let dirs = "config.toml signals/** handoffs/** disputes/** memory/** contracts/** reviews/** verification/** unit-claims/**";
+    let dirs = "config.toml signals/** handoffs/** disputes/** memory/** contracts/** reviews/** verification/** unit-claims/** units/**";
     let reads: Vec<String> = dirs
         .split(' ')
         .map(|dir| format!("Read(.loom/work/{dir})"))
         .collect();
-    assert_eq!(allow.len(), 10);
+    assert_eq!(allow.len(), 11);
     assert_eq!(allow[0], "Edit(src/**)");
     assert_eq!(allow[1..], reads[..]);
 }
@@ -648,9 +648,9 @@ fn test_allow_write_trims_whitespace_and_drops_empty() {
     let allow = json["permissions"]["allow"].as_array().unwrap();
 
     // The padded entry is trimmed and emitted; the whitespace-only entry
-    // contributes nothing - allow.len() is 1 (allow_write) + 9 (.loom/work/ state
+    // contributes nothing - allow.len() is 1 (allow_write) + 10 (.loom/work/ state
     // permissions), same as a single ordinary entry would produce.
-    assert_eq!(allow.len(), 10, "got: {allow:?}");
+    assert_eq!(allow.len(), 11, "got: {allow:?}");
     assert_eq!(allow[0], "Edit(loom/src/**)");
 }
 

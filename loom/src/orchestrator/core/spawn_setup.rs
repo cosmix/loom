@@ -26,6 +26,8 @@ fn forget_for_new_worktree(work_dir: &Path, stage_id: &str) -> Result<()> {
     if let Err(error) = crate::unit_claims::forget(work_dir, stage_id) {
         eprintln!("Warning: could not forget the unit claims of stage '{stage_id}': {error:#}");
     }
+    crate::units::queue::discard(work_dir, stage_id)
+        .context("cannot drop the unit queue of the stage")?;
     Ok(())
 }
 

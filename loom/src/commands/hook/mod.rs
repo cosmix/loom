@@ -7,6 +7,7 @@
 pub mod blocks;
 pub mod context_ceilings;
 pub mod idle_stop;
+mod idle_stop_units;
 pub mod pre_compact;
 pub mod pressure_marker;
 pub mod project_types;
@@ -19,6 +20,7 @@ pub mod reviewer_brief;
 mod reviewer_brief_plan;
 pub mod reviewer_model;
 pub mod run;
+pub mod unit_claim;
 pub mod user_prompt;
 pub mod worker_brief;
 
@@ -26,6 +28,8 @@ pub mod worker_brief;
 mod idle_stop_contract_tests;
 #[cfg(test)]
 mod idle_stop_dispute_contract_tests;
+#[cfg(test)]
+mod idle_stop_units_contract_tests;
 #[cfg(test)]
 mod review_harvest_scoped_contract_tests;
 #[cfg(test)]
@@ -38,3 +42,5 @@ mod tests_blocks;
 mod tests_blocks_files;
 #[cfg(test)]
 mod tests_cli_surface;
+#[cfg(test)]
+mod unit_claim_contract_tests;

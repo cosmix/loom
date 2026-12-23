@@ -25,6 +25,9 @@ fn test_roundtrip_preserves_reason() {
         )],
         codex_lane_unavailable: Some("codex CLI not found".to_string()),
         agy_lane_unavailable: None,
+        native_subagents: Vec::new(),
+        provider_limits: None,
+        unbound_units: Vec::new(),
     };
 
     write(temp.path(), &report);

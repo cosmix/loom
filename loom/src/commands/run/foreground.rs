@@ -110,6 +110,7 @@ fn foreground_orchestrator_config(
         crate::user_config::ceilings::max_parallel_in_force(work_dir.root(), options.max_parallel);
     Ok(OrchestratorConfig {
         max_parallel_sessions,
+        max_parallel_from_flag: options.max_parallel.is_some(),
         manual_mode: options.manual,
         watch_mode: options.watch,
         work_dir: work_dir.root().to_path_buf(),

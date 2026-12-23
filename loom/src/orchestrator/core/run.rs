@@ -117,6 +117,7 @@ impl Orchestrator {
         self.tick_host_jobs();
         self.publish_test_results(&synced);
         self.tick_native_workers();
+        self.tick_units();
         self.sweep_merged_leftovers();
         tick::record(&self.config.work_dir, tick::Phase::Spawning);
         self.dispute_refused_freezes();

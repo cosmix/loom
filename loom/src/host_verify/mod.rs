@@ -52,7 +52,7 @@ mod signals;
 pub mod slot_wait;
 mod spawn;
 pub mod store;
-mod store_fs;
+pub(crate) mod store_fs;
 pub mod submit;
 pub mod test_jobs;
 pub(crate) mod verdict_complete;
@@ -81,6 +81,8 @@ mod results_contract_tests;
 mod runner_orphan_contract_tests;
 #[cfg(test)]
 mod skeleton_contract_tests;
+#[cfg(test)]
+mod submit_quiet_units_contract_tests;
 #[cfg(test)]
 mod tests_apply;
 #[cfg(test)]

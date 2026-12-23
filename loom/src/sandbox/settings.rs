@@ -41,7 +41,7 @@ pub fn apply_default_mode(settings: &mut Value, mode: PermissionMode) -> Result<
 
 /// State-root subdirectories every session may read.
 #[rustfmt::skip]
-const STATE_READ_DIRS: [&str; 8] = ["signals", "handoffs", "disputes", "memory", "contracts", "reviews", "verification", "unit-claims"];
+const STATE_READ_DIRS: [&str; 9] = ["signals", "handoffs", "disputes", "memory", "contracts", "reviews", "verification", "unit-claims", "units"];
 
 /// Detect whether a settings target is a loom worktree (vs. the main repo root).
 ///

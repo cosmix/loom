@@ -1,5 +1,6 @@
 use crate::commands::hook::idle_stop::emit_idle_stop;
 use crate::commands::hook::reviewer_brief::emit_reviewer_brief;
+use crate::commands::hook::unit_claim::unit_claim;
 use crate::commands::{
     agy, ask, attach, clean, config, docs, graph, handoff, hook, init, install_assets, knowledge,
     map, memory, plan, pressure, project, repair, request, resume, review, run, self_update,
@@ -108,6 +109,7 @@ fn dispatch_hook(command: HookCommands) -> Result<()> {
         HookCommands::PreCompact => hook::pre_compact::pre_compact(),
         HookCommands::ContextCeilings => hook::context_ceilings::context_ceilings(),
         HookCommands::WorkerBrief => hook::worker_brief::worker_brief(),
+        HookCommands::UnitClaim => unit_claim(),
         HookCommands::ReviewerModel => hook::reviewer_model::reviewer_model(),
         HookCommands::ReviewerBrief => emit_reviewer_brief(),
         HookCommands::PressureMarker { marker } => hook::pressure_marker::pressure_marker(&marker),

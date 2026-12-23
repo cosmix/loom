@@ -312,6 +312,11 @@ pub enum HookCommands {
     #[command(hide = true)]
     WorkerBrief,
 
+    /// Spawn-guard helper for a daemon-run stage: compare an Agent call with the
+    /// stage's admitted units and claim the one it names. Not a user-facing command.
+    #[command(hide = true)]
+    UnitClaim,
+
     /// Print the resolved `loom-code-reviewer` model and effort as
     /// `model=<model> effort=<effort>` for the spawn guard.
     #[command(hide = true)]

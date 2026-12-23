@@ -187,6 +187,22 @@ fn retry_clears_contract_session() {
     assert!(after_recovery.unit_record.contract_session.is_none());
 }
 
+#[test]
+fn retry_drops_the_unit_queue() {
+    let temp = TempDir::new().unwrap();
+    let mut stage = crate::models::stage::Stage::new("s1".to_string(), None);
+    stage.id = "s1".to_string();
+    stage.status = StageStatus::Blocked;
+    create_stage(&stage, temp.path()).unwrap();
+    crate::units::queue::update(temp.path(), "s1", |_| Ok(())).unwrap();
+
+    retry_in(temp.path(), "s1".to_string(), false, None).unwrap();
+
+    assert!(crate::units::queue::load(temp.path(), "s1")
+        .unwrap()
+        .is_none());
+}
+
 /// The silence report: what a refused retry says about a live session that
 /// has stopped making progress. Budget 120 s throughout, so the worked line is
 /// 360 s and the never-worked line 120 s.

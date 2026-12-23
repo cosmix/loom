@@ -107,6 +107,8 @@ pub(super) fn reset_and_cancel(
         .context("cannot drop the recorded gate results of the stage")?;
     crate::unit_claims::forget(work_dir, stage_id)
         .context("cannot drop the unit claims of the stage")?;
+    crate::units::queue::discard(work_dir, stage_id)
+        .context("cannot drop the unit queue of the stage")?;
     Ok(())
 }
 

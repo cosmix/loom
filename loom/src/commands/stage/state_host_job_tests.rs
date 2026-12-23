@@ -232,6 +232,18 @@ fn reset_forgets_the_unit_claims() {
 }
 
 #[test]
+fn reset_drops_the_unit_queue() {
+    let (temp, _, _) = waiting_fixture();
+    crate::units::queue::update(temp.path(), "alpha", |_| Ok(())).unwrap();
+
+    reset_and_cancel(temp.path(), "alpha", false, true, &NoAgents).unwrap();
+
+    assert!(crate::units::queue::load(temp.path(), "alpha")
+        .unwrap()
+        .is_none());
+}
+
+#[test]
 fn reset_preserves_a_genuine_replacement_of_observed_current_and_waiting_jobs() {
     let (temp, _, waiting) = waiting_fixture();
     let runtime = ReplacingJob {
