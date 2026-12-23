@@ -131,11 +131,13 @@ default 1) and every v2 behaviour reads it; nothing reads the plan file at run t
 | `wiring[].literal: bool`                                    | wiring check                                   | escape the pattern before matching; `source` may be a glob                                                                                |
 | `ratchet_files: [path]`                                     | plan (`LoomConfig`), copied onto every `Stage` | exact checkout-relative baseline or ledger files; a loosening raises `TI-ratchet` (`architecture/verification-v2-gates.md`)                |
 | `consumer_deferred: "<reason>"`                             | stage                                          | the stage's new units have no consumer in the plan; satisfies the wiring-coverage warning (see "Wiring Patterns Shaped Like a Definition") |
+| `units`, `waive` | stage | typed work units and waived consumers ([Units](#units-the-schema-and-its-rules)) |
+| `loom.regenerated` | plan | command-written outputs ([merge-flow](merge-flow.md#regenerated-path-conflicts)) |
 
 v2 validation, each an error: every `standard` stage has at least one contract and `knowledge`, `knowledge-distill`
 and `integration-verify` stages have none; contract `file`, `test`, `scenario`, `rejects` non-empty; `file`,
 `harness` and `ratchet_files` entries relative with no `..`; `reachable` fields non-empty and `min_confidence`
-within 0..=1. `validate()` skips the wiring regex-compile check for `literal: true` (a literal such as `run(`
+within 0..=1. Unit rules are listed under [Units](#units-the-schema-and-its-rules). `validate()` skips the wiring regex-compile check for `literal: true` (a literal such as `run(`
 is not a valid regex). Adding any field to `Stage` grows the ledgered `Stage::default` literal; pay it with
 a flattened sub-struct or a moved unit, not a ledger raise (the dispute counters went to `stage.tally`).
 `TruthCheck`, `WiringCheck` and `AcceptanceCriterion` moved to `models/stage/checks.rs`.
@@ -154,7 +156,7 @@ side effects: no cache or index writes, no builds. Commands are lexed with `pars
 | rust filters (`rust_filters.rs`, G5)              | a `cargo test` module filter whose every `::` segment is not present in the base graph (node name or path component) and that no `files:` entry could create; no base layer gives one note                                                                                     | no                                                                                                         |
 | contracts (`contracts.rs`)                        | unknown `runner`; undetectable runner (warning: completion falls back to exit code); v2 integration-verify without an acceptance command an adapter recognises as a full run                                                                                                   | mixed                                                                                                      |
 | wiring definition (`wiring_definition.rs`)        | a `wiring` pattern that starts with a definition keyword (`fn`, `mod`, `struct`, `class`, ...) after optional visibility | yes (warning in v1)                                                                                        |
-| bookends (`bookends.rs`)                          | the plan does not have exactly one knowledge-distill stage; that stage has dependents or some stage is not its transitive ancestor (so its memory is never distilled); a standard stage is not an ancestor of any integration-verify stage (its merged code is never verified) | yes                                                                                                        |
+| bookends (`bookends.rs`)                          | the plan does not have exactly one knowledge-distill stage; that stage has dependents or some stage is not its transitive ancestor (so its memory is never distilled); a standard stage is not an ancestor of any integration-verify stage (its merged code is never verified). A sole standard stage with no integration-verify passes with a whole-suite acceptance command and `code_review.dimensions` ([one-stage plan](#a-plan-with-one-standard-stage)) | yes                                                                                                        |
 
 **Stage `model` is an allowlist.** `StageDefinition.model` (`plan/schema/types.rs`) is parsed by `deserialize_stage_model` (`plan/schema/types_v2.rs`), which accepts only the `crate::claude::CLAUDE_MODELS` aliases (`haiku`, `sonnet`, `opus`, `fable`), so a typo fails when the plan is parsed rather than at spawn.
 
@@ -219,7 +221,7 @@ Each criterion runs with the stage's `setup` prefix, from its working directory,
 
 ## What `loom plan verify` Rejects Before a Stage Runs
 
-Four checks turn plan-authoring mistakes into an error or warning at `loom plan verify` time, before a
+These checks turn plan-authoring mistakes into an error or warning at `loom plan verify` time, before a
 stage session spends tokens on them. All run inside `validation.rs` (`validate` for errors,
 `validate_structural_preflight` for warnings).
 
@@ -229,6 +231,8 @@ stage session spends tokens on them. All run inside `validation.rs` (`validate` 
 | Host paths           | error                       | `host_paths.rs`, `host_paths/commands.rs` | an ephemeral (`/tmp`) `allow_write` grant, an absolute grant missing on the host, a `setup` `mkdir`/`touch`/redirect aimed outside the worktree, a `TMPDIR=` override |
 | Criterion hazards    | error / warning             | `validation/criterion_hazards.rs`         | see below                                                                                                                                                             |
 | Base-tree evaluation | warning (`baseline` bucket) | `validation/base_tree.rs`                 | a criterion that already passes at HEAD                                                                                                                               |
+| Unit rules | error / warning | `validation/v2_units*.rs` | see [Units](#units-the-schema-and-its-rules) |
+| Path and symbol claims | error / warning | `plan_check/claims.rs`, `plan/claims/` | see [Claim Checks](#claim-checks-paths-symbols-and-consumers) |
 
 **Declared skills.** `StageDefinition::skills` (`plan/schema/types.rs::StageDefinition`) names the skills a stage's
 agents need. The signal renders them before detected ones (`signals/format/skills.rs`) and the worker-brief
@@ -308,6 +312,80 @@ When the scheduler finishes every stage, `daemon/server/orchestrator.rs::publish
 
 ## Plan Shape, Tier Reasons and `dependency_why`
 
-`loom plan verify` prints a shape block in human output (`structural_checks/shape.rs`, `commands/plan/verify/shape_print.rs`): implementation stages, depth, level widths, the `loom run -p` value, each edge's shared `files:`, and the floor-row count. It adds no warning itself.
+`loom plan verify` prints a shape block in human output (`structural_checks/shape.rs`, `commands/plan/verify/shape_print.rs`): implementation stages, depth, level widths, the `loom run -p` value, each edge's shared `files:` (regenerated outputs excluded), and the units on and above floor lanes. It adds no warning itself.
 
-A stage may carry `dependency_why`, a map from a dependency id to one sentence on what it needs from that stage's finished work. A dependency of a standard stage on one that itself sits above level 0 and has no reason, or a blank one, is a warning, as is a key that is no dependency (`structural_checks/dependency_why.rs`). The key is plan metadata; the stage record does not carry it. Worker rows above the floor lanes need a reason ([plan-yaml-and-hooks](../conventions/plan-yaml-and-hooks.md#a-worker-row-above-the-floor-lanes-states-why)).
+A stage may carry `dependency_why`, a map from a dependency id to one sentence on what it needs from that stage's finished work. A dependency of a standard stage on one that itself sits above level 0 and has no reason, or a blank one, is a warning, as is a key that is no dependency (`structural_checks/dependency_why.rs`). The key is plan metadata; the stage record does not carry it. Units above the floor lanes need a reason ([plan-yaml-and-hooks](../conventions/plan-yaml-and-hooks.md#a-unit-above-the-floor-lanes-states-why)).
+
+## Units: the Schema and Its Rules
+
+A version 2 standard stage is staffed from `units` (`models/stage/units.rs`: `UnitSpec`, `UnitFacts`,
+`Lane`, `WaivedPath`; copied onto the `Stage` record): `id`, `owns` (required, may be empty), `creates`,
+`changes`, `brief`, `after`, `lane`, `facts {settled, mechanical, risk}`, `check`, `why`. Stage key `waive:
+[{path, reason}]`; plan key `loom.regenerated` ([merge-flow](merge-flow.md#regenerated-path-conflicts)).
+`lane` is one of ten strings (`haiku`, `sonnet`, `opus`, `codex luna|terra|sol|astra`,
+`agy helium|neon|carbon`); floor lanes are `haiku`, `codex luna`, `codex terra`, `agy helium`. A unit
+carries no model, effort or agent type. Every unit is a worker, in a one-unit stage too; the contract
+writer is no unit. A `check` entry is an acceptance criterion (string or map) and must be scoped to the unit:
+`loom test` refuses a whole-suite command in a standard stage.
+
+`plan/schema/validation/v2_units.rs` rejects: a standard stage with no unit; a bad, long (over 64 bytes) or
+repeated unit id (unique across the plan); an unknown or cyclic `after`; a `brief` outside the repository;
+an `owns` entry outside the stage's `files:`; overlapping `owns` between units of one stage neither of which
+waits through `after`, or of stages with no dependency path (stages on one path may own the same file: the
+later starts after the earlier merged); a lane whose provider `implementers` lacks; a blank `waive` path or
+reason; a `regenerated` entry with no path, blank command, bad glob, absolute or `..` `working_dir`, or a
+path a unit owns. Overlap is decided on entry text: literal prefixes at component boundaries, or a glob
+matching the other literal entry; brackets are literal unless the entry has `*` or `?` (so `app/[id]` is a
+directory). `owns` and `files:` are relative to `working_dir`; `brief`, `waive.path` and regenerated globs
+are repository-relative, mapped with `plan::regenerated::from_root`. Lane-fact mismatches are warnings
+([plan-yaml-and-hooks](../conventions/plan-yaml-and-hooks.md#a-unit-above-the-floor-lanes-states-why)).
+
+A standard stage without units is refused with one sentence pointing at
+`skills/loom-plan-writer/references/converting-worker-tables.md` (`CONVERSION_HINT`). The binary reads no
+worker table; conversion is that skill text.
+
+## Claim Checks: Paths, Symbols and Consumers
+
+`plan/claims/` checks what a plan and its briefs name against the tree at the base, lexically (never the
+source graph). `loom plan verify` runs it after the schema checks (`plan_check/claims.rs`); unresolved
+claims are errors, unowned consumers a warnings bucket printed last.
+
+- **Path claim:** a backticked token with `/`, no whitespace or glob characters, not absolute or a URL,
+  whose parent exists or a unit owns a path under it. It must exist, be owned by a unit, or fall under a
+  contract file, a harness glob or a regenerated glob. YAML values are never claims. A name in a tracked
+  directory without a known extension (`pkg/count`, `store/LoadOrders`) reads as a symbol reference and
+  passes, so a missing extensionless file there goes unreported. Write placeholder roots in angle brackets.
+- **Symbol claim:** only `creates` and `changes`. A `changes` symbol needs a whole-word hit (or another
+  unit's `creates`); a `creates` symbol with a hit outside the unit's `owns` is an error. Hits in the plan
+  file, its inputs, or a path no unit writes never count. A short unqualified name (under eight characters,
+  no underscore or inner capital) is not scanned; verify asks for the qualified form.
+- **Consumers:** every tracked file holding a `changes` symbol is owned by some unit or waived.
+
+The git tree view passes `--no-recurse-submodules` so its two listings agree.
+
+## Stage-Start Claim Check and Held Units
+
+Before the first agent of a stage attempt, after provisioning, the daemon reruns the claim checks over the
+stage worktree for the stage's units (`orchestrator/core/unit_claims_check.rs`, 60 s timeout; ownership and
+`waive` come from every stage record with amendments applied, `unit_claims::effective_units`). It never
+blocks the stage: an error or timeout records the units `Unchecked`. The record is
+`<work dir>/unit-claims/<stage>/state.json` (`ClaimState {Resolved, Held, Unchecked}`), cleared by reset,
+retry and a new worktree. `loom stage units show` prints it; `loom stage units amend <stage> <unit>` with
+`--owns|--creates|--changes` replaces a unit's claims (an empty value clears a list), rechecks every unit and
+never rewrites the plan file. The amend recheck runs on the daemon tick thread under a deadline
+(`inbox_drain/unit_amend/recheck.rs`); a timed-out or panicked one records `Unchecked`, releasing the unit.
+
+A held unit is refused as a native unit, as is one waiting on it (`native_worker::admission::
+refuse_held_unit`), and the spawn guard denies a Claude spawn naming its brief
+(`loom-hooks/_unit_claims.sh::loom_held_unit_spawn`). The stage can still finish; the finishing run names the
+held units. The stage signal renders units from the record
+([signal-generation](signal-generation.md#units-section)). Claim paths are compared as `plan_check/claims.rs`
+spells them, so normalize `./` forms.
+
+## A Plan With One Standard Stage
+
+A plan with exactly one standard stage and no integration-verify stage passes the bookend lint when that
+stage lists a whole-suite acceptance command and carries `code_review.dimensions`
+(`v2_lints/bookends.rs::sole_stage_findings`); knowledge-distill stays required. Its suite draws no
+outside-integration-verify warning, must be `exclusive: true` (else a warning), runs as a confirming run at
+completion, and its signal gets the review dimensions. Its units' checks stay scoped.

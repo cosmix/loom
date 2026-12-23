@@ -2,86 +2,6 @@
 
 > Freeze
 
-## Contract Phase: A Second Writer Session Before the Implementer
-
-A v2 `standard` stage with `contracts` and no `freeze.json` starts a `SessionType::Contract` session
-first (`Session::new_contract`, tracking key `loom-v2-contract-<stage_id>`, from `Session::derive_tracking_key`, `LOOM_SESSION_TYPE=contract`).
-The stage stays `Executing` across both sessions: no new `StageStatus`, no new edge. The spawn tail of
-`start_stage` lives in `orchestrator/core/stage_spawn.rs` so the contract-exit handler reuses it.
-`spawn_contract_session` takes the `Session` by value, like `spawn_session`.
-
-**The contract writer** gets a contract signal (`orchestrator/signals/contract.rs`): the contracts table,
-`harness`, the scaffold edits it may make (`scaffold_line`, the one description shared with the
-freeze-refusal briefing), the knowledge brief and the language skills. It writes contract files, harness
-files and the scaffold, every contract test must fail now, and it ends with
-`loom stage contracts freeze <stage-id> --test <contract-id>=<identifier> ...` (the writer names each contract's test, and a runner or directory the plan left open; see "Writer-Chosen Contract Details"). It must not commit or complete the stage; `loom hook idle-stop`
-(`commands/hook/idle_stop_writer.rs`) blocks an idle contract writer that has recorded no freeze.
-
-**Freeze** has two halves. The CLI pre-check (`commands/stage/contracts/freeze.rs::check_changes`, runs in the
-agent's sandbox):
-
-1. every changed path versus the stage base (`verify::contracts::changes::{stage_base, changed_paths}`: merge
-   base with the configured target, `status -uall`, so the CLI and the daemon agree by construction) is a
-   contract `file`, matches a `harness` glob, or is a scaffold edit, and the scaffold and the module chains are
-   sound (`collection::freeze_scaffold`: the strict scaffold diff, then, once the diff is clean, the chain
-   check of every Rust contract and the run directory of every one that sets `cwd`; see
-   [contract-collection](contract-collection.md)). `git status --porcelain` names an untracked directory as
-   `dir/`, so a path-by-path check must expand it. A worktree path that is not UTF-8 or holds a control
-   character is refused at the listing (`changes::listed_name`), never escaped: an escaped name read back as a
-   path can name a different file, so only refusal fails closed;
-2. each contract file exists.
-
-`Request::FreezeContracts` then goes over the dispute-criteria transport (socket, relay, spool). The daemon
-(`stage_service::handle_freeze_contracts`) admits only the stage's running Contract session and queues a
-`Freeze` host job for the HEAD and tree digest the writer saw. The job (`host_verify/freeze.rs`) re-checks
-the changes with git pinned to the stage's registered git directory, runs every contract through the command `resolve_run` builds (see
-[Where a Contract Runs](#where-a-contract-runs)) at the stage's resolved confinement, runs the format gate, and checks
-its binding (HEAD, tree digest, file hashes, contract definitions) again. `Failed` and `BuildFailed` pass the
-freeze; `Passed` and `NotSelected` are errors; `Unparsed` needs a non-zero exit. A failed compile runs once per build
-([Shared Failed Builds](#shared-failed-builds)). Each `contract:<id>` outcome goes to the job's `progress.jsonl` as it
-is produced. Applying the job
-(`freeze::apply_freeze_result`, `stage_service::freeze_with_reports`) re-checks the changes, hashes every
-contract and harness-matched file, requires them to equal what the run hashed, copies them to
-`.loom/work/contracts/<stage>/files/`, syncs every file and directory it wrote, and only then writes `freeze.json`
-(`store_generation::write_initial`), so a freeze record never names copies a crash could lose. The freeze copies and hashes EVERY existing
-file a harness glob matches, tracked or not, so a glob over a production file freezes it for the implementer
-and `src/**/*.rs` freezes the crate (cap 500 files, 64 MiB). Harness globs belong on test-only files. A
-refusal at either half goes to adjudication ([Refused Freezes Are Disputed](#refused-freezes-are-disputed)).
-
-**Handover.** `Detection::detect_session_changes` (`orchestrator/monitor/detection.rs`, `contract_phase_event`)
-raises `ContractPhaseFinished` when an `Executing` stage's Contract session has a `freeze.json`, and
-`ContractSessionEnded` when the writer died without one. Both carry `session_id` and are level-triggered
-re-raises while the stage still names that session, so a failed handler is retried and a stale event cannot
-act on a successor. The handler (`core/event_handler/contract_phase.rs`) takes the writer down, then spawns
-the `Stage` session; a survivor defers to the next tick. Respawn budget: `MAX_CONTRACT_RESPAWNS = 3`
-(`core/contract_budget.rs`), checked then spent right before each respawn, the first writer free; the fourth
-end escalates to `NeedsHumanReview`. Orphan recovery charges the budget only for an `Executing` stage whose
-dead current session is Contract and unfrozen; `NeedsHandoff` and `Blocked` requeue uncharged. A respawn
-failure keeps the worktree and branch, because the handover worktree holds the writer's uncommitted files.
-Manual mode never polls monitor events, so `run_tick` runs `hand_off_frozen_contract_phases` there; a
-Contract session with no PID identity is released (record marked, signal dropped, operator told to exit it),
-not taken down.
-
-**Completion** (`verify/contracts/completion.rs`) requires `freeze.json`, every frozen file's sha256 unchanged,
-the chain check of every Rust contract against the implementer's tree (`collection_problems`: `chain_problems`
-plus `run_dir_problems` for the directory the contract runs from, so a scaffold the implementer rewrote after
-the freeze cannot compile the frozen file out), and each contract `Passed` through the criteria runner
-(certified cache reused); `NotSelected` fails. Whether a contract is Rust follows the adapter recorded at
-freeze (`is_rust`); `run_contract` still re-detects the adapter on the implementer's worktree to resolve the
-run and judge it. A contract without an adapter passes on exit 0 with a warning. `loom stage contracts show`
-prints the record; `loom stage contracts restore <stage> [--contract <id>]` copies frozen content back.
-`stage.resolved_base` is not what freeze diffs against.
-
-**Session-kind filters.** A second worker kind breaks every filter keyed on `SessionType::Stage`. Six sites
-missed it: `orchestrator/coherence.rs` (`worker_session_type`, now `is_worker_session_type` and
-`live_worker_sessions`), `core/session_adoption.rs`, `launch/wrapper.rs::kind_env` (`LOOM_WORKTREE_PATH` export, else
-`relay/emit/cwd.rs::checkout_boundary` and `loom-control-complete` treat the agent as a main-repo agent),
-`status/render/graph.rs`, `self_service.rs` (`BlockStage`), and `relay/matrix.rs` (Contract sends everything
-Stage does except `Dispute`, `Verdict` and completion, plus `FreezeContracts`, which only Contract may send).
-A relayed freeze is dropped unless `loom-hooks/_relay_kinds.sh` `relay_kind_at` maps `stage:contracts` to
-`FreezeContracts` only when the token after `contracts` is `freeze`, and drops it for subagents
-(`is_control()`, `drop_control_kinds`).
-
 ## Sandbox Placeholders Are Not Changes, and the Daemon Refuses Planted Special Files
 
 Claude Code's Bash sandbox denies writes to eleven names (`.bashrc`, `.gitconfig`, `.mcp.json`,
@@ -122,19 +42,20 @@ daemon's own read of it.
 
 ## Visible Everywhere `loom status` Renders
 
-Contract phase = `StageStatus::Executing` + `SessionType::Contract` on a `StageType::Standard`
-stage (`status/attention_model.rs::is_contract_phase`). Static/compact: a magenta `contracts` tag
+Contract phase = an `Executing` standard stage whose `StageSummary.contract_writer` is set, that is a
+live writer works beside the stage session (`status/attention_model.rs::is_contract_phase`,
+`status/data/collector.rs::live_contract_writer`; `models/stage/phases.rs` records the same phase). Static/compact: a magenta `contracts` tag
 right after `[model]` (`render/graph.rs::stage_tags`), added to the legend while such a stage
 exists. Live TUI: the activity cell reads `writing contract tests`, or once stale, `contract
 writer idle <duration>` (`ui/tui/ledger/rows.rs`). Web dashboard (`web/src/lib/format.ts::isContractPhase`):
 the graph node takes the contract tone in place of its status tone
 (`graph/stage-node.tsx`, `toneClass("contract")`), so its rail, breathing glow, wash and hover
-shadow turn purple and return to the executing tone when the implementer session takes over. The
+shadow turn purple and return to the executing tone when the writer is retired. The
 node carries no `contracts` tag: node tags name stage types, and a contract-writing stage is a
 standard stage. The state key adds a non-interactive `writing contracts` chip while such a stage
 exists (`graph/state-key.tsx`), the legend lists `writing contract tests` under activity, the
-stage-strip label reads `... · contract phase`, and the stage dialog's session-type row reads
-`contract writer` (`sessionTypeLabel`). `web/src/api/schema.ts` must accept
+stage-strip label reads `... · contract phase`, and a session of type `contract` reads
+`contract writer` in the stage dialog (`sessionTypeLabel`). `web/src/api/schema.ts` must accept
 `session_type: "contract"` (see mistakes/web-dashboard-server.md).
 
 While the stage's Freeze host job for the current writer is queued or running,
@@ -160,7 +81,7 @@ The freeze refuses a JavaScript red in which no test ran, nothing failed to comp
 
 A Rust contract's command is limited to the one cargo target compiling its file (`collection/rust/scope.rs::target_scope`, the `chain` and `targets` derivation the freeze scaffold uses): `--lib`, `--bin <name>` or `--test <name>`, for cargo and nextest. No scope, so the unscoped command, for a doctest name, a run directory cargo would not run the package from, no owning package, no or several targets reaching the file, a dotfile target, or a file that is its own root whose test starts with its stem. A wrong target would exit 101 and read as `build_failed`, so `cargo_target_unselected` (`testrun/recognize.rs`) turns cargo's `no test target named`, `no bin target named` and `no library targets found` into zero tests executed, which the freeze refuses as `NotSelected`. The writer's signal can show the unscoped command, since the chain usually does not exist when the signal is written.
 
-The file is passed to the runner relative to that directory. The daemon records each contract's normalized `file` (relative to `working_dir`) and resolved `cwd` in `FrozenContract`. `store::recorded_cwd` trusts an entry only for the file it was recorded with: the entry with the contract's id and file, else any entry with its file (a renamed id keeps its cwd, so markers the agent plants cannot move it), else an entry with its id and no `file`. A contract re-pointed to another file gets no recorded cwd and falls to rules 3-5; so does an entry without `cwd`.
+The freeze resolves the run directory in its checkout of the base, while completion and the adjudication briefing resolve it in the stage worktree; a runner config an implementer adds can make them differ, and the recorded `cwd` wins at completion. The file is passed to the runner relative to that directory. The daemon records each contract's normalized `file` (relative to `working_dir`) and resolved `cwd` in `FrozenContract`. `store::recorded_cwd` trusts an entry only for the file it was recorded with: the entry with the contract's id and file, else any entry with its file (a renamed id keeps its cwd, so markers the agent plants cannot move it), else an entry with its id and no `file`. A contract re-pointed to another file gets no recorded cwd and falls to rules 3-5; so does an entry without `cwd`.
 
 An accepted contract dispute re-freezes the whole frozen set, including the disputed contract; its `cwd` values still come from `store::recorded_cwd` as above. See [Accepted Dispute Re-Freeze](#accepted-dispute-re-freeze). See mistakes/verification-v2-delivery.md, "Contracts in a Sub-Workspace Ran Under the Root's Runner Config".
 
@@ -219,8 +140,8 @@ A refused freeze never waits for the operator. loom files it as a `freeze-refusa
   owner, the stage is not running, or a freeze already exists.
 
 **The one filer.** `Orchestrator::dispute_refused_freezes` (`orchestrator/core/event_handler/freeze_refusal.rs`)
-runs in `run_tick` before `hand_off_frozen_contract_phases`, manual mode included, for each `Executing` v2
-standard stage with contracts, nothing frozen and a current Contract session. It files a daemon record at once
+runs in `run_tick` before `retire_frozen_writers`, manual mode included, for each `Executing` v2
+standard stage with contracts, nothing frozen and a writer named in `contract_session`. It files a daemon record at once
 when it names the current writer (stale otherwise: dropped), and the writer's own file once the file and the
 session heartbeat are `REFUSAL_QUIET_SECS = 300` old and the session runs no subagent, since the writer may
 still fix and retry in the same turn. Filing goes through `stage_service::file_freeze_refusal`
@@ -251,13 +172,13 @@ filing, so the budget bounds the exchange. The briefing (`prompt/freeze_refusal.
 `freeze_refusal_evidence.rs`) re-derives the change-set check from `changes::special_files`,
 `collection::freeze_scaffold` and `changes::changed_paths` so the judge sees every changed path classified.
 
-**Apply** (`orchestrator/adjudication/apply_freeze_refusal.rs`): the writer is retired first. Each accepted
+**Apply** (`orchestrator/adjudication/apply_freeze_refusal.rs`): both sessions of the stage are retired first. Each accepted
 patch is one amendment applied in order with dispute id `<dispute>.<k>`, so a retried apply skips what an
 earlier attempt applied; at the per-stage amendment cap (default 10, `plan/amendment.rs`) `amend_plan`
 escalates and nothing more applies. A `harness` patch value is a bare glob, never YAML (`**/x.json` reads as an
 alias, `a #1` loses its tail); every other field takes a YAML body. Every verdict re-queues the stage, held
-while a sibling dispute is unanswered, for a fresh writer on the same worktree: no freeze exists, so the
-contract phase starts again and the signal carries the notice (`disputes/<stage>/feedback.md`). No freeze
+while a sibling dispute is unanswered, and both agents start again on the same worktree: no freeze exists, so a fresh
+writer is launched and its signal carries the notice (`disputes/<stage>/feedback.md`). No freeze
 record is read or written.
 
 ## Writer-Chosen Contract Details
@@ -267,7 +188,7 @@ The planner cannot know the test identifier, and often not the runner or directo
 - **Where it is kept.** The CLI relays the flags with the freeze request; the daemon saves them in `.loom/work/contracts/<stage>/choices.json` (`verify/contracts/choices.rs`, `stage_service/contracts_choices.rs::save_admitted`) and merges them across freezes, so a later freeze need not repeat them. A saved choice for a contract the plan no longer has, or for a field the plan now sets, is dropped before the merge, so an amendment never leaves a stale choice that refuses every later freeze. `FrozenContract` (`verify/contracts/store.rs`) records `test` beside `adapter` and `cwd`. Completion, the implementer's frozen-contracts table, `contracts show`, `contracts restore` and the adjudication prompts read the freeze record, never the plan, once a stage is frozen.
 - **Validation.** `validate_choices` (`verify/contracts/choices_validate.rs`) refuses a `--test` that is blank, over 512 bytes, carries control characters or starts with `-`, one holding `;` for any adapter (whitespace too for sbt), and one given for a contract with no adapter; the format rules apply to a writer-chosen value only, never to the plan's hint. The CLI runs it over the merged choices before it relays a freeze and refuses locally, so a flag mistake costs no dispute; the daemon validates again, and a refusal only the daemon finds is filed as a freeze-refusal dispute. The daemon saves the untrimmed wire values it validated trimmed (open suggestion in [contract-autonomy-followups](../concerns/contract-autonomy-followups.md)).
 - **Trust rule for `--cwd`.** The directory must be an ancestor of the contract file inside the stage's `working_dir`, and the runner root marker detection finds there (for a JavaScript runner, a `package.json` of a package that runs it is enough) must exist at the stage's base commit, so a file the writer planted cannot move a run (see "Where a Contract Runs").
-- **Duplicate freezes.** A freeze whose choices differ from those of a freeze job still pending for the same head and tree is refused by the CLI before it follows or relays anything; the request state records the choices it was sent with.
+- **Duplicate freezes.** A freeze whose choices differ from those of a freeze job still pending for the same stage base and binding is refused by the CLI before it follows or relays anything; the request state records the choices it was sent with.
 - **Still refused.** A contract its adapter selects no test for; `loom plan verify` keeps its runner and collection lints for planner-set values.
 
 The freeze child checks the verification-policy binding on `load_stage` before it overlays the choices (`host_verify/freeze.rs`): `ensure_bound_stage` compares `effective_policy_hash`, which covers `stage.contracts`, while the runner hashes the plain stage record, so overlaying first makes every job with a writer choice fail with "verification policy changed".
@@ -283,3 +204,101 @@ The freeze runs every acceptance and `after_stage` criterion that is a pure chec
 A pure check that fails and whose output names a file the writer wrote (a contract file, a harness file, or a file the freeze adds; `attribute_failure`) refuses the freeze back to the live writer session. An existing file the freeze changed only by a scaffold declaration loom derived is loom's edit, so a failure naming it is left to completion, as is a pure check that fails without naming a writer's file. `loom stage contracts freeze` waits for its host job the way `loom check` does, so the refusal reaches the writer as `Host job: failed` with the failing output and a "returned (n of 3)" line; the writer fixes its files and freezes again, in the same session. An interrupted or daemon-stopped freeze job of a waiting writer is returned the same way and counts toward the same limit.
 
 A returned refusal becomes a `freeze-refusal` dispute (see "Refused Freezes Are Disputed") only on the third static refusal in one writer session (`STATIC_RETURN_LIMIT`, `verify/contracts/refusal/static_return.rs::record_static_refusal`) or when the writer stays quiet for 5 minutes after a returned one (`REFUSAL_QUIET_SECS`, `orchestrator/core/event_handler/freeze_refusal.rs`). A newer job that finds an unfiled, undeclined record of the same session keeps it and answers `Filed`; an older order answers `Superseded`. Every filed refusal's `Applied::FreezeRefused` message starts `filed as a freeze-refusal dispute:` and a returned one `returned to the contract writer (n of 3):`; the recorded problems stay unprefixed. The gate removes only its own writes after it runs (`host_verify/freeze_artefacts.rs`): a fixed tool-artefact list (`target/`, `.ruff_cache/`, `node_modules/.cache/`, `.eslintcache`, `Cargo.lock`, `*.tsbuildinfo`) plus the output-redirect targets of the gate commands, removed through `safe_fs` dirfd removal, so a gate write never breaks the freeze's tree binding.
+
+## Contract Writer: A Companion Session Beside the Stage Session
+
+A version 2 `standard` stage with `contracts` and no `freeze.json` runs two agents in one worktree from the
+start: the `Stage` session (`stage.session`, tracked in `active_sessions`) and the `Contract` session
+(`stage.unit_record.contract_session`, tracked in the daemon's second map `contract_sessions`;
+`orchestrator/core/companion.rs`), launched after it. No implementer waits for the freeze. A frozen stage
+starts the stage session alone. A writer is launched only when the stage has no live one (map or disk) and
+the stage file says `Executing` or `WaitingForInput`. A launch that fails keeps the stage session, blocks
+nothing and costs one attempt of `MAX_CONTRACT_RESPAWNS = 3` (`core/contract_budget.rs`); the tick retries.
+The writer is a session, never a subagent: the relay hook drops control kinds from a subagent, only a
+Contract session may send a freeze, and a sandbox write-deny is fixed per process, so a subagent writer
+would let the stage session freeze contracts it shaped.
+
+The writer gets the contract signal (`orchestrator/signals/contract.rs`): the contracts table, `harness`,
+the scaffold edits, the knowledge brief and skills. It writes those files, every contract test must fail,
+and it ends with the freeze subcommand, naming each contract's test
+([Writer-Chosen Contract Details](#writer-chosen-contract-details)). It never commits or finishes the stage;
+the idle-stop hook blocks an idle writer with no freeze recorded.
+
+**Every reader of `stage.session` must handle the companion.** Adoption and its conflict escalation,
+coherence repair (never re-link `stage.session` to the writer), relay-inbox, freeze and block ownership
+(`matches_owner`: a Contract record through either pointer, every other kind through `stage.session`),
+heartbeat (the writer writes `heartbeat/<stage>.contract.json`), exit, crash, hung, context ceiling,
+takedowns, attach (the stage session while one lives), the test and subagent-watch verbs, and the daemon's
+quiet test (`host_verify/submit_quiet_writers.rs` counts a live writer;
+`orchestrator::coherence::contract_writer_runs` is the shared liveness predicate). The freeze retires the
+writer alone; a handoff, stall, crash or dead stage session leaves the writer running; a park, block,
+verdict or spent budget ends both. A writer at its context ceiling is continued by a fresh one, uncharged,
+and its handoff never takes down the stage session (`Stage::ceiling_handoff_ends_turn`). A writer is held
+in its freeze only by native units it owns; a stage session is held by every unit of the stage.
+
+**A question from one agent does not park the other.** When the question hooks run with the writer's
+`LOOM_SESSION_ID`, the stage record is unchanged and the marker `contracts/<stage>/writer-waiting` (content:
+the session id) suppresses its hung detection. `WaitingForInput` therefore always means the stage session
+waits, and a freeze or a retired writer never ends that wait.
+
+The freeze is described under [The Freeze at the Stage Base](#the-freeze-at-the-stage-base) and the guards under [Guards, Verification and Session-Kind Filters](#guards-verification-and-session-kind-filters).
+
+## The Freeze at the Stage Base
+
+**Freeze** has two halves. The CLI pre-check (`commands/stage/contracts/freeze.rs`, in the writer's sandbox)
+computes the binding (`freeze_digest`) of the writer's files: each contract file exists and the scaffold and
+module chains are sound ([contract-collection](contract-collection.md)). Harness-glob matches are listed
+honouring the worktree's `.gitignore`; an ignored match the stage base's own rules would not ignore, or a
+nested repository that may hold a match, is refused (`verify/contracts/hidden_harness.rs`, judged with
+`git check-ignore` over the base's `.gitignore` files in a private repository). Non-UTF-8 or
+control-character paths are refused, never escaped.
+
+The freeze request goes over the dispute-criteria transport. The daemon admits only the stage's Contract
+session and queues a `Freeze` host job keyed by the **stage base** (the request's `head`) and the binding
+(`tree_digest`), so implementers' edits and commits change neither value and a repeat call follows the
+running job. The job (`host_verify/freeze.rs`) binds the contract and harness files of the worktree once
+(bytes, executable bits, base harness files the writer deleted), lays them with loom's derived scaffold over
+a kept checkout of the base (`host_verify/freeze_base.rs`, [stage-build-cache](stage-build-cache.md)), judges
+scaffold and chains there, runs every contract there with the checkout's own cache, runs the format gate in
+the worktree, and binds again. A bound file that moved in either place voids the run and returns it to the
+writer. `Failed` passes; `Passed` and `NotSelected` are errors. **`build_failed` is an accepted red only
+when no dependency of the stage is a standard stage** (`verify/contracts/freeze.rs::has_base`); behind such
+a dependency it is refused, so every symbol a contract there names must exist in the earlier stage's
+skeleton. Applying the job requires the binding to hold, copies the files under `contracts/<stage>/files/`,
+syncs them, then writes `freeze.json`. A harness glob over a production file freezes it for the implementer
+(cap 500 files, 64 MiB): keep harness globs on test-only files.
+
+**Handover.** `contract_phase_event` (`orchestrator/monitor/detection.rs`) keys on `contract_session` and
+raises `ContractPhaseFinished` (freeze exists) or `ContractSessionEnded` (writer died without one).
+`ContractPhaseFinished` retires the writer and spawns nothing; manual mode polls no monitor, so its tick
+calls `retire_frozen_writers` (`core/event_handler/contract_phase.rs`). A writer that ends unfrozen is
+replaced under the budget, and a spent budget goes to `NeedsHumanReview`.
+
+## Guards, Verification and Session-Kind Filters
+
+**Commit and write guards.**
+
+- Until the freeze record exists, a relayed stage commit touching a contract file or a `harness` path is
+  refused; afterwards every touched frozen file must be what git stores for its frozen bytes, else it is
+  refused and the daemon restores the frozen copy (`core/inbox_drain/commit_guard.rs`,
+  `commit_guard_blob.rs`). It judges the request's `expected_head` and `expected_tree`, and compares blob
+  content itself (raw, CRLF->LF, collapsed ident, LFS pointer), running no filter or attribute, so a custom
+  clean filter on a contract file is refused.
+- The stage session's settings deny it writes to those paths
+  (`sandbox/control_surfaces/session_denies_contracts.rs`, whose module doc tabulates what each writer is
+  and is not denied). Not covered: a path missing at spawn (Bash), non-literal harness globs, bracket
+  paths, Codex and agy units. The commit guard is the enforcement there.
+- The check of an unfrozen stage reports the contracts as not frozen and fails. Residuals:
+  [contract-autonomy-followups](../concerns/contract-autonomy-followups.md).
+
+**Verification of the frozen set** (`verify/contracts/completion.rs`) requires `freeze.json`, every frozen
+file's sha256 unchanged, the chain check of every Rust contract against the implementer's tree and each
+contract `Passed`; `NotSelected` fails. The contracts `show` and `restore` verbs print the record and copy
+frozen content back.
+
+**Session-kind filters.** A filter keyed on `SessionType::Stage` must say what it does for `Contract`:
+`orchestrator/coherence.rs` (`is_worker_session_type`), `core/session_adoption.rs`,
+`launch/wrapper.rs::kind_env`, `status/render/graph.rs`, `self_service.rs`, `relay/matrix.rs` (Contract sends
+what Stage does except disputes and verdicts, plus the freeze request, which only Contract may send), and
+`loom-hooks/_relay_kinds.sh::relay_kind_at`. A watchdog widened to a new session kind must check its
+helper's own `session_type` filter.

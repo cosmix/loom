@@ -268,3 +268,9 @@ The stage signal states the rule (`orchestrator/signals/helpers.rs::GATE_WAITS_R
 prefix). Templates, skills, agents and preambles only avoid contradicting it. The daemon's self-starting
 gate (`orchestrator/core/gate_autorun.rs`) does not wait for review: `host_verify/submit_quiet_writers.rs`
 counts writers only.
+
+## Git Listings That Must Agree or See Everything
+
+- `git grep HEAD` lists submodule files that `ls-tree` omits when the user sets `submodule.recurse=true`: pass `--no-recurse-submodules`.
+- `git ls-files --others` shows a nested repository as `dir/` alone and nothing for a pathspec beneath it; it dies with "directory entry not superset of prefix" when the pathspecs' common prefix lies inside an ignored directory or nested repository (add a root pathspec such as `:(literal).gitignore`).
+- `git merge-tree` reports some conflicts (directory rename split or collision) only as messages, with an empty conflicted-file list: check the messages before resolving from paths.

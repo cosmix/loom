@@ -1,6 +1,6 @@
 # Priority Fixes Delivery
 
-> Trust anchors, routed env, state writers, retired hooks, parser sweeps
+> Trust anchors, routed env, hooks
 
 ## A Trust Proof Was Anchored on Something the Session Can Write
 

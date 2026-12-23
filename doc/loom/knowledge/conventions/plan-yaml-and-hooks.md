@@ -184,7 +184,7 @@ A plan acceptance string runs as `sh -c <line>` (`loom/src/verify/criteria/confi
 
 ## A Stage That Owns Files Outside One Package Is Rooted at the Repository Top
 
-For work across packages, set `working_dir: "."`, use repository-relative paths in `files`, `contracts` and unit `owns`, and run Cargo criteria with `--manifest-path loom/Cargo.toml`. Version 2 validates unit ownership against the stage files in `loom/src/plan/schema/validation/v2_units.rs`. Worker table paths do not declare ownership.
+For work across packages, set `working_dir: "."`, use repository-relative paths in `files`, `contracts` and unit `owns`, and run a package criterion from the root with the tool's own path flag (`cargo test --manifest-path loom/Cargo.toml`, `bun --cwd web test`, `go -C server test ./...`). A unit `owns` entry is read from the stage `working_dir`, so it may climb out with `..` (`../web/x.json` under `working_dir: loom`) when the stage's `files:` covers the same repository path; an entry that leaves the repository is an error (`loom/src/plan/schema/validation/v2_units.rs`, `inside_files`).
 
 ## The Maintainability Ledger Criterion Is the Plain Test
 
@@ -200,6 +200,10 @@ invariant is what makes the probe effective. Rule and template: `skills/loom-pla
 the agent type: the description is pasted into every reviewer brief, and the brief carrying the probe
 report must not name that type.
 
-## A Worker Row Above the Floor Lanes States Why
+## A Unit Above the Floor Lanes States Why
 
-Version 2 checks the unit’s structured `lane`, `facts` and `why` fields in `loom/src/plan/schema/validation/v2_units_warn.rs`. A Markdown Tier cell cannot supply the rationale. For an above-floor lane other than Codex Astra, a blank `why` triggers a warning. State the open decision, cross-module invariant, concurrency risk or security risk behind the choice.
+`loom plan verify` warns (`plan/schema/validation/v2_units_warn.rs`, so `--strict` fails) when a unit on a lane above the floor (floor: `haiku`, `codex luna`, `codex terra`, `agy helium`) has a blank `why` or facts that say `settled: true` with `risk: none`, when `codex luna` lacks `mechanical: true`, and when `codex astra` has a blank `why` (astra is exempt from the two floor warnings). `why` states the open decision, the cross-module invariant, or the concurrency or security risk.
+
+## Goal-Backward Checks the Source Graph Cannot Satisfy
+
+A `reachable` check fails when the only call is written through a `pub use` re-export or a full path the graph leaves unresolved: import the function and call it by bare name. A `wiring` check on a test-only contract module can never pass, since it has no consumer.

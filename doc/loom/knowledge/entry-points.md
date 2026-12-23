@@ -97,3 +97,10 @@ Each topic file holds the full section for its area; this file only points to th
 - `loom plan verify` shape block: `plan/schema/structural_checks/shape.rs`, `commands/plan/verify/shape_print.rs`.
 - `loom subagents start --provider codex --after codex:<unit>`: `native_worker/admission_chain.rs`, `runner_chain.rs`, `machine/handoff.rs`; the fix-lane refusal is `commands/subagents/fix_lane.rs`.
 - Scoped review rounds: `verify/review/store_scope.rs`, `commands/hook/review_harvest_scope.rs`.
+
+## Units, Claims and Regenerated Merges
+
+- `loom stage units show|amend`: `commands/stage/units.rs`, `orchestrator/core/inbox_drain/unit_amend.rs`.
+- Claim checks: `plan/claims/`, `plan_check/claims.rs`; stage start: `orchestrator/core/unit_claims_check.rs`, record in `unit_claims/`.
+- Companion contract writer: `orchestrator/core/companion.rs`; commit guard: `orchestrator/core/inbox_drain/commit_guard.rs`.
+- Regenerated merges: `plan/regenerated.rs`, `git/merge/regenerate.rs`.

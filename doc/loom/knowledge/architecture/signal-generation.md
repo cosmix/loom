@@ -211,7 +211,7 @@ plans locate it by path (`test -f tests/signal_replay.rs` from `loom/`); a grep 
 - **Self-checks.** The harness renders twice, once under a nested root, and asserts the two
   reports are identical (a leaked temp path or clock fails it), checks the section set and the
   record shape, and requires at least one worker delivery record to deliver something.
-- **Frozen input** (`tests/fixtures/signal_replay/`, never edited after the first commit;
+- **Frozen input** (`tests/fixtures/signal_replay/`, changes only to add keys the plan schema requires of every plan;
   markdownlint skips `loom/tests/fixtures/`, so the pre-commit `--fix` pass cannot rewrite it).
   Provenance is in the fixture's `README.md`: `plan.md` is the archived PLAN-token-flow plan,
   `knowledge/` holds copies of the seven tier-1 files, `memory/token-core.md` is token-core's
@@ -261,3 +261,12 @@ brief_bytes=26569 asset_bytes=1619933 resident_estimate=19651501`; the usage-evi
 ## `loom stage retry` Reports a Live Session's Silence
 
 `loom stage retry` still refuses a stage whose session is live (`commands/stage/skip_retry.rs::ensure_retry_session_safe`; `--force` overrides). When the stage and either the session record or a heartbeat naming that session exist, the refusal adds a silence report (`commands/stage/skip_retry_silence.rs::silence_report`): the silence age (`now - effective_progress_at()`), the response budget, and when the daemon would act at the earliest, computed through the monitor's own `never_worked::never_worked` and `never_worked::is_escalation`. The action is "requeue" for a worked, Executing session under `MAX_STALL_RECOVERIES`, and "park in NeedsHumanReview" for a never-worked session or an exhausted recovery budget. A non-Executing stage, a stage owned by another session, a stopped daemon, a zero budget or a running host job (`hung_latch::host_job_holds_session`) prints that reason instead of a threshold. The report always adds that a foreground command, codex run or completion blocker can hold recovery longer: those holds live in monitor state the CLI cannot read.
+
+## Units Section
+
+`append_units_section` (`orchestrator/signals/units_section.rs`, called from `append_v2_section`) renders the
+stage's units from its record: id, lane, what each waits for, brief path and check commands, and for a held
+unit its failures and the amend command. The stage session staffs from it, one worker per unit on the unit's
+lane, units with an empty `after` together. Plan text is made single-line and stripped of control
+characters; the section is byte-capped and ends with a count of what it left out (held-unit bullets dropped
+by the cap are not counted).

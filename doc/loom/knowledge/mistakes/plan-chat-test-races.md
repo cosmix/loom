@@ -1,6 +1,6 @@
 # Plan Chat Test Races
 
-> Chat tests asserting before the publisher thread or bridge delivery
+> Chat tests asserting before delivery
 
 ## A Chat Test Asserted What a Session's End Cleared Before the Publisher Thread Ran
 

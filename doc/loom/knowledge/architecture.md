@@ -32,7 +32,7 @@ Full `loom/src/` module tree, `.loom/work/` state layout, repo-root asset direct
 
 ## Merge Flow (post-completion auto-merge) [DETAILED]
 
-→ [Merge Flow](architecture/merge-flow.md), [Merge Checkout State](architecture/merge-flow.md)
+→ [Merge Flow](architecture/merge-flow.md), [Merge Checkout State](architecture/merge-flow.md), [regenerated-path conflicts](architecture/merge-flow.md#regenerated-path-conflicts); compiled plans: [units and claims](architecture/plan-lifecycle-and-fields.md#units-the-schema-and-its-rules), [contract writer](architecture/contract-phase.md#contract-writer-a-companion-session-beside-the-stage-session)
 
 **Target guard** (`git/target_guard/`, `loom-hooks/git-reference-transaction-hook.sh`): a daemon-owned record of the last target tip loom accepted plus a git `reference-transaction` hook that attests host-side moves. A move loom did not make is evaluated (history rewrite, control paths, unattested gap, unmerged `loom/*` work); a hit holds every merge (`MergeBlock::TargetHeld`) until `loom target accept` or a restore, and loom never restores. → [Target Guard](architecture/target-guard.md)
 
