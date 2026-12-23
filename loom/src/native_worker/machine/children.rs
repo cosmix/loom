@@ -11,7 +11,7 @@ pub const MAX_CHILD_ID_BYTES: usize = 128;
 pub const MAX_CHILD_TITLE_BYTES: usize = 120;
 
 /// `raw` when it can name a child: 1 to 128 bytes of ASCII letters, digits
-/// and `-_.:`. Never cut: a cut id names another thread. Real.
+/// and `-_.:`. Never cut: a cut id names another thread.
 pub fn child_id(raw: &str) -> Option<String> {
     let valid = !raw.is_empty()
         && raw.len() <= MAX_CHILD_ID_BYTES
@@ -22,7 +22,7 @@ pub fn child_id(raw: &str) -> Option<String> {
 }
 
 /// `raw` without control characters, trimmed, cut to 120 bytes at a char
-/// boundary; `None` when empty. Real.
+/// boundary; `None` when empty.
 pub fn child_title(raw: &str) -> Option<String> {
     let clean: String = raw.chars().filter(|ch| !ch.is_control()).collect();
     let mut title = clean.trim().to_owned();

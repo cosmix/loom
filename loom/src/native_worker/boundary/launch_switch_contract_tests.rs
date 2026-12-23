@@ -49,16 +49,18 @@ fn assert_launch_matches(subagents: bool) {
         provider.args, expected,
         "ProviderLaunch::codex({subagents})"
     );
-    let spec = BoundarySpec::codex(
-        PathBuf::from("/nonexistent/worktree"),
-        PathBuf::from("/nonexistent/.codex"),
-        PathBuf::from("/nonexistent/codex"),
-        PathBuf::from("/nonexistent/proxy.sock"),
-        PathBuf::from("/nonexistent/loom"),
-        None,
-        "inv-contract".to_string(),
-        subagents,
-    );
+    let spec = BoundarySpec {
+        worktree: PathBuf::from("/nonexistent/worktree"),
+        launch: ProviderLaunch::codex(
+            PathBuf::from("/nonexistent/.codex"),
+            PathBuf::from("/nonexistent/codex"),
+            subagents,
+        ),
+        proxy_socket: PathBuf::from("/nonexistent/proxy.sock"),
+        loom_program: PathBuf::from("/nonexistent/loom"),
+        stage_cache: None,
+        invocation: "inv-contract".to_string(),
+    };
     assert_eq!(
         spec.launch.args, expected,
         "BoundarySpec::codex({subagents})"

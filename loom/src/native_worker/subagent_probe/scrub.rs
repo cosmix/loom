@@ -31,8 +31,9 @@ static IDS: LazyLock<Regex> = LazyLock::new(|| {
         .expect("valid regex")
 });
 
+/// The `@` may be percent-encoded, as in a URL.
 static EMAILS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+").expect("valid regex")
+    Regex::new(r"[A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+").expect("valid regex")
 });
 
 /// A quoted path, which may hold spaces.
@@ -43,12 +44,13 @@ static QUOTED_PATHS: LazyLock<Regex> = LazyLock::new(|| {
 /// `~/..`, or a `/` followed by at least two segments. A segment runs to white space, a
 /// quote, `<`, `>` or `|`; an escaped space, a quote inside a word and the placeholders
 /// put in before belong to it. A following word that holds a `/` is taken as the rest
-/// of a path with a space.
+/// of a path with a space. A `/` may be percent-encoded, as in a URL.
 static PATHS: LazyLock<Regex> = LazyLock::new(|| {
     let part = r#"(?:<id-\d+>|<user>|<email>|\\ |["'][A-Za-z0-9_]|[^\s/"'`<>|])"#;
-    let spaced = format!(r"(?: {part}+(?:/+{part}*)+)*");
-    let home = format!(r"~/(?:{part}|/)*{spaced}");
-    let root = format!(r"/+{part}+(?:/+{part}+)+/*{spaced}");
+    let sep = "(?:/|%2[Ff])";
+    let spaced = format!(r"(?: {part}+(?:{sep}+{part}*)+)*");
+    let home = format!(r"~{sep}(?:{part}|/)*{spaced}");
+    let root = format!(r"{sep}+{part}+(?:{sep}+{part}+)+{sep}*{spaced}");
     Regex::new(&format!("{home}|{root}")).expect("valid regex")
 });
 
@@ -94,19 +96,8 @@ impl Scrubber {
         names.retain(|name| !name.is_empty());
         // The longest first: one name may hold the other.
         names.sort_by_key(|name| std::cmp::Reverse(name.len()));
-        let words: Vec<String> = names
-            .iter()
-            .map(|name| {
-                let word = regex::escape(name);
-                if name.len() < MIN_FREE_NAME_BYTES {
-                    format!(r"\b{word}\b")
-                } else {
-                    word
-                }
-            })
-            .collect();
         Self {
-            user: skipping_placeholders(words),
+            user: skipping_placeholders(name_patterns(&names)),
             ids: HashMap::new(),
             repeated: None,
         }
@@ -219,7 +210,8 @@ impl Scrubber {
         let named = match &self.user {
             Some(user) => user
                 .replace_all(&text, |found: &Captures<'_>| {
-                    placeholder_or(&found[0], || USER.to_owned())
+                    let escape = found.name("escape").map_or("", |escape| escape.as_str());
+                    placeholder_or(&found[0], || format!("{escape}{USER}"))
                 })
                 .into_owned(),
             None => text,
@@ -239,6 +231,22 @@ impl Scrubber {
         let n = *self.ids.entry(original.to_owned()).or_insert(next);
         format!("<id-{n}>")
     }
+}
+
+/// The patterns of the user's names, `names` sorted longest first. A short name is a
+/// whole word; an escaped `/` or `@` before it ends in a word character, so it bounds
+/// the word too, and is captured to be kept.
+fn name_patterns(names: &[String]) -> Vec<String> {
+    let (long, short): (Vec<&String>, Vec<&String>) = names
+        .iter()
+        .partition(|name| name.len() >= MIN_FREE_NAME_BYTES);
+    let mut patterns: Vec<String> = long.iter().map(|name| regex::escape(name)).collect();
+    if !short.is_empty() {
+        let short: Vec<String> = short.iter().map(|name| regex::escape(name)).collect();
+        let short = short.join("|");
+        patterns.push(format!(r"(?:\b|(?P<escape>%2[Ff]|%40))(?:{short})\b"));
+    }
+    patterns
 }
 
 fn names_ids(key: &str) -> bool {

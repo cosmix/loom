@@ -10,7 +10,7 @@ use super::linux::Plan;
 use super::spawn_payload_with_codex_home;
 use super::tests::{argv, bind_sources, canonical_tempdir, finish, host, no_boundary, no_bwrap};
 use super::tests::{position, sh};
-use super::BoundarySpec;
+use super::{BoundarySpec, ProviderLaunch};
 
 /// A HOME with a full `.codex`, a worktree with `.claude`, a native-looking
 /// codex package, a launcher file and a proxy socket directory.
@@ -41,16 +41,14 @@ impl RealFixture {
         std::fs::create_dir_all(pkg.join("bin")).unwrap();
         std::fs::write(pkg.join("bin/codex"), b"\x7fELF").unwrap();
         std::fs::write(pkg.join("loom"), b"\x7fELF").unwrap();
-        let spec = BoundarySpec::codex(
-            w.clone(),
-            codex,
-            pkg.join("bin/codex"),
-            pkg.join("proxy/proxy.sock"),
-            pkg.join("loom"),
-            None,
-            "inv-test".to_string(),
-            false,
-        );
+        let spec = BoundarySpec {
+            worktree: w.clone(),
+            launch: ProviderLaunch::codex(codex, pkg.join("bin/codex"), false),
+            proxy_socket: pkg.join("proxy/proxy.sock"),
+            loom_program: pkg.join("loom"),
+            stage_cache: None,
+            invocation: "inv-test".to_string(),
+        };
         Self {
             _dirs: vec![home_tmp, w_tmp, pkg_tmp],
             home,

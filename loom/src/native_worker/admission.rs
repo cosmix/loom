@@ -1,4 +1,4 @@
-//! Daemon-side admission of native units (admit_unit, NL1) and of stage-session message and cancel commands.
+//! Daemon-side admission of native units (`admit_unit`) and of stage-session message and cancel commands.
 //! Runs on the poll thread with the stage admission lock held; nothing in a request is trusted.
 
 use super::ids::{validate_stage_id, IdError};

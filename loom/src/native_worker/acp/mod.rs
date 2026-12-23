@@ -237,19 +237,16 @@ impl AcpMachine {
                 let turn = self
                     .slots
                     .first()
-                    .map(|slot| (slot.turn_id.clone(), !slot.usage.is_zero()));
-                let lane = (self.config.model.clone(), self.config.effort.clone());
-                actions.extend(
-                    self.children.on_notification(
-                        &self.session_id,
-                        turn.as_ref()
-                            .map(|(id, snapshots)| (id.as_str(), *snapshots)),
-                        (&lane.0, &lane.1),
-                        &method,
-                        &params,
-                        classify_text,
-                    ),
-                );
+                    .map(|slot| (slot.turn_id.as_str(), !slot.usage.is_zero()));
+                let lane = (self.config.model.as_str(), self.config.effort.as_str());
+                actions.extend(self.children.on_notification(
+                    &self.session_id,
+                    turn,
+                    lane,
+                    &method,
+                    &params,
+                    classify_text,
+                ));
                 actions
             }
             Incoming::ServerRequest { id, method, params } => vec![
