@@ -263,6 +263,6 @@ The read gate (rule 1 of `loom_read_discipline_check`) is deny-once inside a liv
 
 ## Signal Caps and the IV Gate
 
-`loom/src/orchestrator/signals/tests_size.rs` pins `CLAUDE_MD_TEMPLATE_MAX_BYTES` at 21,750 bytes, `ORCHESTRATION_SKILL_MAX_BYTES` at 28,966 (`skills/loom-orchestration/SKILL.md`, loaded by every stage main session), `STABLE_PREFIX_MAX_BYTES` at 8,418, `STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES` at 9,902 and `PLAN_OVERVIEW_MAX_BYTES` at 4,096. The overview cap mirrors `MAX_PLAN_OVERVIEW_BYTES` in `orchestrator/signals/generate/context.rs::MAX_PLAN_OVERVIEW_BYTES`. Trim doctrine before raising a cap.
+`loom/src/orchestrator/signals/tests_size.rs` pins `CLAUDE_MD_TEMPLATE_MAX_BYTES`, `ORCHESTRATION_SKILL_MAX_BYTES` (`skills/loom-orchestration/SKILL.md`, loaded by every stage main session), `STABLE_PREFIX_MAX_BYTES`, `STANDARD_SIGNAL_BOILERPLATE_FLOOR_MAX_BYTES` and `PLAN_OVERVIEW_MAX_BYTES`; read the values there. The overview cap mirrors `MAX_PLAN_OVERVIEW_BYTES` in `orchestrator/signals/generate/context.rs::MAX_PLAN_OVERVIEW_BYTES`. Trim doctrine before raising a cap.
 
 The IV stable prefix (`INTEGRATION_VERIFY_OVERRIDE`, `orchestrator/signals/cache.rs`) permits the orchestrator and the build/test verifier to run full checks through `loom check integration-verify [--criterion <n>]`; reviewers run no check. Matching requests join or reuse cached passes; after a review fix the orchestrator re-evaluates invalidated checks.

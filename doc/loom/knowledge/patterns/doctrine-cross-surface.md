@@ -105,7 +105,7 @@ Rules stated in the same meaning (not the same bytes) on several surfaces are pi
 
 | Test file | Pins | Surfaces |
 | --- | --- | --- |
-| `orchestrator/signals/delegation_doctrine_contract_tests.rs` | the lead rule (`share a design decision`, retired wordings absent), a lead delegating its reading, `effort: high` on the advisor's `Explore`, `waves of at most three`, both byte caps | `CLAUDE.md.template`, the orchestration and plan-writer skills, `authoring-detail.md`, `parallelization.md`, `loom-lead-engineer.md`, `loom-advisor.md`, README |
+| `orchestrator/signals/delegation_doctrine_contract_tests.rs` | the lead rule (`share a design decision`, retired wordings absent), a lead delegating its reading, `effort: medium` on the advisor's `Explore`, `waves of at most three`, both byte caps | `CLAUDE.md.template`, the orchestration and plan-writer skills, `authoring-detail.md`, `parallelization.md`, `loom-lead-engineer.md`, `loom-advisor.md`, README |
 | `planning/guidance/exploration_contract_tests.rs` | planners delegate exploration | `common_brief.md`, the plan-writer skill, `plan-plugin/skills/plan/SKILL.md` |
 | `planning/guidance/ending_contract_tests.rs` | when a chat ends, the dependents check, the write-scope rule | the session brief and the plan plugin |
 | `plan_session/sandbox/knowledge_context_contract_tests.rs` | `loom knowledge context` allowed and every other subcommand asked, in each authoring scope | the generated settings |

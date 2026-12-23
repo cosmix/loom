@@ -207,7 +207,7 @@
 | [pre-commit-hardening](mistakes/pre-commit-hardening.md) |  | 93 |
 | [priority-fixes-delivery](mistakes/priority-fixes-delivery.md) | Trust anchors, routed env, hooks | 106 |
 | [push-and-ci-watch](mistakes/push-and-ci-watch.md) | Unread push results and CI watches | 23 |
-| [redesign-briefs](mistakes/redesign-briefs.md) | Redesigns that tuned a broken mechanism | 57 |
+| [redesign-briefs](mistakes/redesign-briefs.md) | Redesigns that tuned a broken mechanism | 67 |
 | [refactor-stragglers](mistakes/refactor-stragglers.md) |  | 371 |
 | [release-process](mistakes/release-process.md) | Release-cut mistakes: CI cancellation by a later push | 13 |
 | [remediation-delivery](mistakes/remediation-delivery.md) | Remediation: weak tests, test environments, slips | 53 |
@@ -288,7 +288,7 @@
 | [planning-session-sandbox-limits](concerns/planning-session-sandbox-limits.md) |  | 242 |
 | [platform-and-commit-gaps](concerns/platform-and-commit-gaps.md) |  | 223 |
 | [priority-fixes-review-suggestions](concerns/priority-fixes-review-suggestions.md) | Priority-fixes: open suggestions | 77 |
-| [rebuild-cleanup-followups](concerns/rebuild-cleanup-followups.md) | Cleanup leftovers | 52 |
+| [rebuild-cleanup-followups](concerns/rebuild-cleanup-followups.md) | Cleanup leftovers | 50 |
 | [review-remediation-followups](concerns/review-remediation-followups.md) | Remediation: open findings | 111 |
 | [runtime-and-session-safety](concerns/runtime-and-session-safety.md) |  | 232 |
 | [sandbox-and-confinement-gaps](concerns/sandbox-and-confinement-gaps.md) |  | 384 |
@@ -301,6 +301,6 @@
 | [token-accounting-and-proof-defects](concerns/token-accounting-and-proof-defects.md) |  | 294 |
 | [unpassable-reachable-entries](concerns/unpassable-reachable-entries.md) | Reachable entries the graph cannot satisfy | 63 |
 | [verification-gate-bugs](concerns/verification-gate-bugs.md) | Gate bugs: dispute budget, stale wiring, ignored-file scan | 13 |
-| [verification-v2-followups](concerns/verification-v2-followups.md) |  | 259 |
+| [verification-v2-followups](concerns/verification-v2-followups.md) |  | 257 |
 | [web-dashboard-latent-issues](concerns/web-dashboard-latent-issues.md) | UI | 100 |
 | [worktree-build-cold-start](concerns/worktree-build-cold-start.md) | Cold | 127 |

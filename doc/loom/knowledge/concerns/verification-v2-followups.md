@@ -69,7 +69,7 @@ Open parser and command gaps found while writing the language skills, checked ag
 - **Followers of one selection share wait state.** The first follower to see the job end removes the state; a later follower can relay again. An unchanged passing tree hits the cache, while a failing criterion runs again. Revisit if field data shows repeated failing integration-verify runs.
 - **A promoted waiting job's hold counts its wait.** `hung_latch::job_holds` (`orchestrator/monitor/hung_latch.rs`) times an unstarted job from `queued_at`, and a waiting job keeps the `queued_at` of its first request. Following sessions heartbeat on every `loom check`. Revisit if a waiting job's session is flagged hung while the check ahead of it ran.
 - **The `--criterion` normaliser call is unpinned.** Deleting `normalized_criteria` from `commands/verify.rs::execute` passes every test, because relay mode exits the process. Revisit when the relay path gains an in-process test seam.
-- **Full suite runs are routed by doctrine and `loom test` only.** `loom test` refuses the full suite in a `standard` stage; a session or subagent can still run it in its own shell, and no hook stops it. `scripts/full-runs-field-check.py` measures bare runs. Revisit if they stay common next to `loom check integration-verify` calls.
+- **Full suite runs are routed by doctrine and `loom test` only.** `loom test` refuses the full suite in a `standard` stage; a session or subagent can still run it in its own shell, and no hook stops it. Nothing measures bare runs. Revisit if they turn out common next to `loom check integration-verify` calls.
 
 ## Provision Install Validation Gaps
 
@@ -212,7 +212,6 @@ Reviewer suggestions nobody implemented; none is required for correctness.
 - **The criteria sentence reads narrower than the gate.** `orchestrator/signals/cache.rs` introduces the criteria with a colon that lists build, test, lint and format; a gate also carries flake-check and markdownlint, so "such as the project's own ..." is accurate.
 - **The refuse path is not shown to leave the waiting job alone.** `commands/stage/merge/live_job_tests.rs` could assert, between the daemon-running and no-daemon calls, that `load_pending` still returns the waiting job as `Queued`.
 - **`merge.rs` reads both host-job slots without the stage lock.** `observed_host_jobs` (`commands/stage/state/loop_recovery/mod.rs`) reads them under `store::lock_stage` and drops the lock before `submit::cancel`; doing the same in `commands/stage/merge.rs` would remove the duplicated `live` closure (also in `submit.rs`).
-- **The field check echoes matched segments.** `scripts/full-runs-field-check.py` prints the first 160 characters of a matched segment, and its `env <word>` prefix matches `env TOKEN=... cargo test`, so an inline secret reaches the terminal. Low risk: the input is the operator's own transcripts.
 
 ## The Dry-Run Checkout Path Trips Path-Based Guards
 

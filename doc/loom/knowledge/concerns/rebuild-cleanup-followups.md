@@ -2,14 +2,12 @@
 
 > Cleanup leftovers
 
-## Questions for the Operator
+## Settled by the Operator
 
-- **Rule 8's package-manager line** (`uv`, `bun`/`bunx`, never `npm`, `pip`) names tools only some projects use, on a surface every project loads.
-- **Rule 1** names `./doc/plans/` and the template names `doc/loom/knowledge/`; a project may configure another docs root.
-- **`loom-advisor`** sends an exploration need to its caller, yet its `tools:` line keeps `Agent` and `loom-hooks/_unit_queue.sh` still exempts it. Decide whether both go.
-- **`loom-lead-engineer`** is limited to three subagents at once; the operator has not reviewed that bound.
-- **`scripts/full-runs-field-check.py`** is marked TEMPORARY and searches for the mark of the removed subagent-verify guard. Decide whether its field check is finished.
-- **Three agent bodies state loom's own test-file rule** (a `_test` name suffix does not count, three loom modules named) in text every project loads; Go names its test files with that suffix (`agents/loom-software-engineer.md`, the senior and lead bodies).
+- **Rule 8's package-manager line** (`uv`, `bun`/`bunx`, never `npm`, `pip`) stays in the template.
+- **The literal `doc/plans/` and `doc/loom/knowledge/` paths** stay in the template; a project with another docs root gets the remap line in its session context.
+- **`loom-advisor` spawns `Explore`** for its own sweeps. The main agent orchestrates and never explores for it.
+- **`loom-lead-engineer` keeps at most three subagents out at once.**
 
 ## Unread or Unused, Left in Place
 

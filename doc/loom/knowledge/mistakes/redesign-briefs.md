@@ -55,3 +55,13 @@
 **Prevention:** state a verification problem and its remedy in terms that hold for any language and runner: a check, the files it reads, a selection of tests, a full run. Keep toolchain names to the acceptance commands of a plan that changes loom's own code; elsewhere give a second example from another ecosystem. Before a verification design is settled, walk it through a single-package project in another language and state what a one-line fix reruns there. Write the operator's requirement into the objective in the operator's words, and test each design against it. Put a question about capacity, isolation or cost in terms every project has: a checkout, its dependencies and build output, its test data, a machine, an account's quota. A figure from loom's own repository is no argument in such a question, labelled or not.
 
 **Fix:** none in the tree.
+
+## A Who-Spawns Rule Took the Advisor's Exploration Away
+
+**What happened:** the rebuild-cleanup plan applied "only the main agent or a lead engineer creates subagents" to `loom-advisor`. Its body lost the `Explore` delegation and asked the orchestrator to run the sweep instead, and a test pinned that. The follow-up question to the operator then proposed removing the advisor's `Agent` tool as well.
+
+**Why:** the rule was read as covering every agent the main agent spawns, read-only ones included. Nobody asked who would do the exploration afterwards: the main agent, which orchestrates and never explores.
+
+**Prevention:** before removing an agent's delegation, name who does that work next and check it against the orchestrator's role. An agent that diagnoses or designs sends `Explore` itself, on a cheap tier; no rule or question may hand its exploration to the main agent.
+
+**Fix:** `agents/loom-advisor.md` delegates to `Explore` again, the template names the advisor beside the lead engineer, and `delegation_doctrine_contract_tests.rs` pins the spawn line.
