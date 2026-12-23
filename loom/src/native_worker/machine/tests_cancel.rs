@@ -385,17 +385,10 @@ fn cancel_wins_for_every_terminal_turn_status() {
 }
 
 #[test]
-fn unknown_turn_status_and_error_notifications_are_ignored() {
+fn unknown_turn_status_is_ignored() {
     let mut machine = active();
     assert!(machine
         .step(turn_completed("th-1", "t1", "inProgress"))
-        .is_empty());
-    assert!(machine
-        .step(notify(
-            "error",
-            json!({"threadId": "th-1", "turnId": "t1",
-        "error": {"message": "retrying"}, "willRetry": true})
-        ))
         .is_empty());
     assert!(!machine.is_finished());
 }

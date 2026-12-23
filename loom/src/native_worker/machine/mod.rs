@@ -31,6 +31,8 @@ mod tests_handoff;
 #[cfg(test)]
 mod tests_messages;
 #[cfg(test)]
+mod tests_throttle;
+#[cfg(test)]
 mod tests_turns;
 mod turns;
 

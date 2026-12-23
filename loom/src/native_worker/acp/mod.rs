@@ -16,6 +16,7 @@ use super::machine::{bounded_method, Action, Input, STARTUP_DEADLINE_SECS};
 use super::model::{NativeEvent, Outcome};
 use super::protocol::correlate::Correlator;
 use super::protocol::frame::{Incoming, RpcError};
+use crate::units::throttle::classify_text;
 use close::Handoff;
 use prompts::{Held, Slot, SlotKind};
 use report::Report;
@@ -33,6 +34,8 @@ mod tests;
 mod tests_limits;
 #[cfg(test)]
 mod tests_steer;
+#[cfg(test)]
+mod tests_throttle;
 #[cfg(test)]
 mod tests_usage;
 mod wire;
@@ -244,7 +247,7 @@ impl AcpMachine {
                         (&lane.0, &lane.1),
                         &method,
                         &params,
-                        no_throttle_marker,
+                        classify_text,
                     ),
                 );
                 actions
@@ -343,12 +346,6 @@ impl AcpMachine {
             ),
         )
     }
-}
-
-/// The marker table's stand-in for the children modules.
-/// Inert: no marker table until replaced by stage throttle-signals.
-fn no_throttle_marker(_code: Option<&str>, _text: &str) -> bool {
-    false
 }
 
 #[cfg(test)]
