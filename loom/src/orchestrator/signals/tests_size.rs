@@ -26,13 +26,13 @@ use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
 /// print them (`tests_guidance_manifest.rs` lists every relocation). The
 /// ceiling is set to the measured size: any growth needs an offsetting trim or
 /// an operator's raise, never a worker's edit.
-const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 21_542;
+const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 13_379;
 
 /// The KV-cache-stable prefix pasted into the first message of every fresh
 /// session spawned for a standard stage. The ceiling is set to the measured
 /// size: any growth needs an offsetting trim or an operator's raise, never a
 /// worker's edit.
-const STABLE_PREFIX_MAX_BYTES: usize = 8_346;
+const STABLE_PREFIX_MAX_BYTES: usize = 8_222;
 
 /// The stable-prefix + semi-stable-section floor every standard-stage signal
 /// pays, independent of the stage's own assignment text.
@@ -61,7 +61,7 @@ const PLAN_OVERVIEW_MAX_BYTES: usize = 4_096;
 /// bytes are paid on every later request of that session. The ceiling is set to
 /// the measured size: any growth needs an offsetting trim or an operator's
 /// raise, never a worker's edit.
-const ORCHESTRATION_SKILL_MAX_BYTES: usize = 32_134;
+const ORCHESTRATION_SKILL_MAX_BYTES: usize = 34_051;
 
 #[test]
 fn claude_md_template_stays_under_its_size_ceiling() {

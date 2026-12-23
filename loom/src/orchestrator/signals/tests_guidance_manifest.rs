@@ -1,14 +1,16 @@
 //! Relocation manifest for `CLAUDE.md.template` and the orchestration skill.
 //!
 //! The installed template also serves sessions outside loom plans, so guidance
-//! is relocated and never deleted. This file lists each relocated item
+//! is relocated, or deleted when the plan retires it. This file lists each relocated item
 //! (template rules and removed orchestration-skill paragraphs) with its new
 //! home and a literal needle, and freezes the template's `###` headings and
-//! rule bullets as they stand at this plan's base.
+//! rule bullets that the manifest covers.
 
 use super::cache::generate_stable_prefix;
-use super::test_prose::CLAUDE_MD_TEMPLATE;
-use crate::fs::permissions::constants::{HOOK_POST_TOOL_USE, HOOK_SESSION_START};
+use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
+use crate::fs::permissions::constants::{
+    HOOK_POST_TOOL_USE, HOOK_SESSION_START, HOOK_SUBAGENT_PREAMBLE,
+};
 
 /// Rule 14's verbose-output bullet. It is rewritten and relocated, so it may
 /// leave the template; identified by its text, never by position.
@@ -25,6 +27,7 @@ const FROZEN_LINES: &[&str] = &[
     r#"### 2. NO PLACEHOLDERS"#,
     r#"### 3. CONTEXT CEILING = HANDOFF"#,
     r#"### 3b. POST-COMPACTION RECOVERY"#,
+    r#"### 4-7. COMMIT, SUBAGENTS, MODEL CHOICE"#,
     r#"### 4. COMMIT AND COMPLETE (HOOK-ENFORCED)"#,
     r#"### 5. SUBAGENT RESTRICTIONS"#,
     r#"### 6. SUBAGENTS"#,
@@ -68,6 +71,9 @@ const TEMPLATE_HOME: &str = "CLAUDE.md.template";
 const POST_TOOL_USE_HOME: &str = "loom-hooks/post-tool-use.sh";
 const SESSION_START_HOME: &str = "loom-hooks/session-start.sh";
 const PREFIX_HOME: &str = "standard stable prefix";
+const SKILL_HOME: &str = "skills/loom-orchestration/SKILL.md";
+const PREAMBLE_HOME: &str = "loom-hooks/_subagent-preamble.txt";
+const DISTILL_HOME: &str = "commands/distill.md";
 
 const RELOCATIONS: &[Relocation] = &[
     Relocation {
@@ -137,21 +143,83 @@ const RELOCATIONS: &[Relocation] = &[
         needle: r#"`loom check <stage-id>`"#,
     },
     Relocation {
+        item: "Rule 4 commit doctrine",
+        frozen: Some("### 4. COMMIT AND COMPLETE (HOOK-ENFORCED)"),
+        home: SKILL_HOME,
+        needle: "## Rule 4 — Commit and complete",
+    },
+    Relocation {
         item: "R4 one commit per concern",
         frozen: None,
-        home: TEMPLATE_HOME,
+        home: SKILL_HOME,
         needle: r#"one commit per concern"#,
+    },
+    Relocation {
+        item: "Rule 5 worker restrictions",
+        frozen: Some("### 5. SUBAGENT RESTRICTIONS"),
+        home: PREAMBLE_HOME,
+        needle: "VERIFICATION IS THE MAIN AGENT'S JOB - NOT YOURS:",
     },
     Relocation {
         item: "R5 the subagent preamble file",
         frozen: None,
-        home: TEMPLATE_HOME,
+        home: SKILL_HOME,
         needle: r#"_subagent-preamble.txt"#,
+    },
+    Relocation {
+        item: "Rule 6 subagent doctrine",
+        frozen: Some("### 6. SUBAGENTS"),
+        home: SKILL_HOME,
+        needle: "### Rule 6 — Subagents",
+    },
+    Relocation {
+        item: "Rule 6 independent pieces",
+        frozen: Some(
+            r#"- ONE WORKER PER INDEPENDENT PIECE: pieces that can run at the same time each get a worker; two pieces share a worker only when they run in order, edit one file, or one is the mechanical companion of the other. Two subagents never write one file."#,
+        ),
+        home: SKILL_HOME,
+        needle: "EVERYTHING BEYOND POINT 1 IS DELEGATED, one worker per independent piece,",
+    },
+    Relocation {
+        item: "Rule 6 one-shot subagents",
+        frozen: Some(
+            r#"- Subagents are ONE-SHOT: brief completely, wait, harvest once, let it end. A follow-up is a fresh spawn of the same type."#,
+        ),
+        home: SKILL_HOME,
+        needle: "Subagents are ONE-SHOT. Brief them fully and let them end.",
+    },
+    Relocation {
+        item: "Rule 6 unnamed subagents",
+        frozen: Some(
+            r#"- Never pass `name` to a subagent spawn (agent teams are the exception): a named spawn idles as a teammate instead of stopping, so `loom subagents watch` cannot bind it and a named `loom-code-reviewer` records no review round."#,
+        ),
+        home: SKILL_HOME,
+        needle: "Omit `name` except for agent teams.",
+    },
+    Relocation {
+        item: "Rule 6 queue wait",
+        frozen: Some(
+            r#"- Inside a loom stage, wait for a Claude-only wave with foreground parallel `Agent` calls, and for `run_in_background` spawns with one background `loom subagents watch`; in a stage whose signal lists units, spawn what the queue names, as named, from `loom subagents watch --queue`; never poll. Outside a stage the watch exits 5 (no `LOOM_STAGE_ID`, `LOOM_SESSION_ID`, `LOOM_WORK_DIR`) and a background Agent-tool subagent reports its own completion."#,
+        ),
+        home: SKILL_HOME,
+        needle: "Run `loom subagents watch --queue --timeout 540` in the foreground",
+    },
+    Relocation {
+        item: "Rule 6 manual wait",
+        frozen: None,
+        home: SKILL_HOME,
+        needle: "Outside a stage, the watch exits 5 without `LOOM_STAGE_ID`",
+    },
+    Relocation {
+        item: "Rule 7 model allocation",
+        frozen: Some("### 7. SKILLS, AGENTS, AND MODEL CHOICE"),
+        home: SKILL_HOME,
+        needle: "### Rule 7 — Model allocation",
     },
     Relocation {
         item: "R10 fable override at spawn",
         frozen: None,
-        home: TEMPLATE_HOME,
+        home: SKILL_HOME,
         needle: r#"Fable-tier work has no pinned agent type"#,
     },
     Relocation {
@@ -166,6 +234,38 @@ const RELOCATIONS: &[Relocation] = &[
         home: PREFIX_HOME,
         needle: r#"The gate runs itself"#,
     },
+    Relocation {
+        item: "Rule 12 find the topic",
+        frozen: Some(
+            r#"1. Find the home in `INDEX.md`: the tier-2 topic whose blurb covers it, else a new `<category>/<slug>`. Tier-1 files take summaries only."#,
+        ),
+        home: DISTILL_HOME,
+        needle: "1. Find the home in `INDEX.md`: the tier-2 topic whose blurb covers it",
+    },
+    Relocation {
+        item: "Rule 12 write through the CLI",
+        frozen: Some(
+            r#"2. Write through the CLI; every write regenerates `INDEX.md`. `loom knowledge update <category>/<slug> "<entry>"` APPENDS, scaffolding a new topic. Correct a section with `loom knowledge replace-section <file> "<Heading>" "<body WITHOUT the ## line>"`, never `update`; on a non-matching heading it appends and SAYS so — read that line, or the stale text stands. Name the wrong claim in the replacement."#,
+        ),
+        home: DISTILL_HOME,
+        needle: "2. Write through the CLI; every write regenerates `INDEX.md`.",
+    },
+    Relocation {
+        item: "Rule 12 annotate the topic",
+        frozen: Some(
+            r#"3. A new topic also gets `loom knowledge annotate <category>/<slug> --blurb "<80 chars max>"` and a 2-4 line summary plus link in its tier-1 file."#,
+        ),
+        home: DISTILL_HOME,
+        needle: "3. A new topic also gets `loom knowledge annotate <category>/<slug> --blurb",
+    },
+    Relocation {
+        item: "Rule 12 sync and check",
+        frozen: Some(
+            r#"4. A direct edit (only outside a stage) leaves `INDEX.md` stale: run `loom knowledge sync` after it. End a batch with `loom knowledge check`."#,
+        ),
+        home: DISTILL_HOME,
+        needle: "run `loom knowledge sync` after it. End a batch with `loom knowledge check`.",
+    },
 ];
 
 fn home_text(home: &str) -> String {
@@ -174,6 +274,9 @@ fn home_text(home: &str) -> String {
         POST_TOOL_USE_HOME => HOOK_POST_TOOL_USE.to_string(),
         SESSION_START_HOME => HOOK_SESSION_START.to_string(),
         PREFIX_HOME => generate_stable_prefix(),
+        SKILL_HOME => ORCHESTRATION_SKILL.to_string(),
+        PREAMBLE_HOME => HOOK_SUBAGENT_PREAMBLE.to_string(),
+        DISTILL_HOME => include_str!("../../../../commands/distill.md").to_string(),
         other => panic!("unknown relocation home: {other}"),
     }
 }
@@ -262,8 +365,8 @@ fn a_removed_skill_instruction_home_fails_the_relocation_check() {
 }
 
 #[test]
-fn frozen_list_counts_the_base_template_shape() {
-    assert_eq!(FROZEN_LINES.len(), 40);
+fn frozen_list_counts_current_and_relocated_lines() {
+    assert_eq!(FROZEN_LINES.len(), 41);
     let headings = FROZEN_LINES.iter().filter(|l| l.starts_with("###")).count();
-    assert_eq!(headings, 21);
+    assert_eq!(headings, 22);
 }

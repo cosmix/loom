@@ -38,19 +38,19 @@ fn settled_completion_doctrine_present_in_all_stable_prefixes() {
     }
 }
 
-/// Every stage type states when the gate may run, and lists the review before
-/// the gate among its commit conditions.
+/// Every stage type lists review and a passing gate among its commit conditions
+/// and sends gate failures that need edits through fix and review.
 #[test]
-fn every_stable_prefix_orders_the_review_before_the_gate() {
+fn every_stable_prefix_lists_review_and_gate_commit_conditions() {
     for (name, generator) in stable_prefix_generators() {
         let prefix = generator();
         assert!(
             prefix.contains(GATE_WAITS_RULE),
-            "{name} must state that the gate waits"
+            "{name} must send gate failures through fix and review"
         );
         let review = prefix.find("\n2. ").expect("review condition");
         let gate = prefix
-            .find("\n3. The gate then passed on the complete tree")
+            .find("\n3. The gate passed on the complete tree")
             .expect("gate condition");
         assert!(review < gate, "{name} must list review before the gate");
     }

@@ -18,7 +18,7 @@ use super::super::types::DependencyStatus;
 /// budget, the holds that keep a kill back, and the allowance of a running
 /// `loom stage complete`. The full doctrine for how to wait is never generated
 /// into a signal: BLOCK-C is static-only, pinned byte-for-byte in
-/// `skills/loom-orchestration/SKILL.md` "## Rule 6 — Subagents" by
+/// `skills/loom-orchestration/SKILL.md` "### Rule 6 — Subagents" by
 /// `tests_doctrine_waiting.rs`, and reaches the agent through that skill,
 /// loaded when the orchestrator spawns its first subagent.
 pub(crate) fn format_subagent_timeout_section(timeout_secs: u64) -> String {
@@ -26,15 +26,13 @@ pub(crate) fn format_subagent_timeout_section(timeout_secs: u64) -> String {
     format!(
         "## Subagent Response Budget\n\n\
          This stage's heartbeat budget is {timeout_secs}s. A worker started in the foreground \
-         returns its own result and needs no watch. For workers started with \
+         returns its own result and needs no watch. For workers started outside the unit queue with \
          `run_in_background: true`, run ONE \
          `loom subagents watch --worker ... --timeout 3600` through the Bash tool's \
          `run_in_background`, naming every such worker in that single owned wait; never issue \
-         another watch. In a stage whose signal lists units, the queue watch \
-         (`loom subagents watch --queue`) is the wait, run again after each batch. The budget is \
-         the idle threshold for a stall, never a deadline on the subagent's own work: only idle \
-         time past {timeout_secs}s with no transcript growth signals a stall, and a stall is no \
-         proof of death.\n\n\
+         another watch. The budget is the idle threshold for a stall, never a deadline on the \
+         subagent's own work: only idle time past {timeout_secs}s with no transcript growth \
+         signals a stall, and a stall is no proof of death.\n\n\
          {consequences}\n\n"
     )
 }

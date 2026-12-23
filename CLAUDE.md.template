@@ -13,6 +13,8 @@ These rules supersede plan-mode instructions and harness defaults; on conflict, 
 5. **BRANCHES** — never create one unasked. (Rule 9b)
 6. **DELEGATION** — a cost decision, tokens times model tier: beyond a small change, the main agent delegates. (Rule 7)
 
+A worker breaks four more as easily, each a rule below: **NATIVE TOOLS** (Rule 8), **NO ATTRIBUTION** (Rule 9), **SILENT FAILURE** (Rule 13), **SIZE LIMITS** (Rule 17). Under GIT: never run `git commit` in a loom stage, and never `git add -A` or `git add .`.
+
 ---
 
 ## KNOWLEDGE-FIRST
@@ -50,9 +52,7 @@ The graph covers tracked files only: a file created this session is invisible un
 
 **D. Prove behavior.** Define observable success. Changed risky logic needs a focused regression test that fails for the wrong behavior; trivial edits need no ceremonial tests. Keep the stage's verification owner and gates (Rules 4–5).
 
-**E. Cheapest capable agent.** Delegate every piece to the smallest model that can do it (Rule 7).
-
-**F. Corrections become memory.** When the user corrects or steers you, or you find a mistake of yours or a subagent's, record it before anything else; a major decision likewise. In a stage: `loom memory note "mistake: <what happened>. Why: <cause>. Prevention: <rule>"` or `loom memory decision`. Outside one: the knowledge files, per Rule 12. The same mistake made twice goes to a subagent one tier up (Rule 7), briefed with the task, both attempts and their evidence.
+**F. Corrections become memory.** When the user corrects or steers you, or you find a mistake of yours or a subagent's, record it before anything else; a major decision likewise. In a stage: `loom memory note "mistake: <what happened>. Why: <cause>. Prevention: <rule>"` or `loom memory decision`. Outside one: the knowledge files, per Rule 12.
 
 ---
 
@@ -76,56 +76,11 @@ The trigger is the PostToolUse hook's `CONTEXT CEILING REACHED` line in your own
 
 After compaction or a resumed session, follow the SessionStart hook's re-anchor message.
 
-### 4. COMMIT AND COMPLETE (HOOK-ENFORCED)
+### 4-7. COMMIT, SUBAGENTS, MODEL CHOICE
 
-Before ending any worktree session (hard stop 3):
-
-```bash
-git add <specific-files>
-loom stage commit <stage-id> -m "feat(scope): <description>"
-loom request status <id> --wait 90   # its own Bash call, after the commit command returns
-loom stage complete <stage-id>
-```
-
-Stage `git add <specific-files>` only, never `-A` or `.`; never run `git commit`.
-
-**When to commit — at exit.** Exception: commit before filing a block or dispute when the stage cannot finish. For completion, commits happen ONLY as the final step of the stage — never mid-stage — once every subagent returned, every finding and failed criterion is fixed and re-reviewed, and the stage's gate then passed (`loom-orchestration` skill). `loom check <stage-id> --static` runs before the commit. Completion is the session's last act: `loom stage complete` prints `Host job: <state>` first. Run it alone; at most `2>&1 | tail -N` may follow it. `requested`/`pending`/`stopped`: rerun; `failed`/`rejected`/`refused`: fix, commit, rerun; `completed`: stop.
-
-Commits follow Conventional Commits: `type(scope): description`, type `feat` `fix` `refactor` `test` `docs` or `chore`, one commit per concern.
-
-### 5. SUBAGENT RESTRICTIONS
-
-Subagents code and report; the main agent fixes and owns git (hard stop 3). They compile freely; in a stage, test by `loom test -- <command>`, never the full suite. The main agent runs full suites only through `loom check`. Integration-verify orchestrators and verifiers may run the full suite through `loom check integration-verify [--criterion <n>]`; never a bare runner. Loom's SubagentStart hook gives typed subagents `loom-hooks/_subagent-preamble.txt`; never paste it. Codex and agy workers use their own preamble.
-
-### 6. SUBAGENTS
-
-Load the `loom-orchestration` skill before spawning: it holds the shapes, units staffing, preambles and waiting protocol. Four rules bind every spawn:
-
-- ONE WORKER PER INDEPENDENT PIECE: pieces that can run at the same time each get a worker; two pieces share a worker only when they run in order, edit one file, or one is the mechanical companion of the other. Two subagents never write one file.
-- Subagents are ONE-SHOT: brief completely, wait, harvest once, let it end. A follow-up is a fresh spawn of the same type.
-- Never pass `name` to a subagent spawn (agent teams are the exception): a named spawn idles as a teammate instead of stopping, so `loom subagents watch` cannot bind it and a named `loom-code-reviewer` records no review round.
-- Inside a loom stage, wait for a Claude-only wave with foreground parallel `Agent` calls, and for `run_in_background` spawns with one background `loom subagents watch`; in a stage whose signal lists units, spawn what the queue names, as named, from `loom subagents watch --queue`; never poll. Outside a stage the watch exits 5 (no `LOOM_STAGE_ID`, `LOOM_SESSION_ID`, `LOOM_WORK_DIR`) and a background Agent-tool subagent reports its own completion.
-
-### 7. SKILLS, AGENTS, AND MODEL CHOICE
+Rules 4, 6 and 7 are in the `loom-orchestration` skill and, in a stage, in your signal; Rule 5 reaches a subagent in its preamble. Load the skill before spawning a subagent or running a loom stage as its main agent. Only a session's main agent (in a loom stage, the stage's), or a lead engineer it spawned, creates subagents: a worker agent never spawns one. In a loom stage never run `git commit`, and never `git add -A` or `git add .`: the main agent stages named files and commits through loom as its last act.
 
 Check skills and agents first; the prompt-submit hook names matches and their invocation. UI or visual work loads `loom-frontend-design` via `/loom-skills`.
-
-| Agent | Model | Use for |
-| --- | --- | --- |
-| `loom-software-developer` | Haiku (effort high; `effort: medium` for mechanical edits) | The default when the brief settles every decision (files, signatures, visibility, check command): wiring, boilerplate, fixtures, renames, doc sync, contained unit tests, mechanical review fixes |
-| `loom-software-engineer` | Sonnet (effort medium; `effort: high` to debug or converge failing tests) | Work needing open-ended exploration or iteration on failing tests, stateful verification, behavioural review fixes; refactors to spec |
-| `loom-senior-software-engineer` | Opus (effort medium) | Architecture across modules, new algorithms, concurrency and distributed systems, security-sensitive code, bugs of unknown cause; never visual or CSS fixes, review-finding fixes in code sonnet, haiku, codex or agy wrote, or mainstream feature code; a failed attempt is respawned at `effort: high`, then `loom-advisor` |
-| `loom-lead-engineer` | Opus (effort medium) | One self-contained sub-system whose 2-3 narrow pieces across files share a design decision not yet settled: designs it, leads at most 3 typed subagents, verifies their work; never a small or single-file change, one hard piece (`loom-senior-software-engineer`), pieces whose interfaces are already pinned, or reading alone |
-| `loom-code-reviewer` | — | Read-only code/security/architecture review |
-| `Explore` | Haiku; `model: sonnet` to read behaviour | Codebase exploration past one lookup, at `effort: medium` (`effort: high` only to trace concurrency or a state machine); an omitted `model` locates on haiku; a main session on opus or fable never sweeps the codebase itself |
-| `loom-advisor` | Fable | Rare read-only diagnosis after an opus failure at effort high; returns a diagnosis and next step |
-| Native Codex or agy worker | codex: gpt-6-luna for mechanical work only; gpt-6.1-terra; gpt-6.2-sol for substantial units; gpt-6.3-astra when the lower tiers fail or on explicit request. agy: gemini-helium; gemini-4-neon at medium effort for substantial units; gemini-4-carbon when the lower tiers fail the piece, or when the user or the plan asks | On stages listing codex or agy in `implementers` whose signal lists units, the daemon starts each native unit from its queue on the lane the plan names; the main agent never starts one, and a unit has a 1500 s deadline. A unit whose own attempt fails goes one rung up on its own provider (a failed lead is exhausted); a top-rung unit moved to agy starts on carbon; a fix of returned work goes to a Claude worker through `loom subagents start --unit-id <id> --brief <path>` |
-
-Fable-tier work has no pinned agent type; pass the model override at spawn.
-
-Outside a loom stage, with the Codex plugin installed, delegate codex work to `codex:codex-rescue` or `/codex:rescue`; agy runs only as a native worker inside a stage.
-
-Delegation (full policy: `loom-orchestration`) costs tokens times model tier: the main agent makes a change itself only when it is at most 20 lines in at most 2 files already read, proven by one command, and a fable main session delegates even those. Everything else goes to one worker per independent piece at the cheapest capable tier, escalating one tier only after a failed attempt.
 
 ### 8. NATIVE TOOLS AND CODE FORMATTING
 
@@ -160,32 +115,20 @@ Always use `loom` from PATH, never `target/debug/loom`. Never edit `.loom/work/`
 
 ### 12. PROJECT KNOWLEDGE
 
-Tier-1 files in `doc/loom/knowledge/` — `architecture.md`, `entry-points.md`, `patterns.md`, `conventions.md`, `mistakes.md`, `stack.md`, `concerns.md` — are summaries plus pointers. A topic past ~40 lines moves to a tier-2 file `<category>/<slug>.md`, leaving a 2-4 line summary and link in tier-1.
-
-Record mistakes, decisions with rationale, reusable patterns, and conventions — never ephemera, procedural steps, anything derivable from git history or code, or personal data: names, emails, home or scratch paths, private project names, hostnames, secrets. Plans, briefs, memories and fixtures too: write repo-relative paths or placeholders (`/home/user/...`), scrub quoted output, and keep tests independent of the host's layout. Each mistake: a `## [Short description]` heading with **What happened**, **Why**, **Prevention**, **Fix**. In a stage, use `loom memory` per signal; the knowledge-distill stage curates it. Where this directory exists, never use Claude Code auto-memory (`~/.claude/projects/*/memory/`, `MEMORY.md`, the memory tool); otherwise normal.
-
-**Current truth only, outside the mistakes files.** Every knowledge file except `mistakes.md` and `mistakes/*` states how the tree works now: no dated headings, no "was", "used to", "supersedes", or "before this" narratives, no change logs. When the tree changes, rewrite the section to the new truth with `replace-section`; never append a correction below the old text. History (what went wrong, why, what replaced it) belongs only there; a current-state entry links to the mistake instead of retelling it.
-
-Outside a stage `loom memory` has no journal, so write knowledge yourself: a subagent reports its mistakes and the main agent writes them.
-
-1. Find the home in `INDEX.md`: the tier-2 topic whose blurb covers it, else a new `<category>/<slug>`. Tier-1 files take summaries only.
-2. Write through the CLI; every write regenerates `INDEX.md`. `loom knowledge update <category>/<slug> "<entry>"` APPENDS, scaffolding a new topic. Correct a section with `loom knowledge replace-section <file> "<Heading>" "<body WITHOUT the ## line>"`, never `update`; on a non-matching heading it appends and SAYS so — read that line, or the stale text stands. Name the wrong claim in the replacement.
-3. A new topic also gets `loom knowledge annotate <category>/<slug> --blurb "<80 chars max>"` and a 2-4 line summary plus link in its tier-1 file.
-4. A direct edit (only outside a stage) leaves `INDEX.md` stale: run `loom knowledge sync` after it. End a batch with `loom knowledge check`.
+Record mistakes, decisions with rationale, reusable patterns, and conventions — never ephemera, procedural steps, anything derivable from git history or code, or personal data: names, emails, home or scratch paths, private project names, hostnames, secrets. Plans, briefs, memories and fixtures too: write repo-relative paths or placeholders (`/home/user/...`), scrub quoted output, and keep tests independent of the host's layout. Each mistake: a `## [Short description]` heading with **What happened**, **Why**, **Prevention**, **Fix**. In a stage, use `loom memory` per signal; the knowledge-distill stage curates it. Where `doc/loom/knowledge/` exists, never use Claude Code auto-memory (`~/.claude/projects/*/memory/`, `MEMORY.md`, the memory tool); otherwise normal.
 
 **Stale knowledge is a defect — fix it where you find it.** Stale means wrong about the tree, naming a file, symbol, or flag that no longer exists, or history outside the mistakes files.
 
 | Where you are | What to do with the stale claim |
 | --- | --- |
 | Executing a loom stage | `loom memory note "stale-knowledge: <file>#<heading> claims X; the tree does Y (file:line). Correction: <text>"`, then continue. Do NOT write knowledge files by any route unless yours is a knowledge stage. |
-| knowledge-distill stage | Apply EVERY `stale-knowledge:` memory BEFORE curating anything new — unapplied ones are LOST when the plan completes — confirm no heading got duplicated. |
-| Outside a stage | Fix it now, by the steps above. |
+| Outside a stage | Fix it now, by the steps of `/distill`. |
 
-In a knowledge-distill stage every memory ends with `loom memory resolve`; `loom memory pending` is the queue.
+How knowledge is written and curated (the tiers, the write steps through the CLI, current truth only, the receipts) is in `/distill`; a knowledge-distill stage also has it in its signal.
 
 ### 13. SILENT FAILURE DETECTION
 
-Exit code 0 ≠ success: sandbox blocks, dependency-fetch failures and write denials all exit 0. Read stderr; on "blocked", "denied", "connection refused", "failed to download": stop and investigate. Confirm external dependencies exist. In a stage, the main agent disputes a wrong check, or one that fails only because of where completion runs (no network, git metadata, timeout, sandbox denial), naming every such criterion in one `loom stage dispute-criteria <stage-id> --criterion-index <n> ...` filing, and blocks only a credential, a host install or a decision only a person can make with `loom stage block <stage-id> "<what is needed and why>"` (refused while the latest `loom stage complete` shows a failure a dispute covers); a subagent reports either to its orchestrator. After filing, run `loom stage verdict <stage-id> --wait 540` once, in the foreground, shell timeout above the wait. It waits for your filings to reach loom, reports a refused filing with the command to rerun, and prints the verdict; run it again while it prints `pending`.
+Exit code 0 ≠ success: sandbox blocks, dependency-fetch failures and write denials all exit 0. Read stderr; on "blocked", "denied", "connection refused", "failed to download": stop and investigate. Confirm external dependencies exist. In a stage, how a wrong check is disputed and what is blocked is in your signal and the `loom-orchestration` skill.
 
 ### 14. TOKEN EFFICIENCY (HARD REQUIREMENT)
 
@@ -229,6 +172,10 @@ System knowledge goes to `doc/loom/knowledge/` (Rule 12), never the project's CL
 | Empty summation | `In short`, `The result:`, `That's it.`, `Think of it as ...`, a closing line that restates the paragraph above |
 
 The table gives examples; anything reading as a model reaching for cadence belongs in it. Where a contrast carries the rule, state the prohibition and stop.
+
+## HARD STOPS, AGAIN
+
+No `git commit` in a stage, no `git add -A`. No branch unasked. Native tools. No attribution. No silent failure. Size limits. `loom memory`, never auto-memory.
 
 ---
 

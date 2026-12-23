@@ -57,11 +57,7 @@ pub(super) fn append_no_verify_block(content: &mut String) {
 /// spawned Task-tool subagent gets the rule even when it never receives the
 /// preamble the SubagentStart hook delivers. This is BLOCK-D: byte-identical to the
 /// matching bullet list in `loom-hooks/_subagent-preamble.txt`, pinned together
-/// by `tests_doctrine.rs`. Written against the
-/// two 2026-08-31 failures it replaces: five subagents that confabulated a
-/// ceiling nobody reported, and a main-agent handoff that fired at 15% of its
-/// real budget - both root-caused to agents inferring a ceiling instead of
-/// waiting for the hook's literal report.
+/// by `tests_doctrine.rs`.
 pub(super) fn append_subagent_ceiling_block(content: &mut String) {
     content.push_str("Also paste the ceiling rule:\n\n");
     content.push_str("CONTEXT CEILING - HOOK-REPORTED ONLY:\n");

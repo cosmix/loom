@@ -1,8 +1,7 @@
 //! Pins the commit-timing doctrine (`append_commit_timing_rules`, `helpers.rs`):
 //! commits are the ORCHESTRATOR's, made at completion after verification or
-//! before filing a block or dispute. The doctrine is shared across prefixes and
-//! `CLAUDE.md.template`; these tests pin the sentinel phrases across every
-//! surface so a reword in one place cannot silently drift from the others.
+//! before filing a block or dispute. The stable prefixes and orchestration
+//! skill share the doctrine.
 
 use std::fs;
 
@@ -15,7 +14,9 @@ use super::super::cache::{
 use super::super::format::format_signal_content;
 use super::super::generate::generate_signal_with_metrics;
 use super::super::merge::format_merge_signal_content;
-use super::super::test_prose::{stable_prefix_generators, CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
+use super::super::test_prose::{
+    collapse_whitespace, stable_prefix_generators, CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL,
+};
 use super::{create_test_session, create_test_stage, create_test_worktree};
 
 #[test]
@@ -40,8 +41,12 @@ fn commit_timing_doctrine_present_in_all_stable_prefixes() {
             prefix.contains(exception),
             "{name} must state the filing exception"
         );
-        assert!(CLAUDE_MD_TEMPLATE.contains(exception));
     }
+    let skill = collapse_whitespace(ORCHESTRATION_SKILL);
+    assert!(
+        skill.contains("Commit before filing a block or dispute when the stage cannot finish."),
+        "the orchestration skill must state the filing exception"
+    );
 }
 
 #[test]
@@ -71,29 +76,22 @@ fn code_prefixes_gate_commits_on_the_adversarial_review() {
 }
 
 #[test]
-fn commit_timing_sentinels_agree_with_claude_md_template() {
+fn commit_timing_sentinels_live_in_the_orchestration_skill() {
     assert!(
-        CLAUDE_MD_TEMPLATE.contains("ONLY as the final step of the stage"),
-        "CLAUDE.md.template must frame commits as ONLY the final step of the stage"
+        ORCHESTRATION_SKILL.contains("## Rule 4 — Commit and complete"),
+        "the orchestration skill must carry the commit rule heading"
     );
     assert!(
-        CLAUDE_MD_TEMPLATE.contains("never mid-stage"),
-        "CLAUDE.md.template must forbid mid-stage commits"
-    );
-    assert!(
-        CLAUDE_MD_TEMPLATE.contains("When to commit — at exit."),
-        "CLAUDE.md.template's Rule 4 must carry the When-to-commit header"
+        ORCHESTRATION_SKILL
+            .contains("For completion, commits happen ONLY as the final step of the stage."),
+        "the orchestration skill must reserve the completion commit for the final step"
     );
 
     let sentinel = "commits happen ONLY as the final step of the stage";
-    let occurrences = CLAUDE_MD_TEMPLATE.matches(sentinel).count();
+    let occurrences = ORCHESTRATION_SKILL.matches(sentinel).count();
     assert_eq!(
         occurrences, 1,
-        "hard stop 3's commit-timing sentence must appear exactly once in \
-         CLAUDE.md.template, in Rule 4's body - this test does not care which \
-         section carries it, only that there is exactly one copy: 0 means the \
-         sentence was dropped from Rule 4, 2+ means the verbatim hard-stops \
-         recap this stage deleted has been reintroduced; found {occurrences}"
+        "the orchestration skill must state the final-step rule once"
     );
 }
 
@@ -262,7 +260,6 @@ fn commit_command_doctrine_is_on_every_surface() {
         .into_iter()
         .map(|(name, generator)| (name, generator()))
         .collect();
-    surfaces.push(("CLAUDE.md.template", CLAUDE_MD_TEMPLATE.to_string()));
     surfaces.push(("loom-orchestration skill", ORCHESTRATION_SKILL.to_string()));
 
     for (name, text) in &surfaces {
@@ -270,6 +267,10 @@ fn commit_command_doctrine_is_on_every_surface() {
             assert!(text.contains(needle), "{name} must carry `{needle}`");
         }
     }
+    assert!(
+        ORCHESTRATION_SKILL.contains("--criterion-index <n>"),
+        "a knowledge stage signal has no exit block: the skill must carry the dispute rule"
+    );
 }
 
 #[test]

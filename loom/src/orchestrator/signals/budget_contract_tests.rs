@@ -1,6 +1,5 @@
-//! Contracts for the `## Model Budget` signal section: stale or failed quota
-//! readings are never printed as current, and a pressed provider prints its
-//! usage and no routing line.
+//! Quota output for `loom usage --quota` includes only fresh, successful readings.
+//! A provider under pressure still reports its usage.
 
 use super::format::budget::format_model_budget_section;
 use crate::quota::{ProviderQuota, QuotaSnapshot, QuotaWindow, WindowKind};

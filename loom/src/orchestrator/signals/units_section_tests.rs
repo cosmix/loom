@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use super::*;
 use crate::models::stage::{Implementer, Implementers, Lane, StageType, UnitFacts};
 use crate::orchestrator::signals::recovery_sections::push_semi_stable;
+use crate::orchestrator::signals::test_prose::ORCHESTRATION_SKILL;
 use crate::orchestrator::signals::types::EmbeddedContext;
 use crate::unit_claims::{save, ClaimState, UnitClaim};
 
@@ -146,6 +147,13 @@ fn a_held_unit_lists_its_failure_and_amend_command() {
             && !out.contains("one worker per unit"),
         "{out}"
     );
+    assert!(
+        out.contains("\"In a daemon-run stage\" of the loom-orchestration skill has the exits"),
+        "{out}"
+    );
+    assert!(ORCHESTRATION_SKILL
+        .lines()
+        .any(|line| line == "## In a daemon-run stage"));
     for needle in [
         "## Units",
         "`u-py` (held)",

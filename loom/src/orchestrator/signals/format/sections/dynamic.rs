@@ -5,8 +5,8 @@ use crate::models::session::Session;
 use crate::models::stage::Stage;
 use crate::models::worktree::Worktree;
 use crate::orchestrator::signals::format::{
-    budget::push_model_budget, dependency_section::format_dependency_sections,
-    helpers::format_structured_handoff, section_boxes::append_execution_path_box,
+    dependency_section::format_dependency_sections, helpers::format_structured_handoff,
+    section_boxes::append_execution_path_box,
 };
 use crate::orchestrator::signals::section_formatters::push_assignment;
 use crate::orchestrator::signals::types::{DependencyStatus, EmbeddedContext};
@@ -47,8 +47,6 @@ pub(in crate::orchestrator::signals::format) fn format_dynamic_section(
         content.push_str(findings);
         content.push_str("\n\n");
     }
-
-    push_model_budget(embedded_context.model_budget.as_deref(), &mut content);
 
     push_assignment(&mut content, stage);
     content.push_str(&format_dependency_sections(dependencies_status));

@@ -1,10 +1,8 @@
-//! Contracts for the agy lane on the guidance surfaces. The template names its tiers
-//! and the fix request command. The lead engineer leaves native starts to the daemon.
+//! Contracts for the agy lane and fix requests in the orchestration skill.
+//! The lead engineer leaves native starts to the daemon.
 //! The plan-writer and README describe agy with no default lane.
 
-use super::test_prose::{
-    collapse_whitespace, CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL, PLAN_WRITER_SKILL,
-};
+use super::test_prose::{collapse_whitespace, ORCHESTRATION_SKILL, PLAN_WRITER_SKILL};
 use crate::agy::{AGY_MODEL_CARBON, AGY_MODEL_HELIUM, AGY_MODEL_NEON};
 
 const LEAD_ENGINEER_AGENT: &str = include_str!("../../../../agents/loom-lead-engineer.md");
@@ -23,17 +21,10 @@ fn assert_contains_all(surface: &str, text: &str, needles: &[&str]) {
 
 #[test]
 fn doctrine_names_the_agy_lane() {
-    let models = [AGY_MODEL_HELIUM, AGY_MODEL_NEON, AGY_MODEL_CARBON];
-    assert_contains_all("CLAUDE.md.template", CLAUDE_MD_TEMPLATE, &models);
-    assert_contains_all(
-        "CLAUDE.md.template",
-        CLAUDE_MD_TEMPLATE,
-        &["loom subagents start --unit-id"],
-    );
     assert_contains_all(
         "skills/loom-orchestration/SKILL.md",
         ORCHESTRATION_SKILL,
-        &[AGY_MODEL_HELIUM],
+        &[AGY_MODEL_HELIUM, "loom subagents start --unit-id"],
     );
     assert_contains_all(
         "agents/loom-lead-engineer.md",
@@ -51,6 +42,8 @@ fn plan_writer_teaches_agy_tiers() {
             "references/agy-implementers.md",
             "`agy helium`",
             "`agy neon`",
+            AGY_MODEL_NEON,
+            AGY_MODEL_CARBON,
             "no lane is first or default",
         ],
     );

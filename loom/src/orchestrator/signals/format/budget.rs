@@ -26,7 +26,7 @@ fn append_provider(out: &mut String, name: &str, provider: Option<&ProviderQuota
     }
 }
 
-/// The `## Model Budget` section: one line per provider with a fresh reading, or None when no provider has one.
+/// One line per provider with a fresh quota reading for `loom usage --quota`.
 pub(crate) fn format_model_budget_section(quota: &QuotaSnapshot, now: i64) -> Option<String> {
     let claude = pressure::fresh(quota.claude.as_ref(), now);
     let codex = pressure::fresh(quota.codex.as_ref(), now);
@@ -46,13 +46,6 @@ pub(crate) fn current_model_budget(work_dir: &Path) -> Option<String> {
         &quota::read_snapshot(work_dir),
         chrono::Utc::now().timestamp(),
     )
-}
-
-pub(crate) fn push_model_budget(budget: Option<&str>, out: &mut String) {
-    if let Some(budget) = budget {
-        out.push_str(budget);
-        out.push_str("\n\n");
-    }
 }
 
 #[cfg(test)]

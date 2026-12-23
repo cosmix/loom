@@ -13,7 +13,7 @@ const MAX_REASON_BYTES: usize = 1024;
 
 const INTRO: &str = "The units below are listed for orientation. The daemon's queue decides when \
 each one starts, on which provider and rung: spawn what the queue names, as named \
-(`loom subagents watch --queue`; Rule 6 of the loom-orchestration skill has the exits). You never \
+(`loom subagents watch --queue`; \"In a daemon-run stage\" of the loom-orchestration skill has the exits). You never \
 pick a tier, a provider or a number of workers. After the watch exits 7 you spawn each re-review \
 yourself, briefed from `loom stage review status`.\n\n\
 A held unit failed its claim check at stage start: nothing starts it until an amendment releases \

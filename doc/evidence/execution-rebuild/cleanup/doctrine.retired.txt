@@ -1,0 +1,58 @@
+≤~6 worker tasks
+Mix lanes under ONE ownership table
+After each wave of workers returns
+While other units are being written, a finished unit may get a scoped review
+In the first round, spawn the reviewers in the same message as the logic probe
+A worker proves its work with its
+Delegate exploration to `Explore` subagents
+Spawn only `Explore`, by agent type
+Never spawn an implementer type
+Brief each one narrowly
+and Agent only for read-only `Explore` subagents
+A plan states a subagent effort only in a stage description that pins worker tiers
+brief and respawn at haiku
+and the waiting protocol:
+tier its hardest finding needs
+the stage agent still runs the gate, the review loop and the commit
+Direct the stage agent to a `loom-lead-engineer`
+keeps the gate, the review loop and the commit
+that stays long (3600) so one background watch covers
+spawn a Claude-only wave as foreground parallel
+ESCALATION RULE: a failure against clear acceptance moves the task up one tier
+it now feeds the orchestrator's decomposition
+Spawn ONE loom-software-developer (haiku) subagent
+Foreground parallel `Agent` calls in one message
+Spawn workers BY AGENT TYPE: inside a stage
+it is read once review is clean
+then read the gate (`loom check <stage-id>` and `--static`), commit and complete
+A Claude-only wave runs as foreground parallel
+The orchestrator decomposes the work, hands each subagent full context
+Everything larger goes to the cheapest subagent that can do it, spawned by agent type
+Route visual or CSS fixes and mainstream feature code to a cheaper tier. Review fixes return to the Sonnet or Haiku tier that wrote the code
+Respawn a failed Opus attempt at `effort: high` with every attempt in the brief
+It is also the coordinator of a 2-level hierarchy (spawned with `model: sonnet`
+push_model_budget
+EmbeddedContext::model_budget
+tests_model_budget
+loom/src/orchestrator/signals/tests_model_budget.rs
+write_fresh_quota
+assert_before_assignment
+stage_signal_gates_budget_on_fresh_cache
+recovery_signal_gates_budget_on_fresh_cache
+knowledge_and_contract_signals_never_carry_the_budget
+agy_quota_reaches_the_stage_signal
+Contracts for the `## Model Budget` signal section
+The gate waits until review is clean and no one is editing
+The gate then passed on the complete tree
+for the stage diff, with the model and effort
+While other units are still being written, a finished unit may get a scoped review
+Start your units now; do not wait for the writer.
+Start your work now; do not wait for the writer.
+runs the contracts once review is clean
+In a stage whose signal lists units, the queue watch
+run again after each batch
+for the large fan-out this stage was designed for; scale agent count to the work.
+ceiling nobody reported, and a main-agent handoff
+A signal's `## Model Budget` section shows each provider's fresh quota windows and directs nothing.
+A stage signal's `## Model Budget` section shows
+which stays the stage's main agent's job (full compile/test/lint)

@@ -176,6 +176,8 @@ fn test_knowledge_distill_stable_prefix_contains_required_sections() {
     // prefix must state the regeneration is automatic.
     assert!(prefix.contains("regenerated automatically on every `loom knowledge update`"));
     assert!(prefix.contains("there is NO index step to run"));
+    assert!(prefix.contains("loom knowledge annotate"));
+    assert!(prefix.contains("loom knowledge check"));
     assert!(prefix.contains("Tier routing"));
     // Pins the fact that this prefix never calls append_no_verify_block,
     // so it must not carry the implementation-stage no-verify rule.

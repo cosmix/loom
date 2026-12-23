@@ -104,14 +104,8 @@ fn append_unfrozen_contracts(content: &mut String, stage: &Stage) {
     if !stage.harness.is_empty() {
         content.push_str(&format!("\nHarness globs: {}.\n", harness_globs(stage)));
     }
-    let start = if stage.has_unit_queue() {
-        "your units"
-    } else {
-        "your work"
-    };
     content.push_str(&format!(
-        "\n- Start {start} now; do not wait for the writer.\n\
-         - Never write a contract file or a path under the stage's harness globs: before the \
+        "\n- Never write a contract file or a path under the stage's harness globs: before the \
          freeze a commit that touches one is refused, and after it one that changes a frozen \
          file is. Commit the unchanged frozen files with your work.\n\
          - Until the freeze `loom check {id}` names the contract writer and starts nothing, \
@@ -147,8 +141,8 @@ fn append_frozen_contract_commands(content: &mut String, id: &str) {
          the daemon writes it into the worktree, uncommitted: stage it with `git add` and commit \
          it. It is then an intact frozen file, \
          not due for review while the latest unscoped review round is on the current merge base.\n\
-         - The gate's `loom check {id}` runs the contracts once review is clean (`--contracts` \
-         runs them alone). A contract that fails there for a reason no implementation can \
+         - The gate runs the contracts. `loom check {id} --contracts` runs them alone. A contract \
+         that fails there for a reason no implementation can \
          change is disputed at once with a replacement that checks the same scenario in a form \
          that runs under confinement, trialled and filed as above.\n"
     ));

@@ -21,13 +21,13 @@ use crate::skills::SkillMatch;
 const RECORDED: &[(&str, usize, &str)] = &[
     (
         "standard semi-stable",
-        4869,
-        "51bf540931c4169ca9e73581d30fed3b9a95f64190554ad7362e64cb8ba8129d",
+        4649,
+        "3b37643355f265fb53070fd13d50dca27e660d37d1329cc3940183cceeffbaff",
     ),
     (
         "standard dynamic",
-        3206,
-        "6dc9b693a34d366355be9b84f2f5faf6f33201494c1bf8f02d0e25aaa43173a4",
+        3171,
+        "9aaf5573a7a93a3534a66f19f13bf31a0421d90c76d1c556ba351b8deb07f855",
     ),
     (
         "standard recitation",
@@ -41,8 +41,8 @@ const RECORDED: &[(&str, usize, &str)] = &[
     ),
     (
         "distill dynamic",
-        2371,
-        "c976b881099d95c13069c24372d5fa0b0791eb47e38f6e9ba93ba2407edf0d26",
+        2336,
+        "a45300b13544b3ea1f8e61b4a62c6549c713560211bd280740d8f0e2d17c3a20",
     ),
     (
         "distill recitation",
@@ -56,8 +56,8 @@ const RECORDED: &[(&str, usize, &str)] = &[
     ),
     (
         "knowledge dynamic",
-        2675,
-        "424d6c2fd68cedd48dfa25bcc7f6b5c644833cc2f7bb9dae4cbd0167664abcb7",
+        2640,
+        "3b5fe13f7f412ba1337aba8c40c81eb7461da75d00697de5bdd9717fd051d523",
     ),
     (
         "knowledge recitation",
@@ -71,7 +71,6 @@ fn shared_context() -> EmbeddedContext {
         plan_overview: Some("Plan overview </plan-overview> with a closer".to_string()),
         cross_stage_summary: Some("## Cross-Stage Changes\n\n- stage-0 touched src/a.rs".into()),
         dependency_findings: Some("## Dependency Findings\n\n- stage-0: a finding".to_string()),
-        model_budget: Some("## Model Budget\n\n- opus: 40% left".to_string()),
         memory_content: Some("- note: the parser keeps order\n".to_string()),
         context_tokens: Some(41_000),
         context_ceiling_tokens: Some(120_000),

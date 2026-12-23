@@ -5,8 +5,7 @@
 
 use super::format::format_codex_implementers_section;
 use super::test_prose::{
-    collapse_whitespace, CLAUDE_MD_TEMPLATE, CODE_REVIEWER_AGENT, ORCHESTRATION_SKILL,
-    PLAN_WRITER_SKILL,
+    collapse_whitespace, CODE_REVIEWER_AGENT, ORCHESTRATION_SKILL, PLAN_WRITER_SKILL,
 };
 use crate::codex::CodexLane;
 use crate::models::stage::{Implementer, Implementers};
@@ -88,7 +87,6 @@ fn lead_engineer_is_an_opus_orchestrator_of_a_small_team() {
 #[test]
 fn routing_surfaces_name_the_lead_engineer() {
     for (label, text) in [
-        ("CLAUDE.md.template", CLAUDE_MD_TEMPLATE),
         ("skills/loom-orchestration/SKILL.md", ORCHESTRATION_SKILL),
         ("skills/loom-plan-writer/SKILL.md", PLAN_WRITER_SKILL),
     ] {
@@ -98,8 +96,12 @@ fn routing_surfaces_name_the_lead_engineer() {
         );
     }
     assert!(
-        CLAUDE_MD_TEMPLATE.contains("| `loom-lead-engineer` | Opus (effort medium) |"),
-        "CLAUDE.md.template Rule 7 must carry the lead's table row"
+        ORCHESTRATION_SKILL.lines().any(|line| {
+            line.starts_with("| **Lead engineer** |")
+                && line.contains("share a design decision")
+                && line.contains("| +1 opus spawn |")
+        }),
+        "the orchestration skill's Rule 6 must carry the lead's routing row"
     );
 }
 

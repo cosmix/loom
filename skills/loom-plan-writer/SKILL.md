@@ -31,7 +31,7 @@ triggers:
 
 A loom plan is a DAG of stages loom runs in isolated git worktrees, parallel first through subagents within a stage, second through concurrent stages. It is only as good as its CLAIMS about the code are TRUE and its verification PROVES them.
 
-Where other doctrine already governs something, this skill points at it: subagent shapes, preambles and waiting live in the `loom-orchestration` skill (`## Rule 6 — Subagents`, `## Rule 7 — Model allocation`; the subagent preamble itself is `loom-hooks/_subagent-preamble.txt`, CLAUDE.md Rule 5); memory routing and branch discipline in CLAUDE.md Rules 12, 18 and 9b.
+For delegation, see `### Rule 6 — Subagents` and `### Rule 7 — Model allocation` under **Outside a daemon-run stage** in `loom-orchestration`. The subagent preamble is `loom-hooks/_subagent-preamble.txt`. CLAUDE.md Rules 12, 18 and 9b cover memory and branch discipline.
 
 **Two rules dominate everything below:**
 
@@ -161,7 +161,7 @@ When the plan comes from a metaplan entry, the entry's `Covers:` line and the pl
 
 > ⚠️ **A stage OMITS `model` and `reasoning_effort` by default**, so the stage type's configured default applies. `standard` and `knowledge-distill` default to sonnet, `knowledge` and `integration-verify` to opus. Default effort is `medium` (`standard`, `knowledge`, `knowledge-distill`) and `high` (`integration-verify`), configurable per stage type in `[models]` of `~/.loom/config.toml` or `.loom/work/config.toml`. Set either field only as a DELIBERATE OVERRIDE, and say why in the stage description. A unit's `lane` sets its worker's tier; a spawn outside the units picks its tier then (orchestration Rule 7).
 
-The executable allocation policy belongs to `../loom-orchestration/SKILL.md#rule-7--model-allocation`. Apply it when selecting worker tiers, and quote applicable rules in each dispatch brief so the worker has self-contained instructions. Subagent effort follows Rule 7: opus runs at medium and moves to high only after a failed attempt. A plan states a subagent effort only in a stage description that pins worker tiers. The stage `reasoning_effort` field above is a different setting.
+Select each unit's lane using the rubric below and quote applicable rules in its brief. For manual tier allocation, see orchestration [Rule 7](../loom-orchestration/SKILL.md#rule-7--model-allocation). Stage `reasoning_effort` applies to the main session.
 
 **Sizing rubric — one worker per independent piece.** About 400,000 tokens is a Claude worker ceiling, not a target. Measured sonnet workers peak at a median of 86,000. A spawn costs about 28,000 tokens of boot and a brief: small beside a stage, and never the reason to make one worker do two independent pieces in turn. Bundle pieces that must run in order, that edit one file, or that are the mechanical companion of another; keep independent pieces in separate workers. Split a worker expected to run past about 30 minutes. Assign implementation to subagents within orchestration Rule 7's small-change rule.
 
@@ -178,15 +178,14 @@ visibility (`pub`, `pub(crate)`, `pub(super)` or the language's equivalent). (2)
 exact edit or the `file:line` pattern to copy, with no design choice left open. (3) The
 scoped check and formatter commands, written out for the project's own tools. (4) A
 self-contained task. Multi-step stateful git, backgrounded servers and browser journeys go
-to `sonnet`. A haiku worker that meets an open decision stops and reports. Complete the
-brief and respawn at haiku.
+to `sonnet`. A haiku worker that meets an open decision stops and reports. Settle the
+brief before assigning the haiku lane.
 
-Route a review round's fixes to ONE worker at the tier its hardest finding needs, using
-`loom-software-developer` when every finding is mechanical, lint, doc or a single assertion
-and `loom-software-engineer` otherwise. A finding in code codex or agy wrote goes to a fix request,
-which starts on sonnet, or on haiku with `--mechanical`.
+Route a review round's fixes to ONE worker. In a stage without a unit queue, use
+`loom-software-developer` for mechanical edits and `loom-software-engineer` for behavioural fixes.
+A queued fix request starts on sonnet, or on haiku with `--mechanical`.
 
-**Stage descriptions carry decomposable detail:** exact file paths, signatures, `file:line` patterns to follow (and which property of the pattern NOT to copy), step-by-step subtasks, integration wiring (`mod.rs`, registry, route), and the error-handling approach. If you cannot write that, go back to Section 1. A stage changing a logic-risk area (listed in the orchestration skill's `references/logic-probe.md`) carries an `INVARIANTS:` line naming the properties the change must preserve. The orchestrator passes that line to the prober and every reviewer, and a supplied invariant is what makes the prober effective. Full text, a worked example, `subagent_timeout_secs` (an idle budget, default 300) and the waiting protocol: `references/stage-sizing.md`.
+**Stage descriptions carry decomposable detail:** exact file paths, signatures, `file:line` patterns to follow (and which property of the pattern NOT to copy), step-by-step subtasks, integration wiring (`mod.rs`, registry, route), and the error-handling approach. If you cannot write that, go back to Section 1. A stage changing a logic-risk area (listed in the orchestration skill's `references/logic-probe.md`) carries an `INVARIANTS:` line naming the properties the change must preserve. The orchestrator passes that line to the prober and every reviewer, and a supplied invariant is what makes the prober effective. Full text, a worked example, `subagent_timeout_secs` (an idle budget, default 300): `references/stage-sizing.md`.
 
 **Frontend and visual work.** A stage that creates or changes anything a person sees (pages, components, styling, layout, dashboards, UI copy, CLI/TUI presentation) declares `loom-frontend-design` in `skills:` and carries this line in its description: `UI WORK: every agent and subagent that writes, fixes or reviews UI code loads loom-frontend-design before starting; one design brief is written first and quoted verbatim into every worker and codex brief.` The description names the design language to keep (theme or token file, component library, a reference screen) or states that the stage sets a new direction, and the stage verifies rendered output at the skill's viewport widths whenever the project can render it.
 
@@ -227,7 +226,7 @@ ONE WORKER PER INDEPENDENT PIECE. Pieces that can run at the same time each get 
 
 A stage whose plan entry carries units is run from the daemon's queue: there an agent team or a Workflow fan-out may read and review, every writer is a unit, and a teammate or fan-out worker that writes is refused by the spawn guard; use a team or ultracode for writers only in a stage with no units. Hierarchies, agent teams, ultracode, and a hierarchical units example: `references/parallelization.md`.
 
-**Lead engineer.** When a stage holds one self-contained sub-system (a component, sub-feature or module group) whose pieces share a design decision not yet settled, so they cannot be briefed separately until someone owns it, and whose work splits into 2-3 narrow pieces across more than one file, the unit's facts mark `risk: open-design`, and the daemon queues it as a lead entry from its first attempt; the stage session spawns it as the queue names it. The lead explores, designs, briefs a team of at most 3 typed subagents and validates their work; the stage agent still runs the gate, the review loop and the commit. In the units block the lead is one unit with `lane: opus`, `risk: open-design` in its `facts` and a `why` that names the open decision, every file of the sub-system in `owns`, and a brief that states the problem, constraints, interfaces to other territories and acceptance, leaving the split to the lead; its team members get no units. Not for a small or single-file change (a worker), one hard piece (`loom-senior-software-engineer`), pieces that share no design decision or whose interfaces the plan already pinned (workers directly), or reading alone (`Explore`). Example and brief contents: `references/authoring-detail.md#lead-engineer-units`.
+**Lead engineer.** When a stage holds one self-contained sub-system (a component, sub-feature or module group) whose pieces share a design decision not yet settled, so they cannot be briefed separately until someone owns it, and whose work splits into 2-3 narrow pieces across more than one file, the unit's facts mark `risk: open-design`, and the daemon queues it as a lead entry from its first attempt; the stage session spawns it as the queue names it. The lead explores, designs, briefs a team of at most 3 typed subagents and validates their work; the stage session owns fixes and the commit. In the units block the lead is one unit with `lane: opus`, `risk: open-design` in its `facts` and a `why` that names the open decision, every file of the sub-system in `owns`, and a brief that states the problem, constraints, interfaces to other territories and acceptance, leaving the split to the lead; its team members get no units. Not for a small or single-file change (a worker), one hard piece (`loom-senior-software-engineer`), pieces that share no design decision or whose interfaces the plan already pinned (workers directly), or reading alone (`Explore`). Example and brief contents: `references/authoring-detail.md#lead-engineer-units`.
 
 ### Subagent file exclusivity (CRITICAL)
 

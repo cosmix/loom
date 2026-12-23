@@ -88,8 +88,6 @@ pub struct EmbeddedContext {
     pub codex_lane: CodexLane,
     /// Native agy availability from `crate::agy::agy_lane()` at context build time.
     pub agy_lane: crate::agy::AgyLane,
-    /// Fresh provider quota windows for this signal; the text directs nothing.
-    pub model_budget: Option<String>,
     /// Per-subagent response budget in seconds, when the stage sets one
     /// explicitly. `None` leaves the built-in default in force and emits
     /// nothing — the signal only spends tokens on a budget the plan chose.

@@ -24,12 +24,12 @@ const REVIEW_ORDER: &str = "**Review order (plan v2):** review comes first and t
 const IV_REVIEW_ORDER_NOTE: &str = "Integration-verify differs in one step: the daemon starts its gate with the session; read its result only once review is clean. After a fix only the checks that failed run. On completion one confirming run executes every check on the final tree unless a run that executed every check already passed on it. Then `--static`, the commit and `loom stage complete`.";
 
 /// The review gate's instruction to run the logic prober once, beside the
-/// first review round.
+/// queued unscoped review (or the first review round in a stage without a queue).
 const LOGIC_PROBE_BULLET: &str = "- Logic probe: when the change touches a logic-risk area \
     (parsing or formats, state machines, trust or permission decisions, check-then-use of one \
     resource, numeric width or boundary rules, concurrency or retries, a rule applied to a sibling \
     case) or the description carries an `INVARIANTS:` line, spawn ONE `loom-logic-prober` BY AGENT \
-    TYPE, without `name`, when the last writing worker returns, in the same message as the first review round; never \
+    TYPE, without `name`, when the last writing worker returns, in the same message as the queued unscoped review (or the first review round in a stage without a queue); never \
     on a re-review. The reviewers do not wait for the probe. Brief it with the changed files, the \
     `INVARIANTS:` line, the acceptance criteria and the build command. Snapshot the files in its \
     scope before it and restore any change it made to them per the orchestration skill's \
@@ -56,7 +56,8 @@ pub(super) fn append_review_gate(content: &mut String, stage: &Stage, work_dir: 
     }
     content.push_str(REVIEW_GATE_INTRO);
     content.push_str(&format!(
-        "- Spawn a `loom-code-reviewer` BY AGENT TYPE, without `name`, for the stage diff, with the model and effort `loom stage review status` prints; the guard refuses a mismatch. \
+        "- Use `loom-code-reviewer` BY AGENT TYPE, without `name`. For a review you start outside \
+         the queue, use the model and effort `loom stage review status` prints. The guard refuses a mismatch. \
          The guard uses `models.code_reviewer_model` (opus by default) for the first round and \
          `models.code_reviewer_followup_model` (sonnet by default) for later rounds after a well-formed round. Only \
          that type is recorded: when it stops, a hook records the `loom-review` block from its \
@@ -73,10 +74,9 @@ pub(super) fn append_review_gate(content: &mut String, stage: &Stage, work_dir: 
          due and the open findings' files; if the stage does not change one of them, run it \
          unscoped. The reviewer reads the callers of what changed. A finding closes when a later \
          round lists its id under `resolved`.\n\
-         - While other units are still being written, a finished unit may get a scoped review: \
-         list its files in the reviewer brief and the reviewer echoes them as `scope:` in its \
-         `loom-review` block. A scoped round covers the files it lists; the gate needs every changed file \
-         covered at its current content and one unscoped round.\n\
+         - A scoped reviewer echoes its files as `scope:` in the `loom-review` block. A scoped round \
+         covers the files it lists. The gate needs every changed file covered at its current \
+         content and one unscoped round.\n\
          - Loom's SubagentStart hook gives every reviewer a `loom-reviewer-brief` section: this stage's \
          current test-integrity events with their lost assertion statements and, in integration-verify, \
          the files the plan changed, the plan's briefs directory and every `consumer_deferred`. Do not \

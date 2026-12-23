@@ -232,11 +232,7 @@ fn contract_writer_works_beside() {
         &v2_section,
         &[concat!("A contract ", "session wrote")],
     );
-    require(
-        "v2_section.rs",
-        &v2_section,
-        &["do not wait for the writer", "works beside you in this"],
-    );
+    require("v2_section.rs", &v2_section, &["works beside you in this"]);
 
     retire(
         "v2-contracts.md",

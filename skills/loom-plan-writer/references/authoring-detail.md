@@ -66,7 +66,7 @@ Use `loom-software-developer` (haiku) for every unit on lane haiku whose brief s
 
 ### Lead engineer units
 
-Direct the stage agent to a `loom-lead-engineer` when all of these hold:
+Specify a lead unit when all of these hold:
 
 - the stage holds a self-contained sub-system (a component, sub-feature or group of modules) behind
   interfaces the plan can state;
@@ -84,8 +84,7 @@ a hierarchy of more than ~6 tasks uses leads as its coordinators (`parallelizati
 
 The lead is one unit on `lane: opus`, never a small or single-file one, whose `facts` carry `risk: open-design` and whose `why` says which design decision is open. Its brief states the problem, the constraints, the interfaces it must
 keep or expose to other units, the acceptance and the focused test command; it names no team split,
-because choosing one is the lead's job. The daemon queues it as a lead entry and the stage agent spawns it as the queue names it; the stage agent
-keeps the gate, the review loop and the commit.
+because choosing one is the lead's job. The daemon queues it as a lead entry and the stage session spawns it as named.
 
 ```yaml
 units:
