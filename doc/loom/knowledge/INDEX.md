@@ -238,7 +238,7 @@
 | [subagent-orchestration](mistakes/subagent-orchestration.md) | Agents | 399 |
 | [tail-and-shape-delivery](mistakes/tail-and-shape-delivery.md) | Stage tail cost and unsafe rerun | 53 |
 | [test-concurrency-and-fixtures](mistakes/test-concurrency-and-fixtures.md) | Races | 396 |
-| [test-sweep-and-fixture-discipline](mistakes/test-sweep-and-fixture-discipline.md) | Test sweeps and fixtures | 400 |
+| [test-sweep-and-fixture-discipline](mistakes/test-sweep-and-fixture-discipline.md) | Test sweeps and fixtures | 398 |
 | [testing-and-lint](mistakes/testing-and-lint.md) |  | 397 |
 | [tests-that-cannot-fail](mistakes/tests-that-cannot-fail.md) |  | 392 |
 | [tmux-backend](mistakes/tmux-backend.md) | tmux | 176 |
