@@ -264,7 +264,7 @@ subagent or worker is editing, a review is running or a finding is open. Order: 
 re-review until clean, gate, commit; a gate failure needing edits goes back through fix and review. Workers
 run their own narrow tests. Gate runs beside fix workers and reviews make workers queue for test slots.
 
-The stage signal states the rule (`orchestrator/signals/helpers.rs::GATE_WAITS_RULE`, in every stage
+The stage signal states the rule (`orchestrator/signals/helpers.rs::GATE_FAILURE_RULE`, in every stage
 prefix). Templates, skills, agents and preambles only avoid contradicting it. The daemon's self-starting
 gate (`orchestrator/core/gate_autorun.rs`) does not wait for review: `host_verify/submit_quiet_writers.rs`
 counts writers only.

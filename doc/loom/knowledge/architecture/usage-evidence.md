@@ -30,7 +30,7 @@ Per-record diagnostics print to stderr through `inline_safe`.
 - **Spawning agent.** `ParentSpawns` sets `Transcript::parent_agent_id` from the sidecar's `parentAgentId`. `sections/agent_tree.rs::SubagentIndex` resolves it within the member's own project directory and session, from every parsed transcript, so a lead with no request in the window still parents its members. `parent_model` compares a member with its parent's first non-synthetic model (kept in `TranscriptDiagnostics::first_model` even when that request predates `--since`; `unknown` when the parent has none) and every other subagent with the main session's model.
 - **Teams.** `agents.teams` (the text report's **Teams** block) has one row per agent with members, and per `loom-lead-engineer` with none, listed when the lead or a member made a request in the window; direct and indirect members count once each, the lead's own requests stay out of the team sum, and rows sort by team S2.
 - **`--stage` filter.** `discovery.rs::filter_stages` matches `ends_with("-worktrees-<stage>")`, so `--stage b` also selects the slug of stage `a-b` ([code-quality-and-hook-debt](../concerns/code-quality-and-hook-debt.md)).
-- **`loom usage --quota`** prints the `## Model Budget` section a stage signal would carry, or a no-data line ([signal-generation.md](signal-generation.md#model-budget-section-formatbudgetrs)); it needs no stage and reads no transcript.
+- **`loom usage --quota`** prints the `## Model Budget` section, or a no-data line ([signal-generation.md](signal-generation.md#model-budget-section-formatbudgetrs)); it needs no stage and reads no transcript.
 
 ## Codex Scope
 
@@ -251,7 +251,7 @@ Claude is polled once per account across every daemon on the machine (`loom/src/
 
 ## Model Budget consumers
 
-The snapshot cache also feeds the signal and the daemon: `orchestrator/signals/format/budget.rs::current_model_budget` reads `quota::read_snapshot`, drops, for each of the three providers in the snapshot (Claude, Codex, agy), a provider whose reading is older than `STALE_AFTER_SECS` (600 s), carries an `error` or has no windows, and renders the `## Model Budget` signal section that `loom usage --quota` also prints. The unit scheduler reads the same readings for placement (`quota/pressure.rs`). Neither reads the history store. Pressure rules: [unit admission](unit-admission.md#placement).
+The snapshot cache feeds `loom usage --quota` and the daemon. `orchestrator/signals/format/budget.rs::current_model_budget` reads `quota::read_snapshot`, drops, for each of the three providers in the snapshot (Claude, Codex, agy), a provider whose reading is older than `STALE_AFTER_SECS` (600 s), carries an `error` or has no windows, and renders the `## Model Budget` section that `loom usage --quota` prints. No stage signal carries it. The unit scheduler reads the same readings for placement (`quota/pressure.rs`). Neither reads the history store. Pressure rules: [unit admission](unit-admission.md#placement).
 
 ## Working-agent series
 

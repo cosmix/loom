@@ -224,7 +224,7 @@ Each criterion runs with the stage's `setup` prefix, from its working directory,
 
 These checks turn plan-authoring mistakes into an error or warning at `loom plan verify` time, before a
 stage session spends tokens on them. All run inside `validation.rs` (`validate` for errors,
-`validate_structural_preflight` for warnings).
+`validate_structural_preflight_with` for warnings).
 
 | Check                | Severity                    | Source                                    | Catches                                                                                                                                                               |
 | -------------------- | --------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -42,7 +42,7 @@ Design: [record of results](../architecture/kept-pass-reuse.md).
 
 ## Doctrine Wording
 
-- `CLAUDE.md.template` and the codex/agy texts mention `gemini-4-carbon` "only on explicit request" in places that also send a failed agy unit up the ladder to carbon.
+- Some doctrine texts mention `gemini-4-carbon` "only on explicit request" in places that also send a failed agy unit up the ladder to carbon.
 - `skills/loom-plan-writer/SKILL.md` Section 9 says "your filings" in third-person prose; `references/v2-contracts.md` Disputes bullet drops the condition that the daemon's rerun of the completion passes.
 - `orchestrator/signals/cache/blocks.rs` attaches "in the same message as the logic probe" to the hand-off instead of the spawn; `skills/loom-orchestration/SKILL.md` joins the review-order block and the `--static` instruction in one run-on sentence.
 - The integration-verify override in `orchestrator/signals/cache.rs` still says later requests hit the pass cache; the results record decides what runs.

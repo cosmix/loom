@@ -1,6 +1,6 @@
 # Retrieval Adoption Delivery
 >
-> Prior tests, fixtures, layering, size pins, guard rows
+> Tests, fixtures, pins, guard rows
 
 ## A Prior Test Compared Scores Across Corpora of Different Sizes
 

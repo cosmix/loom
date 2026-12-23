@@ -42,7 +42,7 @@
 - The native worker guard (`hooks/guard/relay/control_subagents/`) refuses `loom subagents start --help`: the help exemption lives only in the relay guard.
 - The worktree file guard blocks a stage session from reading `skills/loom-orchestration/references/logic-probe.md` under the user's Claude directory, though the signal tells it to follow that file.
 - The settled-completion line (`signals/helpers.rs`) omits the `--static` exception.
-- The environment-failure `dispute-criteria` form (signal and template Rule 13) omits the required `--reason`.
+- The environment-failure `dispute-criteria` form in the stage signal omits the required `--reason`.
 - The queued-filing next step (`dispute_next_step.rs`) says to poll `loom status` and gives no exit when the daemon refuses the spooled filing.
 
 ## Recurrences: Proposed Checks

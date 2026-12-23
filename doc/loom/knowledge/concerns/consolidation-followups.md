@@ -104,8 +104,6 @@ each copy stays are in [canonical-helpers](../patterns/canonical-helpers.md). Pa
 - `handoff/completion/content_inputs.rs:63`: a declaration climbing out of the repository no longer
   marks the in-repo file of that name as a declared input, so it can fall under a completion
   exemption where the old copy checked it. Plan decision A9 chose this.
-- `verify/review/prose_tests.rs:111` compares `behaviour_digest` with the `sha256_hex` it calls; a
-  pinned literal digest would catch an encoding regression.
 
 ## Git Fixture Guard Gaps
 
