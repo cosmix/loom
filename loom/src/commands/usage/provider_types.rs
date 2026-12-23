@@ -252,6 +252,14 @@ provider_diagnostics!(
         /// Execution receipts without stage identity excluded from a stage selection.
         unscoped_execution_receipts,
         selection_unavailable,
+        /// Subagents of the selected native workers without token figures of their own.
+        unreported_child_tokens,
+        /// Rollout rows a subagent replayed from its parent's history, not counted.
+        replayed_child_rows,
+        /// The part of `foreign_codex_rows` written in a selected stage's worktree.
+        unattributed_codex_rows,
+        /// The measured tokens of `unattributed_codex_rows`.
+        unattributed_codex_tokens,
     ]
 );
 

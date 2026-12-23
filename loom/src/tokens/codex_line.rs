@@ -1,6 +1,7 @@
 //! Parse cumulative token counts and metadata from Codex rollout lines.
 
 use crate::tokens::model::{optional_count, TokenUsage};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -15,7 +16,8 @@ pub struct CodexTotals {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CodexLine {
     TokenCount {
-        timestamp: i64,
+        /// The row's own time, at the precision it is stamped with.
+        timestamp: DateTime<Utc>,
         total: CodexTotals,
     },
     TurnContext {
@@ -93,7 +95,7 @@ fn parse_token_count(value: &Value) -> Option<CodexLine> {
         cache_write: optional_count(usage.get("cache_write_input_tokens"))?,
         output: usage["output_tokens"].as_u64()?,
     };
-    let timestamp = crate::utils::parse_rfc3339_utc(value["timestamp"].as_str()?)?.timestamp();
+    let timestamp = crate::utils::parse_rfc3339_utc(value["timestamp"].as_str()?)?;
     Some(CodexLine::TokenCount { timestamp, total })
 }
 

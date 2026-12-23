@@ -78,6 +78,9 @@ fn foreign_exact_copy_cannot_suppress_selected_response() -> Result<()> {
         threads: ["selected".to_owned()].into_iter().collect(),
         in_window: Default::default(),
         ambiguous: 0,
+        not_before: Default::default(),
+        unreported_children: 0,
+        stages: Default::default(),
     };
     let mut normalized = normalize_unclassified(&[foreign, selected], &range(), &scope);
     super::super::codex_scope::apply(&scope, &mut normalized.rows);
@@ -102,6 +105,9 @@ fn malformed_foreign_file_does_not_damage_selected_diagnostics() -> Result<()> {
         threads: ["selected".to_owned()].into_iter().collect(),
         in_window: Default::default(),
         ambiguous: 0,
+        not_before: Default::default(),
+        unreported_children: 0,
+        stages: Default::default(),
     };
     let normalized = normalize_unclassified(&[foreign, selected], &range(), &scope);
     assert_eq!(normalized.diagnostics.malformed_rows, 0);
@@ -134,6 +140,68 @@ fn differing_session_meta_thread_ids_mark_file_rows_conflicting() -> Result<()> 
 
     assert!(row.codex_thread_id.is_none());
     assert!(row.codex_thread_conflict);
+    Ok(())
+}
+
+/// A child's first row; `origin` is its `forked_from_id`.
+// shape of Codex 0.179.0, values constructed
+fn child_meta(id: &str, origin: Value) -> Value {
+    json!({"type": "session_meta", "payload": {
+        "id": id, "session_id": "thread-a", "forked_from_id": origin}})
+}
+
+#[test]
+fn a_forked_childs_rows_keep_its_thread() -> Result<()> {
+    let (_root, path) = write(&[
+        child_meta("thread-a-c", json!("thread-a")),
+        session_meta("thread-a"),
+        direct("response-1", 100, 40, 20),
+    ])?;
+
+    let normalized = normalize(&[path], &range());
+    let row = &normalized.rows[0];
+
+    assert_eq!(row.codex_thread_id.as_deref(), Some("thread-a-c"));
+    assert!(!row.codex_thread_conflict);
+    Ok(())
+}
+
+#[test]
+fn a_fork_of_a_fork_keeps_its_thread() -> Result<()> {
+    let (_root, path) = write(&[
+        child_meta("thread-g", json!("thread-a-c")),
+        child_meta("thread-a-c", json!("thread-a")),
+        session_meta("thread-a"),
+        direct("response-1", 100, 40, 20),
+    ])?;
+
+    let normalized = normalize(&[path], &range());
+    let row = &normalized.rows[0];
+
+    assert_eq!(row.codex_thread_id.as_deref(), Some("thread-g"));
+    assert!(!row.codex_thread_conflict);
+    Ok(())
+}
+
+#[test]
+fn a_second_session_meta_that_is_no_fork_origin_still_conflicts() -> Result<()> {
+    for first in [
+        child_meta("thread-a-c", Value::Null),
+        session_meta("thread-a-c"),
+        child_meta("thread-a-c", json!("thread-other")),
+    ] {
+        let (_root, path) = write(&[
+            first.clone(),
+            session_meta("thread-a"),
+            direct("response-1", 100, 40, 20),
+        ])?;
+
+        let normalized = normalize(&[path], &range());
+        let row = &normalized.rows[0];
+
+        assert!(row.codex_thread_id.is_none(), "{first}");
+        assert!(row.codex_thread_conflict, "{first}");
+    }
     Ok(())
 }
 

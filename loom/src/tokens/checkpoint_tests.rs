@@ -19,6 +19,7 @@ fn source(kind: AgentKind, key: &str) -> Source {
         agent_type: None,
         parent: None,
         unit: None,
+        not_before: None,
     }
 }
 

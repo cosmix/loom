@@ -35,6 +35,8 @@ struct FileState {
     saw_direct: bool,
     saw_fallback: bool,
     thread_id: Option<String>,
+    /// The thread whose history the file's own thread inherited.
+    forked_from_id: Option<String>,
     thread_id_conflict: bool,
 }
 
@@ -146,6 +148,15 @@ fn update_context(value: &Value, state: &mut FileState) {
     }
 }
 
+fn forked_from_id(value: &Value) -> Option<String> {
+    value
+        .pointer("/payload/forked_from_id")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+/// The first `session_meta` names the file's thread. A forked child's rollout
+/// repeats its ancestors' `session_meta`, nearest first; any other id is a conflict.
 fn update_thread_id(value: &Value, state: &mut FileState) {
     if value.get("type").and_then(Value::as_str) != Some("session_meta") {
         return;
@@ -158,9 +169,16 @@ fn update_thread_id(value: &Value, state: &mut FileState) {
         return;
     }
     match state.thread_id.as_deref() {
-        Some(known) if known != thread_id => state.thread_id_conflict = true,
-        None => state.thread_id = Some(thread_id.to_owned()),
-        _ => {}
+        None => {
+            state.thread_id = Some(thread_id.to_owned());
+            state.forked_from_id = forked_from_id(value);
+        }
+        Some(known) if known == thread_id => {}
+        // A fork of a fork replays each ancestor's `session_meta` in turn.
+        Some(_) if state.forked_from_id.as_deref() == Some(thread_id) => {
+            state.forked_from_id = forked_from_id(value);
+        }
+        Some(_) => state.thread_id_conflict = true,
     }
 }
 
