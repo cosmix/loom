@@ -30,7 +30,7 @@ The stage cache plan forwarded host proxy settings that can hold credentials, sh
 
 Session identity, liveness routing, spawn-site coverage, the struct-literal blast radius of adding a session field, settings-env identity leaking into worktrees/main-repo sessions. Root cause: a session fact derived at one call site instead of persisted and read back through the shared service.
 
-→ [Sessions & Liveness](mistakes/sessions-and-liveness.md), [Session Identity Env](mistakes/session-identity-env.md)
+→ [Sessions & Liveness](mistakes/sessions-and-liveness.md), [Session Identity Env](mistakes/session-identity-env.md), [False Stall Reports](mistakes/stall-reports.md)
 
 ## Hooks: Shell Command Matchers (2026-07-28)
 

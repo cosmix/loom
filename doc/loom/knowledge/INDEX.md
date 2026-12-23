@@ -49,7 +49,7 @@
 | [merge-flow](architecture/merge-flow.md) |  | 200 |
 | [native-subagents](architecture/native-subagents.md) | Subagent gate, probe, tokens | 45 |
 | [orchestrator-loop](architecture/orchestrator-loop.md) | Ticks | 196 |
-| [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 391 |
+| [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 392 |
 | [plan-server](architecture/plan-server.md) | Chat | 302 |
 | [planner-drafts-and-uploads-hardening](architecture/planner-drafts-and-uploads-hardening.md) | Draft landing, upload staging | 24 |
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
@@ -223,13 +223,14 @@
 | [sandbox-tooling-and-network](mistakes/sandbox-tooling-and-network.md) |  | 397 |
 | [schema-reuse-and-silent-skips](mistakes/schema-reuse-and-silent-skips.md) |  | 140 |
 | [session-identity-env](mistakes/session-identity-env.md) | Env | 126 |
-| [sessions-and-liveness](mistakes/sessions-and-liveness.md) |  | 399 |
+| [sessions-and-liveness](mistakes/sessions-and-liveness.md) |  | 389 |
 | [shared-tree-git-stash](mistakes/shared-tree-git-stash.md) | No git stash on a tree a background subagent is still editing | 20 |
 | [shell-command-matchers](mistakes/shell-command-matchers.md) |  | 325 |
 | [source-graph-delivery](mistakes/source-graph-delivery.md) | Misses | 182 |
 | [spawn-observer-and-group-retirement-races](mistakes/spawn-observer-and-group-retirement-races.md) | Spawn observer races; killpg misses a fork | 70 |
 | [spurious-waiting-for-input](mistakes/spurious-waiting-for-input.md) | Idle | 53 |
 | [stage-throughput](mistakes/stage-throughput.md) | Slow stages and delivery slips | 182 |
+| [stall-reports](mistakes/stall-reports.md) | False stall alarms | 23 |
 | [status-broadcast-hardening](mistakes/status-broadcast-hardening.md) | Status frame overflow, relay ticket leaks | 120 |
 | [store-without-consumer](mistakes/store-without-consumer.md) | Unread | 104 |
 | [subagent-briefing](mistakes/subagent-briefing.md) |  | 394 |
