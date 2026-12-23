@@ -178,6 +178,17 @@ fn a_short_user_name_is_replaced_only_as_a_word() {
 }
 
 #[test]
+fn scrub_replaces_percent_encoded_paths_and_addresses() {
+    let mut scrubber = Scrubber::new(vec!["bob".into()]);
+    let line = json!({"a": "open?file=%2Fhome%2Fbob%2Fclient-x%2Fa.txt by bob%40example.org",
+        "b": "at ~%2fnotes and %2Fhome%2fbob/x", "c": "dir%2Fbob and to%40bob"});
+    let expected = json!({"a": "open?file=<path> by <email>",
+        "b": "at <path> and <path>", "c": "dir%2F<user> and to%40<user>"});
+    let scrubbed = scrubber.capture(&format!("{line}\n"));
+    assert_eq!(serde_json::from_str::<Value>(&scrubbed).unwrap(), expected);
+}
+
+#[test]
 fn scrub_survives_garbage() {
     let log = format!("not json /home/jdoe/x\n{CAPPED_MARKER}\n");
     let expected = format!("{{\"loom\":\"unparsed line\"}}\n{CAPPED_MARKER}\n");
@@ -445,6 +456,26 @@ fn a_probe_that_cannot_start_is_recorded_as_not_run() {
     };
     check(Provider::Agy, now, installed, || Ok(true), launch).unwrap_err();
     assert_eq!(load_record(Provider::Agy).unwrap(), Some(pass.clone()));
+}
+
+#[test]
+fn a_launch_error_survives_a_record_that_cannot_be_saved() {
+    let (_home, _redirect) = user_home();
+    let asked = Cell::new(0);
+    // Answers the first check and fails when the record is about to be saved.
+    let installed = || {
+        asked.set(asked.get() + 1);
+        match asked.get() {
+            1 => Ok(VERSION.to_owned()),
+            _ => Err("version unreadable".to_owned()),
+        }
+    };
+    let launch = || Err(anyhow::anyhow!("cannot spawn"));
+    let error = check(Provider::Agy, Utc::now(), installed, || Ok(true), launch).unwrap_err();
+    let text = format!("{error:#}");
+    for part in ["cannot spawn", "version unreadable"] {
+        assert!(text.contains(part), "{text}");
+    }
 }
 
 #[test]

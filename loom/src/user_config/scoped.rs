@@ -36,8 +36,10 @@ pub fn set_scoped_all(
     if entries.is_empty() {
         return Ok(());
     }
-    if scope == ConfigScope::Project && entries.iter().any(|(spec, _)| !workspace::backs(spec)) {
-        bail!(NO_PROJECT_SCOPE);
+    let user_only = entries.iter().find(|(spec, _)| !workspace::backs(spec));
+    if let Some((spec, _)) = user_only.filter(|_| scope == ConfigScope::Project) {
+        Workspace::open(base)?.context(NO_PROJECT_SCOPE)?;
+        bail!("{} is a user-only key: it has no project scope", spec.name);
     }
     for &(spec, value) in entries {
         value.clone().checked(&spec.kind, spec.name)?;
@@ -185,9 +187,16 @@ mod tests {
         let error = set_scoped_all(repo.path(), ConfigScope::Project, &entries).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "no .loom/work in this tree to write the project scope to"
+            "update.check is a user-only key: it has no project scope"
         );
         assert_eq!(fs::read_to_string(path).unwrap(), text);
+
+        let bare = tempdir().unwrap();
+        let error = set_scoped_all(bare.path(), ConfigScope::Project, &entries).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "no .loom/work in this tree to write the project scope to"
+        );
     }
 
     #[test]

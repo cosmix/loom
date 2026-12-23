@@ -73,6 +73,7 @@ use anyhow::{ensure, Result};
 use crate::provider_data::codex_discovery;
 
 pub use args::{ProviderSelection, UsageArgs};
+use native_threads::{CountScope, NativeThreads};
 use work_dirs::{project_work_dir, usage_work_dir};
 
 /// Parses every discovered transcript, warning on and skipping any file that
@@ -164,14 +165,14 @@ fn normalize_usage(
         args.project.as_deref(),
         work_dir,
     )?;
-    let native_threads =
-        native_threads::NativeThreads::load_with_codex_root(root, args.codex_root.as_deref());
     let (selected_stages, selection_unavailable) = session_stage_filter(args, work_dir)?;
+    let count = CountScope::new(selection, range, selected_stages.as_ref());
+    let codex_root = args.codex_root.as_deref();
+    let native_threads = NativeThreads::load_with_codex_root(root, codex_root, &count);
     let claude = discover_claude(args, selection, range, work_dir, selected_stages.as_ref())?;
-    let codex = if selection.includes(provider_types::Provider::Codex) {
-        codex_discovery::discover(args.codex_root.as_deref())
-    } else {
-        codex_discovery::CodexDiscovery::default()
+    let codex = match selection.includes(provider_types::Provider::Codex) {
+        true => codex_discovery::discover(codex_root),
+        false => codex_discovery::CodexDiscovery::default(),
     };
     // An unresolved plan has no trustworthy thread set to claim Codex rows.
     let scope = codex_scope::CodexScope::for_selection(

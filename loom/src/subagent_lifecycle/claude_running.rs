@@ -139,6 +139,8 @@ pub(crate) fn claude_start_running(
         })
 }
 
+/// The transcript is judged without following a symlink: a link is no recent
+/// activity, since its target may be any file that keeps changing.
 pub(crate) fn recently_active(
     worker: &StartedWorker,
     now: DateTime<Utc>,
@@ -146,7 +148,9 @@ pub(crate) fn recently_active(
 ) -> bool {
     now.signed_duration_since(worker.started) <= max_age
         || proven_transcript(worker)
-            .and_then(|path| path.metadata().ok()?.modified().ok())
+            .and_then(|path| std::fs::symlink_metadata(path).ok())
+            .filter(|metadata| !metadata.is_symlink())
+            .and_then(|metadata| metadata.modified().ok())
             .map(DateTime::<Utc>::from)
             .is_some_and(|modified| now.signed_duration_since(modified) <= max_age)
 }

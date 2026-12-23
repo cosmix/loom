@@ -98,7 +98,8 @@ pub(super) fn check(
         // Recorded, so that the retry waits as long as after a run without an answer.
         let reason = scrub_text(&format!("the probe could not start: {error:#}"));
         let answer = (ProbeVerdict::NotRun, reason);
-        save_if_due(provider, &version, now, &installed, answer)?;
+        save_if_due(provider, &version, now, &installed, answer)
+            .map_err(|unsaved| unsaved.context(format!("the probe could not start: {error:#}")))?;
         return Err(error);
     }
     let answered = load_record(provider)?

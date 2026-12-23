@@ -499,9 +499,24 @@ fn a_wrapped_program_that_changed_is_asked_again() {
     std::fs::write(&name, "codex 1\n").unwrap();
     assert_eq!(ask(Duration::ZERO), Ok("codex 1".to_owned()));
     std::fs::write(&name, "codex 2\n").unwrap();
-    // A status surface may repeat a recent answer; a launch asks the program.
+    // A caller that allows an age may repeat an answer; one that allows none asks.
     assert_eq!(ask(Duration::from_secs(60)), Ok("codex 1".to_owned()));
     assert_eq!(ask(Duration::ZERO), Ok("codex 2".to_owned()));
+}
+
+#[test]
+fn an_answer_is_repeated_inside_the_launch_window_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let program = wrapper(dir.path(), "");
+    let ask = |age| host::version_of(Provider::Codex, &program, age);
+    let name = dir.path().join("name");
+    std::fs::write(&name, "codex 1\n").unwrap();
+    assert_eq!(ask(host::LAUNCH_VERSION_AGE), Ok("codex 1".to_owned()));
+    std::fs::write(&name, "codex 2\n").unwrap();
+    assert_eq!(ask(host::LAUNCH_VERSION_AGE), Ok("codex 1".to_owned()));
+    // A shorter window stands in for waiting out the launch's own.
+    std::thread::sleep(Duration::from_millis(30));
+    assert_eq!(ask(Duration::from_millis(20)), Ok("codex 2".to_owned()));
 }
 
 #[test]

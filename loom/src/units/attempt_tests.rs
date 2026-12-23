@@ -423,3 +423,23 @@ fn stray_paths_round_trip() {
     save_stray(work.path(), STAGE, &paths).unwrap();
     assert_eq!(load_stray(work.path(), STAGE).unwrap(), paths);
 }
+
+#[test]
+fn a_record_is_replaced_whole_never_rewritten_in_place() {
+    use std::io::Read as _;
+
+    let work = tempdir().unwrap();
+    let mut evidence = evidence(1, "report".into(), "output".into());
+    let path = save_evidence(work.path(), STAGE, UNIT, &evidence).unwrap();
+    let mut old = std::fs::File::open(work.path().join(&path)).unwrap();
+    let before = std::fs::read(work.path().join(&path)).unwrap();
+
+    evidence.summary = "a second writing of the same record".into();
+    save_evidence(work.path(), STAGE, UNIT, &evidence).unwrap();
+
+    // The old file is untouched, so a write cut short leaves it whole.
+    let mut held = Vec::new();
+    old.read_to_end(&mut held).unwrap();
+    assert_eq!(held, before);
+    assert_eq!(load_evidence(work.path(), &path).unwrap(), Some(evidence));
+}

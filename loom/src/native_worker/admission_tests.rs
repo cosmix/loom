@@ -374,3 +374,16 @@ fn message_and_cancel_reach_the_running_record_behind_a_newer_ended_one() {
     }
     nothing_written(&fx, &ended.invocation_id);
 }
+
+#[test]
+fn a_corrupt_sibling_record_stops_neither_message_nor_cancel() {
+    let fx = fx();
+    let live = fx.admitted("unit-a");
+    let sibling = fx.admitted("unit-b");
+    let dir = store::invocation_dir(&fx.work, STAGE, &sibling);
+    fs::write(dir.join("manifest.json"), b"{").expect("damage");
+
+    accept_message(&fx.work, STAGE, &message("unit-a", &live, "hello")).expect("message");
+    let note = accept_cancel(&fx.work, STAGE, &cancel(None), "lead");
+    assert_eq!(note, Ok(format!("cancel requested for {live}")));
+}

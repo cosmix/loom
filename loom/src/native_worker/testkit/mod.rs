@@ -38,8 +38,8 @@ pub(crate) fn invocation() -> Invocation {
     invocation_with(Provider::Codex, "gpt-6.1-terra", "xhigh")
 }
 
-/// An agy record on gemini-helium at high effort, as `loom subagents start --provider agy`
-/// writes it.
+/// An agy record on gemini-helium at high effort, as the daemon writes it when it starts
+/// an agy unit.
 #[allow(dead_code)]
 pub(crate) fn agy_invocation() -> Invocation {
     agy_invocation_with("gemini-helium", "high")

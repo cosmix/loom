@@ -65,9 +65,9 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    implements architecture across modules, new algorithms, concurrency,
    distributed systems, security-sensitive code, bugs of unknown cause. It
    takes no visual or CSS fixes, no fixes for review findings in code sonnet,
-   haiku, codex or agy wrote (those return to sonnet or haiku, whichever wrote
-   the piece, and escalate only on a failed fix; code a native worker wrote
-   goes to `loom-software-engineer` and never back to its lane), and no
+   haiku, codex or agy wrote (a fix request starts on sonnet, haiku with
+   `--mechanical`; other fixes return to sonnet or haiku, whichever wrote the
+   piece; escalate only on a failed fix, never to a native lane), and no
    mainstream feature
    code. The
    orchestrator passes no `effort` to opus on a first attempt. LEAD

@@ -14,12 +14,12 @@ use crate::native_worker::admission::AdmissionOutcome;
 use crate::native_worker::model::{Outcome, Ownership, Phase};
 use crate::orchestrator::core::unit_dispatch::fake_ports::{ended_result, native_state, FakePorts};
 use crate::orchestrator::core::unit_dispatch::ports::{ClaudeWorker, NativeStart, SubmitAnswer};
-use crate::quota::QuotaSnapshot;
+use crate::quota::{ProviderQuota, QuotaSnapshot};
 use crate::units::admission::{AdmissionState, Ceilings, ProviderAdmission, TickFacts};
 use crate::units::bind::{BindReport, Binding, UnboundStart};
 use crate::units::place::{PlaceView, Placement, ProviderView};
 use crate::units::queue::{AttemptEnd, Worker};
-use crate::units::throttle::{ClaudeRead, ThrottleSource};
+use crate::units::throttle::{ClaudeRead, ThrottleSource, MAX_CLAUDE_READ_BYTES};
 
 const STAGE: &str = "alpha";
 const SESSION: &str = "session-lead";
@@ -281,8 +281,7 @@ impl UnitPorts for UnreadClaims<'_> {
     }
     fn provider_view(
         &self,
-        snapshot: &QuotaSnapshot,
-        provider: Implementer,
+        reading: Option<&ProviderQuota>,
         now: i64,
         shift: f64,
         lane: bool,
@@ -290,7 +289,7 @@ impl UnitPorts for UnreadClaims<'_> {
         state: &ProviderAdmission,
     ) -> ProviderView {
         self.0
-            .provider_view(snapshot, provider, now, shift, lane, count, state)
+            .provider_view(reading, now, shift, lane, count, state)
     }
     fn place(&self, entry: &QueueEntry, licensed: &Implementers, view: &PlaceView) -> Placement {
         self.0.place(entry, licensed, view)
@@ -705,4 +704,51 @@ fn a_tick_cut_short_after_submission_submits_the_check_once() {
     let run = run.unwrap();
     assert_eq!(run.commands[0].job_id.as_deref(), Some(job_id.as_str()));
     assert_eq!(run.worker_ended_at, at(0));
+}
+
+/// `u1` runs on a Claude worker whose transcript is more than two read windows
+/// long and ends on a throttle at `at(-4)`.
+fn long_throttled_worker() -> Fx {
+    let fx = Fx::new(vec![unit("u1", Lane::Haiku, &["src/a"])]);
+    fx.start_claude("u1");
+    let dir = fx.work.join(SESSION).join("subagents");
+    fs::create_dir_all(&dir).unwrap();
+    let transcript = dir.join("agent-agent-u1.jsonl");
+    let filler = format!("{{\"type\":\"user\",\"text\":\"{}\"}}\n", "x".repeat(1000));
+    let rows = 2 * MAX_CLAUDE_READ_BYTES as usize / filler.len() + 1;
+    let error = serde_json::json!({
+        "type": "assistant",
+        "timestamp": at(-4).to_rfc3339(),
+        "isApiErrorMessage": true,
+        "error": "server_error",
+        "message": {"content": [{"type": "text", "text": "API Error: 529 Overloaded"}]},
+    });
+    fs::write(&transcript, format!("{}{error}\n", filler.repeat(rows))).unwrap();
+    let worker = ClaudeWorker {
+        transcript,
+        parent_session_id: SESSION.into(),
+    };
+    fx.ports
+        .workers
+        .borrow_mut()
+        .insert("agent-u1".into(), worker);
+    fx
+}
+
+#[test]
+fn an_ended_workers_transcript_is_read_to_its_end_before_the_end_is_settled() {
+    let mut fx = long_throttled_worker();
+    fx.end_claude(&[("u1", ClaudeEnd::Failed("ended on an API error".into()))]);
+    let report = fx.pass(0);
+    let throttle = signal(Implementer::Claude, -4, ThrottleSource::ClaudeApiError);
+    assert_eq!(report.signals, [throttle]);
+    assert_eq!(fx.get("u1").attempts[0].end, AttemptEnd::Throttled);
+}
+
+#[test]
+fn a_running_workers_transcript_is_read_one_window_a_tick() {
+    let mut fx = long_throttled_worker();
+    assert!(fx.pass(0).signals.is_empty());
+    assert!(fx.pass(5).signals.is_empty());
+    assert_eq!(fx.pass(10).signals.len(), 1);
 }

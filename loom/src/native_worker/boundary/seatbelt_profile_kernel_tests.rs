@@ -17,7 +17,9 @@ use std::time::Duration;
 
 use serial_test::serial;
 
-use crate::native_worker::boundary::{spawn_with_args, spawn_with_host, BoundarySpec, Quiescence};
+use crate::native_worker::boundary::{
+    spawn_with_args, spawn_with_host, BoundarySpec, ProviderLaunch, Quiescence,
+};
 use crate::native_worker::protocol::wire::SandboxMode;
 use crate::process::sandbox_probe::{confined_commands_runnable, skip_unless};
 use crate::stage_cache::StageCache;
@@ -146,16 +148,14 @@ fn host(loom: PathBuf) -> Host {
         Some(&root.join("cache")),
     )
     .expect("a stage cache");
-    let spec = BoundarySpec::codex(
-        worktree.clone(),
-        home.join(".codex"),
-        PathBuf::from("/bin/sh"),
+    let spec = BoundarySpec {
+        worktree: worktree.clone(),
+        launch: ProviderLaunch::codex(home.join(".codex"), PathBuf::from("/bin/sh"), false),
         proxy_socket,
-        loom,
-        Some(cache),
-        crate::native_worker::ids::mint_invocation_id().expect("an invocation id"),
-        false,
-    );
+        loom_program: loom,
+        stage_cache: Some(cache),
+        invocation: crate::native_worker::ids::mint_invocation_id().expect("an invocation id"),
+    };
     Host {
         _dir: dir,
         root,

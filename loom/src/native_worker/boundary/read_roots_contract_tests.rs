@@ -9,7 +9,7 @@ use tempfile::TempDir;
 
 use super::linux::{self, Plan};
 use super::tests::{canonical_tempdir, host, no_bwrap};
-use super::BoundarySpec;
+use super::{BoundarySpec, ProviderLaunch};
 use crate::os_confine::roots::discoveries;
 use crate::stage_cache::StageCache;
 
@@ -29,16 +29,14 @@ fn spec_with_stage_cache() -> (Vec<TempDir>, PathBuf, BoundarySpec) {
     std::fs::write(pkg.join("loom"), b"\x7fELF").expect("a loom binary");
     let cache = StageCache::resolve(&home.join("repo"), "s1", &home, Some(&home.join("cache")))
         .expect("a stage cache");
-    let spec = BoundarySpec::codex(
-        w,
-        codex,
-        pkg.join("bin/codex"),
-        pkg.join("proxy/proxy.sock"),
-        pkg.join("loom"),
-        Some(cache),
-        "inv-test".to_string(),
-        false,
-    );
+    let spec = BoundarySpec {
+        worktree: w,
+        launch: ProviderLaunch::codex(codex, pkg.join("bin/codex"), false),
+        proxy_socket: pkg.join("proxy/proxy.sock"),
+        loom_program: pkg.join("loom"),
+        stage_cache: Some(cache),
+        invocation: "inv-test".to_string(),
+    };
     (vec![home_tmp, w_tmp, pkg_tmp], home, spec)
 }
 

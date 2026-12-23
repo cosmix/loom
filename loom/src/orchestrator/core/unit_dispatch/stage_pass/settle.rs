@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use super::{next_brief, refuse, NativeRead, Pass};
 use crate::native_worker::model::{Ownership, Phase};
 use crate::native_worker::subagent_probe;
-use crate::units::attempt::{self, CheckCommand, CheckRun, Evidence};
+use crate::units::attempt::{self, CheckRun, Evidence};
 use crate::units::bind::ClaudeEnd;
 use crate::units::decide::ends::{self, Settled, WorkerEnd};
 use crate::units::queue::{AttemptEnd, QueueEntry, UnitQueue, UnitState, Worker};
@@ -147,26 +147,11 @@ impl Pass<'_> {
     fn save_check_run(&mut self, entry: &QueueEntry) {
         let (stage_id, attempt) = (&self.stage.id, entry.attempt);
         let stored = attempt::load_check_run(self.work_dir, stage_id, &entry.id, attempt);
-        // An unreadable one may hold job ids too: `drive_checks` reports it.
+        // An unreadable one may hold job ids too: `drive_checks` releases its entry.
         if !matches!(stored, Ok(None)) {
             return;
         }
-        let command = CheckCommand {
-            job_id: None,
-            result: None,
-            rerun: None,
-        };
-        let run = CheckRun {
-            unit_id: entry.id.clone(),
-            attempt: entry.attempt,
-            commands: vec![command; entry.check.len()],
-            confirming: false,
-            void_confirmations: 0,
-            first_failure: None,
-            worker_ended_at: self.now,
-            lost_runs: 0,
-            contract_writer_seen: false,
-        };
+        let run = CheckRun::new(entry, self.now);
         if let Err(error) = attempt::save_check_run(self.work_dir, &self.stage.id, &run) {
             self.warn(
                 &format!("{}/check-run-{}", entry.id, entry.attempt),

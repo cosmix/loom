@@ -339,6 +339,15 @@ fn the_conflicting_unit_is_the_other_owner() {
 }
 
 #[test]
+fn an_entry_that_declares_no_paths_has_no_conflict() {
+    let queue = queue_of(vec![writer("fix", &[]), writer("b", &["src/b.rs"])]);
+    assert_eq!(
+        conflicting_unit("error in src/b.rs:3", "fix", &queue, None),
+        None
+    );
+}
+
+#[test]
 fn a_path_the_failing_unit_also_owns_is_no_conflict() {
     let queue = queue_of(vec![
         writer("first", &["src/b.rs"]),

@@ -24,6 +24,10 @@ const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_VERSION_BYTES: usize = 200;
 /// How long a status surface repeats a version line or a failure to read one.
 const STATUS_VERSION_AGE: Duration = Duration::from_secs(60);
+/// How long one version answer serves the admissions that follow it. A program can
+/// change between its answer and the launch in any case; without this bound, a tick
+/// that admits many units waits for the program once per unit.
+pub(super) const LAUNCH_VERSION_AGE: Duration = Duration::from_secs(5);
 
 pub fn record_path(provider: Provider) -> anyhow::Result<PathBuf> {
     Ok(loom_user_dir()?.join(record_name(provider)))
@@ -129,9 +133,14 @@ static VERSIONS: LazyLock<Mutex<Answers>> = LazyLock::new(Mutex::default);
 
 /// The installed program's version line, or why it cannot be read, asked now: a
 /// wrapper's program changes without the wrapper's file changing, so what decides a
-/// launch or a probe is never remembered.
+/// probe is never remembered.
 pub fn installed_version(provider: Provider) -> Result<String, String> {
     find_and_ask(provider, Duration::ZERO)
+}
+
+/// [`installed_version`] for a launch: the units admitted together share one answer.
+pub(super) fn launch_version(provider: Provider) -> Result<String, String> {
+    find_and_ask(provider, LAUNCH_VERSION_AGE)
 }
 
 /// [`installed_version`] for a status surface, which may repeat an answer of the last

@@ -26,6 +26,9 @@ const NO_TARGET: &str = "LOOM_STAGE_ID and LOOM_WORK_DIR must name the stage and
 /// `loom-hooks/_unit_queue.sh` states the same rule sentence when this command
 /// gives it no verdict.
 const RULE: &str = "This stage runs a unit queue: spawn only the admitted units below, each exactly as listed, all in one message, in the background. Only the stage's main agent, or a lead engineer it spawned, creates Claude subagents, and every writing worker is a unit of the queue. A teammate of an agent team is a spawn like any other and is refused here unless the queue names it. A Workflow script may read and review, never write. Until the queue has drained the daemon queues every review: spawn loom-code-reviewer only when it is listed below. Explore, loom-logic-prober and loom-advisor may be spawned at any time; for a writer the queue does not hold, run loom subagents start --unit-id <id> --brief <path>.";
+/// Said instead of [`RULE`] and any spawn line when the queue cannot be read: every
+/// claim is refused then, so nothing can be offered.
+const QUEUE_UNREADABLE: &str = "No unit can be spawned until the stage's unit queue can be read: report this to the person who runs the stage.";
 const NONE_ADMITTED: &str =
     "No unit is admitted now: run `loom subagents watch --queue` and spawn what it names.";
 
@@ -77,6 +80,9 @@ pub(crate) fn decide(work_dir: &Path, stage_id: &str, payload: &Value) -> ClaimV
 /// The refusal's reason, the rule, and what may be spawned instead. The tokens are
 /// listed here, after the refusal, so a unit just taken by another spawn is not offered.
 fn denial(work_dir: &Path, stage_id: &str, reason: &str) -> String {
+    if queue::load(work_dir, stage_id).is_err() {
+        return format!("{reason}\n{QUEUE_UNREADABLE}");
+    }
     let reviewer = resolve_for(Some(work_dir), Some(stage_id)).ok();
     let lines = token::admitted_lines(work_dir, stage_id, reviewer.as_ref()).unwrap_or_default();
     let offer = if lines.is_empty() {

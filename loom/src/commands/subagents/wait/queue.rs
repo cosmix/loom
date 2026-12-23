@@ -7,6 +7,7 @@ use chrono::Utc;
 use crate::commands::hook::reviewer_model;
 use crate::units::watch::{self, QueueAnswer};
 use crate::units::{attempt, queue, token};
+use crate::utils::text::single_line;
 
 use super::engine::{Sleeper, ThreadSleeper, POLL_INTERVAL};
 use super::identity;
@@ -162,15 +163,18 @@ pub(super) fn wait_for_queue(
     }
 }
 
+/// `units` with a line per stray path. A path is a file name a worker chose, so each
+/// line is flattened: no name can forge another line or steer the terminal.
 pub(super) fn with_stray(mut units: Vec<String>, stray: Result<Vec<String>>) -> Vec<String> {
     match stray {
         Ok(paths) => {
             for path in paths {
-                units.push(format!("stray: {path}"));
+                units.push(single_line(&format!("stray: {path}")));
             }
         }
         Err(error) => {
-            units.push(format!("stray: the list cannot be read ({error:#})"));
+            let line = format!("stray: the list cannot be read ({error:#})");
+            units.push(single_line(&line));
         }
     }
     units

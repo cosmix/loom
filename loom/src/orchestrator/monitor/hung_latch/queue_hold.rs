@@ -2,9 +2,9 @@
 
 use std::path::Path;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 
-use crate::units::queue::{self, QueueEntry, UnitQueue, UnitState, Verdict, REFUSED_GRACE_SECS};
+use crate::units::queue::{self, QueueEntry, UnitQueue, UnitState, Verdict};
 use crate::units::token;
 
 /// Whether the stage's queue moves without its session: the session waits, and
@@ -56,11 +56,7 @@ fn entry_moves(entry: &QueueEntry, now: DateTime<Utc>) -> bool {
             Some(Verdict::Checking | Verdict::Unconfirmed)
         ),
         UnitState::Waiting => {
-            entry.ready_since.is_some()
-                && !entry.held
-                && entry.refused.as_ref().is_none_or(|refusal| {
-                    now.signed_duration_since(refusal.since) < Duration::seconds(REFUSED_GRACE_SECS)
-                })
+            entry.ready_since.is_some() && !entry.held && entry.expired_refusal(now).is_none()
         }
         UnitState::Admitted | UnitState::Started => false,
     }

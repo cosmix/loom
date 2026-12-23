@@ -76,11 +76,7 @@ pub(super) fn worker_end(
         }
     }
     let bound = unpaired_start_bound(work_dir, stage_id).max(Duration::seconds(MIN_SILENCE_SECS));
-    // `recently_active` follows a link: one to a changing file would hold the
-    // entry open for ever, so a linked transcript counts from the start only.
-    let linked = proven_transcript(worker)
-        .is_some_and(|path| path.symlink_metadata().is_ok_and(|meta| meta.is_symlink()));
-    if recently_active(worker, now, bound) && (!linked || now - worker.started <= bound) {
+    if recently_active(worker, now, bound) {
         return None;
     }
     Some(ClaudeEnd::Failed(format!(

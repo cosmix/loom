@@ -589,3 +589,28 @@ fn a_worker_bound_by_its_prompt_is_not_replaced() {
     let queue = queue_of(vec![started("u1", claude("a1"))]);
     assert_eq!(fixture.bind(&queue, 61), BindReport::default());
 }
+
+#[test]
+fn an_unreadable_start_later_than_the_window_still_explains_the_claim() {
+    let fixture = Fixture::new();
+    fixture.claim("u1", 10);
+    fixture.start_row("a1", DEVELOPER, SESSION, 200);
+    let report = fixture.bind(&queue_of(vec![entry("u1")]), 250);
+    assert!(report.give_backs.is_empty(), "{:?}", report.give_backs);
+    assert_eq!(report.unbound, [unbound_start("u1", 10)]);
+    assert_eq!(report.bindings, [binding("u1", "a1", 200)]);
+}
+
+#[test]
+fn late_unreadable_starts_keep_an_unbound_entry_running() {
+    let fixture = Fixture::new();
+    fixture.claim("u1", 10);
+    fixture.start_row("a1", DEVELOPER, SESSION, 200);
+    fixture.start_row("a2", DEVELOPER, SESSION, 201);
+    let mut queue = queue_of(vec![entry("u1")]);
+    let report = fixture.bind(&queue, 250);
+    assert_eq!(report.unbound, [unbound_start("u1", 10)]);
+    apply_report(&mut queue, &report);
+    let next = fixture.bind(&queue, 260);
+    assert!(next.ended.is_empty(), "{:?}", next.ended);
+}

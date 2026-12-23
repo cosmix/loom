@@ -144,7 +144,7 @@ fn block_b_agrees_across_every_surface() {
         "plan writer must not duplicate the model playbook"
     );
 
-    // BLOCK-B names the codex lane's model and effort as prose literals, so
+    // BLOCK-B names the codex lane's model ids as prose literals, so
     // equality with the surfaces above is not enough: editing the constants in
     // codex.rs would leave every surface agreeing on a RETIRED model and this
     // test still green. Pin the prose to the constants the signal interpolates.

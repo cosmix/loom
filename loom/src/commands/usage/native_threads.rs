@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use chrono::{DateTime, Utc};
@@ -6,6 +6,10 @@ use chrono::{DateTime, Utc};
 use crate::native_worker::index;
 use crate::native_worker::model::{NativeUnitState, Provider};
 use crate::tokens::children;
+
+use super::provider_types;
+use super::time_range::TimeRange;
+use super::ProviderSelection;
 
 #[derive(Clone)]
 pub(super) struct StageThread {
@@ -22,6 +26,36 @@ pub(super) struct StageThread {
 pub(super) struct UnreportedChildren {
     pub(super) codex: usize,
     pub(super) agy: usize,
+}
+
+/// Which unreported children a report uses; no sessions tree is walked for
+/// any other.
+#[derive(Clone, Copy)]
+pub(super) struct CountScope<'a> {
+    range: TimeRange,
+    /// `None` selects every stage.
+    stages: Option<&'a HashSet<String>>,
+    codex: bool,
+    agy: bool,
+}
+
+impl<'a> CountScope<'a> {
+    pub(super) fn new(
+        selection: ProviderSelection,
+        range: TimeRange,
+        stages: Option<&'a HashSet<String>>,
+    ) -> Self {
+        Self {
+            range,
+            stages,
+            codex: selection.includes(provider_types::Provider::Codex),
+            agy: selection.includes(provider_types::Provider::Agy),
+        }
+    }
+
+    fn covers(&self, stage_id: &str) -> bool {
+        (self.codex || self.agy) && self.stages.is_none_or(|stages| stages.contains(stage_id))
+    }
 }
 
 #[derive(Clone)]
@@ -45,15 +79,26 @@ pub(super) struct NativeThreads {
 }
 
 impl NativeThreads {
-    /// [`Self::load_with_codex_root`] with the default Codex root.
+    /// [`Self::load_with_codex_root`] counting everything, against an empty
+    /// Codex root so that no test walks the host's own.
     #[cfg(test)]
     pub(super) fn load(root: Option<&Path>) -> Self {
-        Self::load_with_codex_root(root, None)
+        let codex = tempfile::tempdir().expect("temporary Codex root");
+        let range = TimeRange {
+            since: DateTime::<Utc>::MIN_UTC,
+            until: None,
+        };
+        let count = CountScope::new(ProviderSelection::All, range, None);
+        Self::load_with_codex_root(root, Some(codex.path()), &count)
     }
 
     /// `codex_root` is the root holding `sessions` and `archived_sessions` that
     /// the report reads its Codex rows from; `None` is the default one.
-    pub(super) fn load_with_codex_root(root: Option<&Path>, codex_root: Option<&Path>) -> Self {
+    pub(super) fn load_with_codex_root(
+        root: Option<&Path>,
+        codex_root: Option<&Path>,
+        count: &CountScope<'_>,
+    ) -> Self {
         let Some(root) = root.filter(|path| path.is_dir()) else {
             return Self {
                 root_absent: true,
@@ -66,13 +111,19 @@ impl NativeThreads {
             ..Self::default()
         };
         for stage_id in &stages {
-            result.add_stage(root, codex_root, stage_id);
+            result.add_stage(root, codex_root, stage_id, count);
         }
         result.stages = stages;
         result
     }
 
-    fn add_stage(&mut self, root: &Path, codex_root: Option<&Path>, stage_id: &str) {
+    fn add_stage(
+        &mut self,
+        root: &Path,
+        codex_root: Option<&Path>,
+        stage_id: &str,
+        count: &CountScope<'_>,
+    ) {
         let records = index::load_stage(root, stage_id);
         self.unreadable_files += records.unreadable_files;
         self.unreadable_agy_files += records.unreadable_agy_files;
@@ -99,7 +150,10 @@ impl NativeThreads {
             let start = thread.started_at;
             stage_thread(thread, Some(start))
         }));
-        let unreported = unreported_children(root, codex_root, stage_id, &units);
+        if !count.covers(stage_id) {
+            return;
+        }
+        let unreported = unreported_children(root, codex_root, stage_id, &units, &records, count);
         if unreported != UnreportedChildren::default() {
             self.unreported_children
                 .insert(stage_id.to_owned(), unreported);
@@ -128,29 +182,52 @@ impl NativeThreads {
     }
 }
 
-/// The children of `units` without figures. Told apart by the unit's provider,
-/// so a Codex child whose id names no thread still counts as Codex's.
+/// The children of `units` without figures that `count` covers: those whose run may
+/// overlap its range. A run starts at the child's first journal event and ends with
+/// its invocation's terminal event, as the fold keeps no end time of a child; an
+/// invocation without one still runs. Told apart by the unit's provider, so a Codex
+/// child whose id names no thread still counts as Codex's.
 fn unreported_children(
     root: &Path,
     codex_root: Option<&Path>,
     stage_id: &str,
     units: &[NativeUnitState],
+    records: &index::StageRecords,
+    count: &CountScope<'_>,
 ) -> UnreportedChildren {
-    let agy: HashSet<(&str, &str)> = units
+    let jobs = index::jobs_in(records);
+    let ended: HashMap<&str, DateTime<Utc>> = jobs
         .iter()
-        .filter(|unit| unit.manifest.provider == Provider::Agy)
-        .flat_map(|unit| {
-            unit.children
-                .iter()
-                .map(|child| (unit.manifest.unit_id.as_str(), child.id.as_str()))
-        })
+        .filter_map(|job| Some((job.invocation_id.as_str(), job.ended_at?)))
         .collect();
+    let mut started: HashMap<(&str, &str), Provider> = HashMap::new();
+    for unit in units {
+        let end = ended.get(unit.manifest.invocation_id.as_str()).copied();
+        for child in &unit.children {
+            if count.range.overlaps(child.first_seen, end) {
+                let key = (unit.manifest.unit_id.as_str(), child.id.as_str());
+                started.insert(key, unit.manifest.provider);
+            }
+        }
+    }
     let mut counts = UnreportedChildren::default();
-    for child in silent_children(root, codex_root, stage_id) {
-        if agy.contains(&(child.unit_id.as_str(), child.child_id.as_str())) {
-            counts.agy += 1;
-        } else {
-            counts.codex += 1;
+    if started.is_empty() {
+        return counts;
+    }
+    // Agy figures come from the journal, so without a Codex count the reader
+    // gets a root that is no directory and walks nothing.
+    let silent = if count.codex {
+        silent_children(root, codex_root, stage_id)
+    } else {
+        let mut found = children::child_tokens(root, Some(Path::new("")), stage_id);
+        found.retain(|child| !child.reported);
+        found
+    };
+    for child in silent {
+        match started.get(&(child.unit_id.as_str(), child.child_id.as_str())) {
+            Some(Provider::Codex) if count.codex => counts.codex += 1,
+            Some(Provider::Agy) if count.agy => counts.agy += 1,
+            _ => {}
         }
     }
     counts

@@ -100,7 +100,7 @@ impl ProviderView {
 }
 
 impl PlaceView {
-    /// Real in the skeleton: the provider's field.
+    /// The provider's field.
     pub fn of(&self, provider: Implementer) -> &ProviderView {
         match provider {
             Implementer::Claude => &self.claude,
@@ -108,7 +108,7 @@ impl PlaceView {
             Implementer::Agy => &self.agy,
         }
     }
-    /// Real in the skeleton.
+    /// The provider's field, mutably.
     pub fn of_mut(&mut self, provider: Implementer) -> &mut ProviderView {
         match provider {
             Implementer::Claude => &mut self.claude,

@@ -94,31 +94,6 @@ pub struct BoundarySpec {
     pub invocation: String,
 }
 
-impl BoundarySpec {
-    /// `codex app-server` from `codex_program` with the host Codex home
-    /// `codex_home` ([`ProviderLaunch::codex`]).
-    #[allow(clippy::too_many_arguments)]
-    pub fn codex(
-        worktree: PathBuf,
-        codex_home: PathBuf,
-        codex_program: PathBuf,
-        proxy_socket: PathBuf,
-        loom_program: PathBuf,
-        stage_cache: Option<crate::stage_cache::StageCache>,
-        invocation: String,
-        subagents: bool,
-    ) -> Self {
-        Self {
-            worktree,
-            launch: ProviderLaunch::codex(codex_home, codex_program, subagents),
-            proxy_socket,
-            loom_program,
-            stage_cache,
-            invocation,
-        }
-    }
-}
-
 /// A started boundary. The value must stay alive (not be destructured with
 /// `..`) until the boundary is retired: on Linux it owns the private Cargo
 /// home that is mounted inside, and dropping it removes that directory unless

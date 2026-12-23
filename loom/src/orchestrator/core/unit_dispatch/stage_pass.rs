@@ -159,7 +159,7 @@ impl Pass<'_> {
     fn run(&mut self, queue: &mut UnitQueue, claims: &Claims) {
         self.apply_claims(queue, claims);
         let claude_ends = self.bind(queue);
-        self.claude_marks(queue);
+        self.claude_marks(queue, &claude_ends);
         let native = self.read_native(queue);
         self.native_marks(queue, &native);
         for (unit_id, end) in claude_ends {
@@ -307,7 +307,7 @@ fn started(queue: &UnitQueue) -> impl Iterator<Item = &QueueEntry> {
 }
 
 /// Sets why the entry stands still; `since` stays that of a standing refusal.
-fn refuse(entry: &mut QueueEntry, now: DateTime<Utc>, text: String) {
+pub(super) fn refuse(entry: &mut QueueEntry, now: DateTime<Utc>, text: String) {
     let since = entry
         .refused
         .as_ref()

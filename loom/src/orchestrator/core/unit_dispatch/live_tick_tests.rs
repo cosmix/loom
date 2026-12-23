@@ -4,7 +4,8 @@
 //! stream, and the stage session.
 
 use std::collections::HashSet;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -15,6 +16,7 @@ use tempfile::TempDir;
 use super::live_ports::LivePorts;
 use super::ports::{ClaudeWorker, NativeStart, SubmitAnswer, UnitPorts};
 use super::{fill_queue, Orchestrator, OrchestratorConfig};
+use crate::commands::hook::unit_claim::{decide, ClaimVerdict};
 use crate::fs::session_files::load_session_exact;
 use crate::fs::stage_store::{load_stage, update_stage};
 use crate::host_verify::test_jobs::{TestRequest, TestResult};
@@ -31,13 +33,13 @@ use crate::native_worker::supervisor::{run_session, settle};
 use crate::plan::ExecutionGraph;
 use crate::plan_stats::waits::{figure_line, project_of_workspace};
 use crate::plan_stats::{finish_plan, Published};
-use crate::quota::QuotaSnapshot;
+use crate::quota::{ProviderQuota, QuotaSnapshot};
 use crate::units::admission::{self, AdmissionState, Ceilings, ProviderAdmission, TickFacts};
 use crate::units::bind::BindReport;
 use crate::units::place::{PlaceView, Placement, ProviderView};
-use crate::units::queue::{self, QueueEntry, UnitKind, UnitQueue, UnitState, Worker};
+use crate::units::queue::{self, QueueEntry, UnitKind, UnitQueue, UnitState, Verdict, Worker};
 use crate::units::throttle::ClaudeRead;
-use crate::units::token;
+use crate::units::token::{self, ClaimToken};
 use crate::units::waits::{self, ProviderWaits, Waits};
 use crate::user_config::{redirect_user_config, UserConfigRedirect};
 
@@ -52,6 +54,10 @@ use testkit::{End, ScriptedPeer, SteppingClock, THREAD};
 
 /// The `plan_id` the fixture's `config.toml` names.
 const PLAN: &str = "host";
+/// The Claude session that spawns the workers.
+const PARENT: &str = "parent-a";
+/// Ticks the review entries have to drain the queue in.
+const REVIEW_TICKS: usize = 6;
 
 /// The daemon's own ports with the lane verdicts scripted: without that the
 /// result depends on whether the machine has Codex or agy installed.
@@ -146,8 +152,7 @@ impl UnitPorts for TestLanes {
         fn contract_writer_out(work_dir: &Path, stage: &Stage) -> bool;
         fn quota(work_dir: &Path) -> QuotaSnapshot;
         fn provider_view(
-            snapshot: &QuotaSnapshot,
-            provider: Implementer,
+            reading: Option<&ProviderQuota>,
             now: i64,
             shift_percent: f64,
             lane_available: bool,
@@ -271,6 +276,122 @@ impl Live {
         let record = serde_json::from_slice(&bytes).expect("the archive is JSON");
         (path, record)
     }
+}
+
+/// What a Claude worker leaves behind, written as the hooks and Claude Code do.
+impl Live {
+    fn queue(&self) -> UnitQueue {
+        let queue = queue::load(self.work(), STAGE).expect("read the queue");
+        queue.expect("the queue file")
+    }
+
+    fn offered(&self) -> Vec<ClaimToken> {
+        token::admitted(self.work(), STAGE).expect("read the tokens")
+    }
+
+    fn transcript(&self, agent: &str) -> PathBuf {
+        let project = self.work().join("claude-project").join(PARENT);
+        project
+            .join("subagents")
+            .join(format!("agent-{agent}.jsonl"))
+    }
+
+    /// The Agent call the token names, through the spawn guard, then the start
+    /// hook's row and the transcript's first rows.
+    fn spawn_claude(&self, token: &ClaimToken, agent: &str) {
+        let mut input = json!({
+            "subagent_type": token.agent_type,
+            "description": format!("{}: do the unit", token.unit_id),
+            "prompt": format!("{}\nDo the unit.", token.prompt_head),
+        });
+        for (key, value) in [("model", &token.model), ("effort", &token.effort)] {
+            if let Some(value) = value {
+                input[key] = json!(value);
+            }
+        }
+        let payload = json!({ "tool_input": input });
+        let unit_id = token.unit_id.clone();
+        let verdict = decide(self.work(), STAGE, &payload);
+        assert_eq!(verdict, ClaimVerdict::Allow { unit_id });
+        let again = decide(self.work(), STAGE, &payload);
+        assert!(
+            matches!(&again, ClaimVerdict::Deny(why) if why.contains("is not admitted")),
+            "{again:?}"
+        );
+        self.write_start(&token.agent_type, agent, &token.prompt_head);
+    }
+
+    fn write_start(&self, agent_type: &str, agent: &str, head: &str) {
+        let transcript = self.transcript(agent);
+        fs::create_dir_all(transcript.parent().expect("a parent")).expect("transcript dir");
+        let content = format!("{head}\nDo the unit.");
+        let prompt = json!({"type": "user", "message": {"role": "user", "content": content}});
+        append(&transcript, &prompt);
+        let dir = self.work().join("subagents").join(STAGE);
+        fs::create_dir_all(&dir).expect("ledger dir");
+        let row = json!({
+            "agent_id": agent,
+            "agent_type": agent_type,
+            "stage_id": STAGE,
+            "parent_session_id": PARENT,
+            "loom_session_id": SESSION,
+            // Whole seconds, as the start hook writes them.
+            "ts": Utc::now().format("%Y-%m-%dT%H:%M:%S.000Z").to_string(),
+            "worker_transcript_path": transcript,
+        });
+        append(&dir.join("starts.jsonl"), &row);
+    }
+
+    fn hand_back(&self, agent: &str) {
+        let row = json!({
+            "type": "assistant",
+            "message": {"content": [{
+                "type": "tool_use",
+                "id": "call-1",
+                "name": "SubagentHandback",
+                "input": {"message": "done"},
+            }]},
+        });
+        append(&self.transcript(agent), &row);
+    }
+
+    /// Spawns the offered unit and ticks until the daemon has bound its worker.
+    fn start_claude(&self, daemon: &mut Orchestrator, token: &ClaimToken) -> String {
+        let agent = format!("a-{}", token.unit_id);
+        self.spawn_claude(token, &agent);
+        self.tick(daemon, (false, false));
+        let entries = self.entries();
+        let entry = entries.iter().find(|entry| entry.id == token.unit_id);
+        let entry = entry.expect("the token's entry");
+        assert_eq!(entry.state, UnitState::Started, "{entry:?}");
+        let agent_id = agent.clone();
+        assert_eq!(entry.worker, Some(Worker::Claude { agent_id }));
+        agent
+    }
+
+    /// Runs every review the daemon offers until the queue drains; gives each
+    /// review's id and scope.
+    fn drain_reviews(&self, daemon: &mut Orchestrator) -> Vec<(String, Option<Vec<String>>)> {
+        let mut reviewed = Vec::new();
+        for _ in 0..REVIEW_TICKS {
+            if self.queue().drained_at.is_some() {
+                return reviewed;
+            }
+            for token in self.offered() {
+                assert_eq!(token.kind, UnitKind::Review, "{token:?}");
+                let agent = self.start_claude(daemon, &token);
+                self.hand_back(&agent);
+                reviewed.push((token.unit_id, token.scope));
+            }
+            self.tick(daemon, (false, false));
+        }
+        panic!("the queue did not drain: {:#?}", self.entries());
+    }
+}
+
+fn append(path: &Path, row: &Value) {
+    let file = OpenOptions::new().create(true).append(true).open(path);
+    writeln!(file.expect("open for append"), "{row}").expect("append a row");
 }
 
 /// The supervisor's own loop over the record; it appends no terminal event.
@@ -449,4 +570,36 @@ fn a_childs_work_reaches_the_review_brief_and_the_statistics() {
 
     let (_, record) = live.finish();
     assert_eq!(record["native_children_unreported"], 1);
+}
+
+#[test]
+#[serial_test::serial]
+fn a_claude_unit_runs_from_fill_to_drain() {
+    let units = vec![unit("w1", Lane::Haiku, "src/a.txt")];
+    let live = live_fixture(vec![Implementer::Claude], units);
+    let mut daemon = daemon(&live.fixture);
+    live.tick(&mut daemon, (false, false));
+
+    assert_eq!(live.entries()[0].state, UnitState::Admitted);
+    let tokens = live.offered();
+    let offered: Vec<_> = tokens.iter().map(|t| (&*t.unit_id, t.attempt)).collect();
+    assert_eq!(offered, [("w1", 1)]);
+    let agent = live.start_claude(&mut daemon, &tokens[0]);
+
+    let source = live.fixture.worktree.join("src");
+    fs::create_dir_all(&source).expect("create src");
+    fs::write(source.join("a.txt"), "rows\n").expect("write the unit's file");
+    live.hand_back(&agent);
+    live.tick(&mut daemon, (false, false));
+    let entries = live.entries();
+    assert_eq!(entries[0].verdict, Some(Verdict::Passed), "{entries:#?}");
+
+    let reviewed = live.drain_reviews(&mut daemon);
+    let scoped = Some(vec!["src/a.txt".to_string()]);
+    let expected = [
+        ("review-1".to_string(), scoped),
+        ("review-final".to_string(), None),
+    ];
+    assert_eq!(reviewed, expected, "{:#?}", live.entries());
+    assert_eq!(live.records(), 0);
 }

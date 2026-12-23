@@ -119,8 +119,9 @@ fn reject_legacy_form(request: &WatchRequest) -> Result<()> {
     if request.legacy_dir.is_some() || request.workers.is_empty() {
         bail!(
             "watch no longer polls a transcript directory; run `loom subagents watch --worker \
-             claude:<agent-id> --worker codex:<unit-id> --worker agy:<unit-id> --timeout 3600`, and use `loom subagents \
-             list` or `loom subagents harvest` for a one-shot diagnostic"
+             claude:<agent-id> --worker codex:<unit-id> --worker agy:<unit-id> --timeout 3600`, or `loom subagents \
+             watch --queue` to wait for the stage's unit queue, and use `loom subagents list` or `loom subagents \
+             harvest` for a one-shot diagnostic"
         );
     }
     Ok(())
@@ -128,20 +129,24 @@ fn reject_legacy_form(request: &WatchRequest) -> Result<()> {
 
 fn existing_wait(lease: WaitLease, outcome: EventOutcome, json: bool) -> Result<()> {
     let workers = output::bound_workers(&lease);
-    let detail = match &outcome {
-        EventOutcome::AlreadyWaiting => format!(
-            "existing wait {} already owns workers [{}]",
-            lease.wait_id, workers
-        ),
-        EventOutcome::Busy => format!(
-            "existing wait {} is bound to workers [{}]",
-            lease.wait_id, workers
-        ),
-        _ => unreachable!("existing wait requires an ownership-conflict outcome"),
-    };
+    let detail = existing_wait_detail(&outcome, &lease.wait_id, &workers);
     let event = output::event(&lease, outcome, Some(detail));
     output::emit(&event, json)?;
     std::process::exit(exit_code(&event.outcome));
+}
+
+fn existing_wait_detail(outcome: &EventOutcome, wait_id: &str, workers: &str) -> String {
+    match outcome {
+        // Only a queue wait binds no worker.
+        EventOutcome::AlreadyWaiting | EventOutcome::Busy if workers.is_empty() => {
+            format!("a queue wait already exists (wait {wait_id})")
+        }
+        EventOutcome::AlreadyWaiting => {
+            format!("existing wait {wait_id} already owns workers [{workers}]")
+        }
+        EventOutcome::Busy => format!("existing wait {wait_id} is bound to workers [{workers}]"),
+        _ => unreachable!("existing wait requires an ownership-conflict outcome"),
+    }
 }
 
 fn own_wait(

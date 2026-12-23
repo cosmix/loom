@@ -369,3 +369,31 @@ fn resolve_claude_transcript_builds_the_plain_id_path() {
         std::fs::canonicalize(&file).unwrap()
     );
 }
+
+#[test]
+fn a_bare_watch_names_the_queue_form() {
+    let request = super::WatchRequest {
+        workers: Vec::new(),
+        session: None,
+        timeout_secs: 60,
+        stall_secs: None,
+        json: false,
+        legacy_dir: None,
+        queue: false,
+    };
+    let error = super::reject_legacy_form(&request).unwrap_err().to_string();
+    assert!(error.contains("loom subagents watch --queue"), "{error}");
+}
+
+/// A queue wait binds no worker: naming its empty set says nothing.
+#[test]
+fn a_second_queue_watch_names_the_queue_wait() {
+    for outcome in [EventOutcome::AlreadyWaiting, EventOutcome::Busy] {
+        let detail = super::existing_wait_detail(&outcome, "w-1", "");
+        assert_eq!(detail, "a queue wait already exists (wait w-1)");
+    }
+    assert_eq!(
+        super::existing_wait_detail(&EventOutcome::AlreadyWaiting, "w-1", "codex:u1"),
+        "existing wait w-1 already owns workers [codex:u1]"
+    );
+}

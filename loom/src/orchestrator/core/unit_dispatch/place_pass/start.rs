@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use super::super::ports::NativeStart;
 use super::super::warn_text;
 use super::record::{record, refused, running, unfinished, Decision, Start};
-use super::Tick;
+use super::{RefusedShifts, Tick};
 use crate::fs::stage_admission::lock_for_daemon;
 use crate::fs::stage_store::load_stage;
 use crate::git::worktree::stage_worktree_path;
@@ -27,6 +27,8 @@ struct Done {
     after: QueueEntry,
     /// Set when this tick started it: the provider it left, and why.
     started: Option<(Implementer, Option<ShiftReason>)>,
+    /// The native provider a shifted start was refused on.
+    refused_onto: Option<Implementer>,
 }
 
 impl Tick<'_> {
@@ -36,6 +38,7 @@ impl Tick<'_> {
         stage_id: &str,
         session_id: &str,
         decisions: Vec<(String, Decision)>,
+        refused_shifts: &mut RefusedShifts,
         warned: &mut HashSet<String>,
     ) {
         if decisions.is_empty() {
@@ -49,10 +52,11 @@ impl Tick<'_> {
         });
         match recorded {
             Ok(starts) => {
-                let done = starts
+                let done: Vec<Done> = starts
                     .into_iter()
                     .map(|start| self.start(&stage, session_id, start, warned))
                     .collect();
+                note_shifts(refused_shifts, stage_id, &done);
                 self.save_starts(stage_id, done, warned);
             }
             Err(error) => warn_text(
@@ -69,6 +73,7 @@ impl Tick<'_> {
         stage_id: &str,
         session_id: &str,
         queue: &UnitQueue,
+        refused_shifts: &mut RefusedShifts,
         warned: &mut HashSet<String>,
     ) {
         let admitted = queue.units.iter();
@@ -93,6 +98,7 @@ impl Tick<'_> {
                         ..after
                     },
                     started: None,
+                    refused_onto: None,
                 }),
                 Ok(None) => done.push(self.start(&stage, session_id, unfinished(entry), warned)),
                 Err(text) => warn_text(
@@ -104,6 +110,7 @@ impl Tick<'_> {
                 ),
             }
         }
+        note_shifts(refused_shifts, stage_id, &done);
         self.save_starts(stage_id, done, warned);
     }
 
@@ -180,30 +187,64 @@ impl Tick<'_> {
             shift,
         } = start;
         let left = before.lane.provider();
-        let result = if entry.lane.provider() == Implementer::Claude {
+        let provider = entry.lane.provider();
+        // An error says whether the entry stays `Admitted` or waits again.
+        let result = if provider == Implementer::Claude {
             self.offer_token(&stage.id, &entry)
-                .map_err(|error| (entry.clone(), format!("{error:#}")))
+                .map_err(|error| (true, format!("{error:#}")))
         } else {
-            self.admit_native(stage, session_id, &entry)
-                .map_err(|text| (refused(before, text.clone(), self.now), text))
+            self.start_native(stage, session_id, &entry)
         };
         match result {
             Ok(after) => Done {
                 recorded: entry,
                 after,
                 started: Some((left, shift)),
+                refused_onto: None,
             },
-            Err((after, text)) => {
+            Err((stays, text)) => {
                 let message = format!(
                     "stage '{}': unit '{}' cannot start: {text}",
                     stage.id, entry.id
                 );
                 warn_text(warned, message);
+                let after = match stays {
+                    true => entry.clone(),
+                    false => refused(before, text, self.now),
+                };
                 Done {
                     recorded: entry,
                     after,
                     started: None,
+                    refused_onto: (shift.is_some() && !stays).then_some(provider),
                 }
+            }
+        }
+    }
+
+    /// Starts the entry's native worker. A start that errs after its record was
+    /// created leaves a live invocation, which the entry takes: it must not
+    /// start elsewhere beside it. The error's flag is set when that cannot be
+    /// looked up: the entry then stays `Admitted` and `finish_starts` asks again.
+    fn start_native(
+        &self,
+        stage: &Stage,
+        session_id: &str,
+        entry: &QueueEntry,
+    ) -> Result<QueueEntry, (bool, String)> {
+        let text = match self.admit_native(stage, session_id, entry) {
+            Ok(after) => return Ok(after),
+            Err(text) => text,
+        };
+        match self.running_since(&stage.id, entry) {
+            Ok(Some(found)) => Ok(QueueEntry {
+                ready_since: None,
+                ..found
+            }),
+            Ok(None) => Err((false, text)),
+            Err(error) => {
+                let text = format!("{text}; whether its worker started cannot be read: {error:#}");
+                Err((true, text))
             }
         }
     }
@@ -304,11 +345,26 @@ impl Tick<'_> {
         let provider = done.after.lane.provider();
         let key = (stage_id.to_string(), done.after.id.clone());
         let reason = match self.previous.get(&key) {
-            Some(reason) => *reason,
+            Some((reason, _)) => *reason,
             None if self.admission.of(provider).ceiling.is_some() => WaitReason::Ceiling,
             None => WaitReason::WorkingLimit,
         };
         let secs = u64::try_from((self.now - since).num_seconds()).unwrap_or(0);
         waits::note_worker_wait(self.work_dir, self.plan_id, provider, reason, secs)
+    }
+}
+
+/// Keeps the providers a shifted start was refused on, until the unit starts.
+fn note_shifts(refused_shifts: &mut RefusedShifts, stage_id: &str, done: &[Done]) {
+    for done in done {
+        let key = (stage_id.to_string(), done.recorded.id.clone());
+        if done.started.is_some() || done.after.state == UnitState::Started {
+            refused_shifts.remove(&key);
+        } else if let Some(provider) = done.refused_onto {
+            let refused = refused_shifts.entry(key).or_default();
+            if !refused.contains(&provider) {
+                refused.push(provider);
+            }
+        }
     }
 }

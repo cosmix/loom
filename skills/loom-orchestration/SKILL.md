@@ -75,7 +75,7 @@ Team lead: TeamCreate → TaskCreate → spawn → monitor (TaskList) → shut d
 3. **Exit 4** — another wait of this session exists. Wait for it; start no second one.
 4. **Exit 5** — the queue is unreadable, the stage has none, or the wait was interrupted by a restart. Run the watch once more; a second exit 5 means stop spawning and report it.
 5. **Exit 7** — the queue is drained: every unit passed and the daemon's reviews are done. Go on to the stage's tail (Rule 4). A re-review due after this is yours: spawn `loom-code-reviewer` yourself, briefed from `loom stage review status <stage-id>`.
-6. **Exit 8** — an entry needs a decision: an `exhausted` unit (its top rung failed, then the Claude opus lead too), a unit whose check could not be judged (`undecided`: its confirmation runs were overlapped by other writers, or its check jobs ended without running the command; the line names the file with the details, and the unit was charged nothing), a unit the daemon cannot start (`cannot start: <text>`), a unit held by the stage-start check, or `cannot go on: <text>` (the operator runs `loom subagents release`). Write a brief and take an exhausted, undecided or cannot-start unit over with `loom subagents start --unit-id <its id> --brief <absolute path>`; release a held unit with `loom stage units amend`.
+6. **Exit 8** — an entry needs a decision: an `exhausted` unit (its top rung failed, then the Claude opus lead; a lead has no higher rung), a unit whose check could not be judged (`undecided`: its confirmation runs were overlapped by other writers, or its check jobs ended without running the command; the line names the file with the details, and the unit was charged nothing), a unit the daemon cannot start (`cannot start: <text>`), a unit held by the stage-start check, or `cannot go on: <text>` (the operator runs `loom subagents release`). Write a brief and take an exhausted, undecided or cannot-start unit over with `loom subagents start --unit-id <its id> --brief <absolute path>`; release a held unit with `loom stage units amend`.
 
 The watch also prints `stray: <path>` for a changed path no unit owns: review it. The queue watch is the one watch you run again; the `--worker` watch below is never re-armed.
 
@@ -192,9 +192,9 @@ After each wave of workers returns (in a daemon-run stage, when the watch report
    implements architecture across modules, new algorithms, concurrency,
    distributed systems, security-sensitive code, bugs of unknown cause. It
    takes no visual or CSS fixes, no fixes for review findings in code sonnet,
-   haiku, codex or agy wrote (those return to sonnet or haiku, whichever wrote
-   the piece, and escalate only on a failed fix; code a native worker wrote
-   goes to `loom-software-engineer` and never back to its lane), and no
+   haiku, codex or agy wrote (a fix request starts on sonnet, haiku with
+   `--mechanical`; other fixes return to sonnet or haiku, whichever wrote the
+   piece; escalate only on a failed fix, never to a native lane), and no
    mainstream feature
    code. The
    orchestrator passes no `effort` to opus on a first attempt. LEAD

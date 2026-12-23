@@ -188,24 +188,27 @@ pub fn state_lines(providers: &[Provider]) -> Vec<String> {
         .collect()
 }
 
-/// loom cannot switch agy's subagents off (NS4a), so its off line says that much.
 fn state_line(provider: Provider, state: &GateState) -> String {
     let name = provider.as_str();
     let by_key = format!("{} = false", key_name(provider));
     match (provider, state) {
         (_, GateState::On) => format!("{name} subagents: on"),
         (Provider::Codex, GateState::OffByKey) => format!("{name} subagents: off ({by_key})"),
-        (Provider::Codex, GateState::Off(reason)) => format!("{name} subagents: off: {reason}"),
-        (Provider::Agy, GateState::OffByKey) => agy_off_line(&by_key),
-        (Provider::Agy, GateState::Off(reason)) => agy_off_line(reason),
+        (Provider::Agy, GateState::OffByKey) => format!("{name} {}", off_line(provider, &by_key)),
+        (_, GateState::Off(reason)) => format!("{name} {}", off_line(provider, reason)),
     }
 }
 
-fn agy_off_line(reason: &str) -> String {
-    format!(
-        "agy subagents: off: not reported separately; agy may still use subagents, counted in \
-         the unit's total ({reason})"
-    )
+/// `subagents: off` with its reason. loom cannot switch agy's subagents off (NS4a), so
+/// the line of agy says that much.
+pub(crate) fn off_line(provider: Provider, reason: &str) -> String {
+    match provider {
+        Provider::Codex => format!("subagents: off: {reason}"),
+        Provider::Agy => format!(
+            "subagents: off: not reported separately; agy may still use subagents, counted in \
+             the unit's total ({reason})"
+        ),
+    }
 }
 
 /// The decision from its inputs, pure: `key_on` the user's key, `record` the
@@ -283,7 +286,7 @@ pub fn launch_decision(provider: Provider) -> SubagentLaunch {
         on: false,
         off_reason: Some(reason),
     };
-    match current(provider, installed_version) {
+    match current(provider, host::launch_version) {
         Ok(GateState::On) => SubagentLaunch {
             on: true,
             off_reason: None,

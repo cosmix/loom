@@ -14,7 +14,7 @@ use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
 use serde_json::Value;
 
 use super::judge::{response_to, take_line, CODEX_HOME_ENTRIES, HOST_HOME_ENTRIES};
-use crate::native_worker::boundary::BoundarySpec;
+use crate::native_worker::boundary::{BoundarySpec, ProviderLaunch};
 use crate::stage_cache::StageCache;
 
 /// The stage the fixture's cache is resolved for.
@@ -122,16 +122,14 @@ impl Fixture {
     pub(super) fn spec(&self, program: &Path) -> Result<BoundarySpec, String> {
         let invocation = crate::native_worker::ids::mint_invocation_id()
             .map_err(|error| format!("cannot mint an invocation id: {error}"))?;
-        Ok(BoundarySpec::codex(
-            self.worktree.clone(),
-            self.codex_home.clone(),
-            program.to_path_buf(),
-            self.proxy_socket.clone(),
-            self.loom_program.clone(),
-            Some(self.cache.clone()),
+        Ok(BoundarySpec {
+            worktree: self.worktree.clone(),
+            launch: ProviderLaunch::codex(self.codex_home.clone(), program.to_path_buf(), false),
+            proxy_socket: self.proxy_socket.clone(),
+            loom_program: self.loom_program.clone(),
+            stage_cache: Some(self.cache.clone()),
             invocation,
-            false,
-        ))
+        })
     }
 
     /// `Ok` when the boundary left the fixture host home and its Codex home as

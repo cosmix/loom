@@ -435,6 +435,21 @@ fn a_silent_transcript_past_the_bound_is_not_running() {
     assert!(!setup.running(at(3_600)));
 }
 
+#[cfg(unix)]
+#[test]
+fn a_symlinked_transcript_is_no_recent_activity() {
+    let setup = Setup::new();
+    let dir = TempDir::new().unwrap();
+    let target = dir.path().join("target.jsonl");
+    write_transcript(&target, "{\"type\":\"assistant\"}\n", at(3_590));
+    let link = transcript_path(dir.path(), "agent-a");
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    start_at(&setup, at(0), Some(&link));
+
+    assert!(!setup.running(at(3_600)));
+}
+
 #[test]
 fn a_path_naming_another_agent_is_not_trusted() {
     let dir = TempDir::new().unwrap();

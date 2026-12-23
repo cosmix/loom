@@ -9,7 +9,7 @@ use crate::models::stage::units::UnitSpec;
 use crate::models::stage::{Implementer, Implementers, Stage};
 use crate::native_worker::admission::AdmissionOutcome;
 use crate::native_worker::model::{CancelRequest, NativeUnitState};
-use crate::quota::QuotaSnapshot;
+use crate::quota::{ProviderQuota, QuotaSnapshot};
 use crate::units::admission::{AdmissionState, Ceilings, ProviderAdmission, TickFacts};
 use crate::units::bind::BindReport;
 use crate::units::place::{PlaceView, Placement, ProviderView};
@@ -156,12 +156,10 @@ pub(super) trait UnitPorts {
     fn lanes_available(&self) -> (bool, bool);
     /// `quota::read_snapshot`.
     fn quota(&self, work_dir: &Path) -> QuotaSnapshot;
-    /// Stage admission: `provider_view(reading_of(snapshot, provider), now, shift_percent, lane_available, count, state)`.
-    #[allow(clippy::too_many_arguments)]
+    /// Stage admission: `provider_view(reading, now, shift_percent, lane_available, count, state)`.
     fn provider_view(
         &self,
-        snapshot: &QuotaSnapshot,
-        provider: Implementer,
+        reading: Option<&ProviderQuota>,
         now: i64,
         shift_percent: f64,
         lane_available: bool,

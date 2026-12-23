@@ -2,11 +2,12 @@
 
 use std::fs;
 
+use chrono::Duration;
 use tempfile::TempDir;
 
 use super::*;
 use crate::models::stage::units::Lane;
-use crate::units::queue::{StartRefusal, UnitKind};
+use crate::units::queue::{StartRefusal, UnitKind, REFUSED_GRACE_SECS};
 use crate::units::token::ClaimToken;
 
 const STAGE: &str = "orders-api";
@@ -144,7 +145,7 @@ fn a_queue_that_needs_its_session_does_not_hold_it() {
         ("exhausted", ended(Verdict::Exhausted)),
         ("undecided", ended(Verdict::Undecided)),
         ("held", held),
-        ("refused", refused(now, REFUSED_GRACE_SECS)),
+        ("refused", refused(now, REFUSED_GRACE_SECS + 1)),
         ("drained", ended(Verdict::Passed)),
     ];
     for (name, unit) in standing {

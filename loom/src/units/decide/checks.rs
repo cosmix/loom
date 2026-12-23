@@ -243,6 +243,10 @@ pub fn run_verdict(run: &CheckRun) -> RunVerdict {
 
 /// The first other writer entry of the queue whose `owns` the output names, from
 /// the repository root or from the stage's working directory.
+///
+/// A failing entry that declares no owned paths (a fix request) has no conflict:
+/// every path would be one it does not own, and it must climb the Claude ladder
+/// before a lead is queued.
 pub fn conflicting_unit(
     output: &str,
     unit_id: &str,
@@ -251,6 +255,9 @@ pub fn conflicting_unit(
 ) -> Option<(String, Vec<String>)> {
     let own = queue.units.iter().find(|e| e.id == unit_id);
     let own = own.map_or(&[][..], |unit| &unit.owns);
+    if own.is_empty() {
+        return None;
+    }
     queue
         .units
         .iter()

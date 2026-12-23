@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use serial_test::serial;
 
 use super::{built_loom, run_released, verdict, FIXTURE_AUTH};
-use crate::native_worker::boundary::BoundarySpec;
+use crate::native_worker::boundary::{BoundarySpec, ProviderLaunch};
 use crate::process::sandbox_probe::skip_unless;
 use crate::stage_cache::StageCache;
 
@@ -50,16 +50,14 @@ fn boundary(root: &Path, worktree: &Path, loom: PathBuf) -> (BoundarySpec, UnixL
     let proxy = UnixListener::bind(&proxy_socket).expect("the proxy stand-in");
     let cache = StageCache::resolve(&root.join("repo"), "s1", root, Some(&root.join("cache")))
         .expect("a stage cache");
-    let spec = BoundarySpec::codex(
-        worktree.to_path_buf(),
-        root.join("home/.codex"),
-        PathBuf::from("/bin/sh"),
+    let spec = BoundarySpec {
+        worktree: worktree.to_path_buf(),
+        launch: ProviderLaunch::codex(root.join("home/.codex"), PathBuf::from("/bin/sh"), false),
         proxy_socket,
-        loom,
-        Some(cache),
-        crate::native_worker::ids::mint_invocation_id().expect("an invocation id"),
-        false,
-    );
+        loom_program: loom,
+        stage_cache: Some(cache),
+        invocation: crate::native_worker::ids::mint_invocation_id().expect("an invocation id"),
+    };
     (spec, proxy)
 }
 

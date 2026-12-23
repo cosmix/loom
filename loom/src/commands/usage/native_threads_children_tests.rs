@@ -1,6 +1,6 @@
 use super::*;
-use crate::native_worker::model::NativeEvent;
-use crate::native_worker::store::EventLog;
+use crate::native_worker::model::{NativeEvent, Outcome};
+use crate::native_worker::store::{invocation_dir, EventLog};
 use crate::test_native_seed::seed_invocation;
 
 const STAGE: &str = "orders-api";
@@ -22,7 +22,23 @@ fn work_with_child(child: &str) -> tempfile::TempDir {
 /// The index under `work`, read against the Codex root `codex`, so that no test
 /// walks the host's own.
 fn load(work: &Path, codex: &Path) -> NativeThreads {
-    NativeThreads::load_with_codex_root(Some(work), Some(codex))
+    load_counting(
+        work,
+        codex,
+        ProviderSelection::All,
+        DateTime::<Utc>::MIN_UTC,
+    )
+}
+
+fn load_counting(
+    work: &Path,
+    codex: &Path,
+    selection: ProviderSelection,
+    since: DateTime<Utc>,
+) -> NativeThreads {
+    let range = TimeRange { since, until: None };
+    let count = CountScope::new(selection, range, None);
+    NativeThreads::load_with_codex_root(Some(work), Some(codex), &count)
 }
 
 /// A rollout of thread-n-c under `codex/<tree>` with one row that counts.
@@ -102,4 +118,58 @@ fn a_worker_without_children_has_no_count() {
     let loaded = load(root.path(), codex.path());
     assert!(loaded.unreported_children.is_empty());
     assert_eq!(loaded.stages, [STAGE]);
+}
+
+#[test]
+fn a_child_outside_the_report_is_not_counted() {
+    let root = work_with_child("thread-n-c");
+    let before = Utc::now() - chrono::Duration::hours(1);
+    end_invocation(root.path());
+    let codex = tempfile::tempdir().unwrap();
+    let later = Utc::now() + chrono::Duration::hours(1);
+    for (selection, since, until) in [
+        (ProviderSelection::Claude, DateTime::<Utc>::MIN_UTC, None),
+        (ProviderSelection::Agy, DateTime::<Utc>::MIN_UTC, None),
+        (ProviderSelection::All, later, None),
+        (
+            ProviderSelection::All,
+            DateTime::<Utc>::MIN_UTC,
+            Some(before),
+        ),
+    ] {
+        let range = TimeRange { since, until };
+        let count = CountScope::new(selection, range, None);
+        let loaded =
+            NativeThreads::load_with_codex_root(Some(root.path()), Some(codex.path()), &count);
+        assert!(loaded.unreported_children.is_empty(), "{since} {until:?}");
+        assert_eq!(loaded.threads.len(), 2, "{since} {until:?}");
+    }
+}
+
+fn end_invocation(work: &Path) {
+    let dir = invocation_dir(work, STAGE, "inv-0123456789abcdef0123456789abcdef");
+    let event = NativeEvent::Terminal {
+        outcome: Outcome::Succeeded,
+        reason: "done".into(),
+    };
+    EventLog::open(&dir).unwrap().append(event).unwrap();
+}
+
+/// The child began before the range: it is missing from `--since` all the same
+/// when its invocation ended inside the range, or has not ended.
+#[test]
+fn a_child_that_began_before_the_range_and_ran_into_it_is_counted() {
+    for ended in [false, true] {
+        let root = work_with_child("thread-n-c");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let since = Utc::now();
+        if ended {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            end_invocation(root.path());
+        }
+        let codex = tempfile::tempdir().unwrap();
+        let loaded = load_counting(root.path(), codex.path(), ProviderSelection::All, since);
+        let one = UnreportedChildren { codex: 1, agy: 0 };
+        assert_eq!(loaded.unreported_in(None), one, "ended: {ended}");
+    }
 }

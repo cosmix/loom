@@ -1,8 +1,8 @@
-//! Admission of one unit the daemon starts (common.md NL1, NL2).
+//! Admission of one unit the daemon starts.
 //!
-//! NL1: the unit queue decides when a unit starts, so these checks assume no
+//! The unit queue decides when a unit starts, so these checks assume no
 //! session asked and hold no count. The brief comes as bytes: no path is read.
-//! NL2: a unit id may move to another provider once every earlier invocation
+//! A unit id may move to another provider once every earlier invocation
 //! under it ended and released its processes.
 //!
 //! The caller holds the stage admission lock
@@ -25,7 +25,7 @@ use crate::native_worker::model::{
 use crate::native_worker::{index, store};
 use crate::utils::sha256_hex;
 
-/// One native unit the daemon starts. Real in the skeleton.
+/// One native unit the daemon starts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnitStart {
     /// The queue entry's id.
@@ -145,8 +145,11 @@ fn check_brief(unit: &UnitStart) -> Result<(), String> {
 }
 
 /// The record under `unit_id`, of any provider, that has not both ended and
-/// released its processes. Every record is judged: the newest by `created_at`
-/// can be an ended one after the wall clock stepped back.
+/// released its processes. Records are not picked by `created_at`: the newest
+/// can be an ended one after the wall clock stepped back. The first match ends
+/// the search and unreadable records come last, so a match is returned beside a
+/// corrupt sibling; admission refuses such a stage before it gets here, message
+/// and cancel do not.
 pub(super) fn unreleased_record(
     work_dir: &Path,
     stage_id: &str,
@@ -162,8 +165,8 @@ pub(super) fn unreleased_record(
     Ok(None)
 }
 
-/// A unit id runs on one provider at a time; D4.7 moves a unit to another
-/// provider only after its own attempt ended.
+/// A unit id runs on one provider at a time: it moves to another only after its
+/// own attempt ended.
 fn check_unit_provider(
     stage_id: &str,
     unit: &UnitStart,
@@ -191,7 +194,6 @@ fn check_running_unit(
     if manifest.brief_sha256 == sha
         && manifest.model == unit.model
         && manifest.effort == unit.effort
-        && manifest.provider == unit.provider
     {
         return Ok(invocation.clone());
     }

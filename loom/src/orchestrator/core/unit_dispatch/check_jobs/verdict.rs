@@ -1,8 +1,8 @@
 //! Gives an entry the verdict of its check run (common.md DP4, DP5, DP9).
 
-use anyhow::Result;
+use anyhow::{Error, Result};
 
-use super::super::stage_pass::next_brief;
+use super::super::stage_pass::{next_brief, refuse};
 use super::CheckPass;
 use crate::units::attempt::{
     self, CheckRun, CommandResult, Evidence, MAX_LOST_RUNS, MAX_VOID_CONFIRMATIONS,
@@ -49,6 +49,23 @@ impl CheckPass<'_> {
         }
         queue.units[index].verdict = Some(verdict);
         Ok(())
+    }
+
+    /// A check run that cannot be read holds its entry: the refusal stands on
+    /// it, and past the grace the entry is undecided, so the watch reports it
+    /// and a fix request can take it over. Its worker is taken to have ended
+    /// when the refusal began.
+    pub(super) fn hold_unreadable(&mut self, entry: &mut QueueEntry, error: &Error) -> Result<()> {
+        let text = format!("its check run cannot be read: {error:#}");
+        self.warn_once(&entry.id, text.clone());
+        refuse(entry, self.now, text.clone());
+        if entry.expired_refusal(self.now).is_none() {
+            return Ok(());
+        }
+        let since = entry.refused.as_ref().map_or(self.now, |held| held.since);
+        let mut run = CheckRun::new(entry, since);
+        run.first_failure = Some(text);
+        self.leave_undecided(entry, &run)
     }
 
     /// The record keeps the attempt's writing span, which a fix that takes the

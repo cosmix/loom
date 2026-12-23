@@ -429,3 +429,24 @@ fn an_announced_child_is_live_only_once_its_turn_starts() {
         [child("th-c", Some("Inspect"), None, true)]
     );
 }
+
+#[test]
+fn a_title_loses_control_characters() {
+    let title = child_title("\tRead\u{1b}[2J the\r\nfiles\u{0} ");
+    assert_eq!(title.as_deref(), Some("Read[2J thefiles"));
+}
+
+#[test]
+fn a_title_is_not_cut_inside_a_character() {
+    let fits = "a".repeat(MAX_CHILD_TITLE_BYTES - 1);
+    // Two bytes: the second would be byte 121.
+    let title = child_title(&format!("{fits}\u{e9}tail"));
+    assert_eq!(title, Some(fits));
+}
+
+#[test]
+fn an_all_blank_title_is_none() {
+    for raw in ["", "   ", " \t\r\n ", "\u{0}\u{1b}", "\u{3000}\u{a0}"] {
+        assert_eq!(child_title(raw), None, "{raw:?}");
+    }
+}

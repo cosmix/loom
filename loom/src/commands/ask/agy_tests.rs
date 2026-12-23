@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use clap::{CommandFactory, Parser};
 use serial_test::serial;
 
-use super::agy::{ask_with, reply, ASK_AGY_EFFORT};
+use super::agy::{ask_with, reply, scratch_dir, ASK_AGY_EFFORT};
 use super::AskArgs;
 use crate::agy::print::{
     AgyRunEnd, AgyUsage, PrintEnd, PrintOutcome, PrintRequest, PrintStatus, PrintStop,
@@ -171,29 +171,22 @@ fn ask_with_sends_the_requested_model_at_the_fixed_effort() {
         assert!(request.extra_env.is_empty());
         assert_eq!(request.prompt, "payload");
         assert_eq!(script.cwd_entries, 0, "cwd must exist and be empty");
+        let temp = std::env::temp_dir().canonicalize().unwrap();
+        assert!(request.cwd.starts_with(temp), "{:?}", request.cwd);
     });
 }
 
 /// macOS refuses a worktree that is not canonical, and its temp directory is a link
-/// (`/var` to `/private/var`); a linked TMPDIR stands in for it here.
+/// (`/var` to `/private/var`); a linked parent stands in for it here. `TMPDIR` is left
+/// alone: the tests beside this one make their scratch directories under it.
 #[test]
-#[serial]
-fn ask_runs_in_the_canonical_form_of_its_scratch_directory() {
+fn a_scratch_directory_under_a_linked_parent_is_canonical() {
     let base = tempfile::tempdir().unwrap();
     let base_path = base.path().canonicalize().unwrap();
     let (real, link) = (base_path.join("real"), base_path.join("link"));
     std::fs::create_dir(&real).unwrap();
     std::os::unix::fs::symlink(&real, &link).unwrap();
-    script(Some(outcome(PrintStatus::Success, "answer")), None);
-    let saved = std::env::var_os("TMPDIR");
-    std::env::set_var("TMPDIR", &link);
-    let result = run(&|| false, "payload".into(), Duration::from_secs(5));
-    match saved {
-        Some(value) => std::env::set_var("TMPDIR", value),
-        None => std::env::remove_var("TMPDIR"),
-    }
-    result.unwrap();
-    let cwd = SCRIPT.with(|script| script.borrow().request.clone().unwrap().cwd);
+    let (_scratch, cwd) = scratch_dir(&link).unwrap();
     assert!(cwd.starts_with(&real), "{cwd:?} is not under {real:?}");
 }
 

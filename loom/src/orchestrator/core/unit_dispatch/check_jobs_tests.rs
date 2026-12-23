@@ -12,13 +12,13 @@ use crate::models::stage::units::{Lane, UnitFacts, UnitSpec};
 use crate::models::stage::{Implementers, StageStatus, TruthCheck};
 use crate::native_worker::admission::AdmissionOutcome;
 use crate::native_worker::model::{CancelRequest, NativeUnitState};
-use crate::quota::QuotaSnapshot;
+use crate::quota::{ProviderQuota, QuotaSnapshot};
 use crate::units::admission::{AdmissionState, Ceilings, ProviderAdmission, TickFacts};
 use crate::units::attempt::{load_check_run, load_evidence, save_check_run, Rerun};
 use crate::units::bind::BindReport;
 use crate::units::decide::fill::{entry_for, LEAD_AGENT};
 use crate::units::place::{PlaceView, Placement, ProviderView};
-use crate::units::queue::{self, AttemptEnd, AttemptRecord, UnitKind};
+use crate::units::queue::{self, AttemptEnd, AttemptRecord, UnitKind, REFUSED_GRACE_SECS};
 use crate::units::throttle::ClaudeRead;
 
 const STAGE: &str = "checks";
@@ -716,8 +716,7 @@ impl UnitPorts for Stored<'_> {
     }
     fn provider_view(
         &self,
-        _: &QuotaSnapshot,
-        _: Implementer,
+        _: Option<&ProviderQuota>,
         _: i64,
         _: f64,
         _: bool,
@@ -949,4 +948,40 @@ fn a_refused_rerun_is_undecided_and_never_a_pass() {
         assert!(kept.contains("boom"), "{kept}");
         assert!(kept.contains("full run"), "{kept}");
     }
+}
+
+/// Drives `u1` once, then tears its check-run record; the bytes it held.
+fn tear_record(fx: &Fx) -> (PathBuf, Vec<u8>) {
+    fx.drive(0);
+    let path = fx.work.join(attempt::check_run_path(STAGE, "u1", 1));
+    let whole = std::fs::read(&path).unwrap();
+    std::fs::write(&path, "{").unwrap();
+    (path, whole)
+}
+
+#[test]
+fn a_record_that_stays_unreadable_releases_its_entry() {
+    let fx = one(SCRIPT);
+    tear_record(&fx);
+    assert!(fx.drive(3).is_empty());
+    let refused = fx.get("u1").refused.expect("a standing refusal");
+    assert_eq!(refused.since, at(3));
+
+    fx.drive(3 + REFUSED_GRACE_SECS);
+    assert_eq!(fx.verdict("u1"), Some(Verdict::Checking));
+    assert_eq!(fx.drive(4 + REFUSED_GRACE_SECS), ["u1"]);
+    assert_eq!(fx.verdict("u1"), Some(Verdict::Undecided));
+    assert_eq!(fx.get("u1").attempts[0].end, AttemptEnd::Lost);
+}
+
+#[test]
+fn a_record_that_reads_again_clears_its_refusal() {
+    let fx = one(SCRIPT);
+    let (path, whole) = tear_record(&fx);
+    fx.drive(3);
+    assert!(fx.get("u1").refused.is_some());
+    std::fs::write(path, whole).unwrap();
+    fx.drive(4);
+    assert_eq!(fx.get("u1").refused, None);
+    assert_eq!(fx.verdict("u1"), Some(Verdict::Checking));
 }

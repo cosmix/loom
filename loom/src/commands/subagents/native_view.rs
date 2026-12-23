@@ -14,8 +14,10 @@ use crate::{
         index,
         model::{provider_mismatch, NativeUnitState},
         store,
+        subagent_gate::off_line,
     },
     relay::emit::EnvSnapshot,
+    utils::text::single_line,
     validation::validate_id,
 };
 
@@ -158,6 +160,8 @@ fn status_text(state: &NativeUnitState, out: &mut dyn Write) -> Result<()> {
     writeln!(out, "thread: {}", state.thread_id.as_deref().unwrap_or("-"))?;
     if manifest.subagents {
         writeln!(out, "subagents: on")?;
+    } else if let Some(reason) = &manifest.subagents_off {
+        writeln!(out, "{}", off_line(manifest.provider, &single_line(reason)))?;
     }
     if let Some(line) = index::children_line(&state.children) {
         writeln!(out, "{line}")?;

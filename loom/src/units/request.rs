@@ -1,14 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context};
-use chrono::{Duration, Utc};
+use chrono::Utc;
 
 use crate::models::stage::{units::Lane, AcceptanceCriterion, Stage};
 use crate::native_worker::admission::read_worktree_brief;
 
 use super::attempt::write_fix_brief;
 use super::decide::fill::set_lane;
-use super::queue::{self, QueueEntry, UnitKind, UnitState, Verdict, REFUSED_GRACE_SECS};
+use super::queue::{self, QueueEntry, UnitKind, UnitState, Verdict};
 
 /// Most `--check` commands one fix request carries.
 pub const MAX_FIX_CHECKS: usize = 8;
@@ -122,10 +122,7 @@ fn takeover_attempt(stage_id: &str, entry: &QueueEntry) -> anyhow::Result<u32> {
     if !entry.is_writer() {
         bail!("'{id}' is a review; the daemon queues reviews, and after the queue has drained this session spawns them itself");
     }
-    let stuck = *state == UnitState::Waiting
-        && entry.refused.as_ref().is_some_and(|refusal| {
-            Utc::now() - refusal.since > Duration::seconds(REFUSED_GRACE_SECS)
-        });
+    let stuck = *state == UnitState::Waiting && entry.expired_refusal(Utc::now()).is_some();
     if !matches!(entry.verdict, Some(Verdict::Exhausted | Verdict::Undecided)) && !stuck {
         bail!("unit '{id}' is already queued in stage '{stage_id}' ({kind:?}, {state:?}); only a unit that is exhausted, undecided or cannot start may be taken over");
     }

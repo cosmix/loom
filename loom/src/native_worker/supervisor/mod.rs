@@ -37,7 +37,7 @@ use self::claim::{admitted_manifest, claim, invocation_of, stage_cache_of};
 use self::io::{start_pipes, IoThreads};
 use self::session::Session;
 use self::teardown::{settle_exit, settle_unspawned};
-use super::boundary::{self, BoundarySpec, Quiescence, SpawnedBoundary};
+use super::boundary::{self, BoundarySpec, ProviderLaunch, Quiescence, SpawnedBoundary};
 use super::model::{
     BoundaryIdentity, NativeEvent, NativeManifest, Outcome, Provider, REAP_GRACE_SECS,
 };
@@ -200,16 +200,14 @@ fn launch_spec(
             codex_home,
             codex_program,
         } => {
-            let spec = BoundarySpec::codex(
-                manifest.workspace_root,
-                codex_home,
-                codex_program,
+            let spec = BoundarySpec {
+                worktree: manifest.workspace_root,
+                launch: ProviderLaunch::codex(codex_home, codex_program, manifest.subagents),
                 proxy_socket,
                 loom_program,
-                Some(stage_cache),
+                stage_cache: Some(stage_cache),
                 invocation,
-                manifest.subagents,
-            );
+            };
             Ok((spec, None))
         }
         Tools::Agy { agy_program } => {

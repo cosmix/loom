@@ -1,6 +1,8 @@
 use serde_json::Value;
 
 use super::*;
+use crate::native_worker::model::Provider;
+use crate::native_worker::subagent_gate::off_line;
 
 fn seed_terminal_events(h: &Harness) {
     let dir = h.record();
@@ -134,7 +136,40 @@ fn status_prints_subagents_on_for_a_run_launched_with_them() {
 }
 
 #[test]
-fn status_json_carries_the_off_reason() {
+fn status_has_no_subagents_line_without_a_state_or_a_reason() {
+    let mut h = Harness::new();
+    store::create_invocation(&h.root(), &h.manifest(), b"task\n").unwrap();
+    assert_eq!(h.run(view(false, false, false)), 0);
+    let text = String::from_utf8_lossy(&h.out);
+    assert!(
+        !text.lines().any(|line| line.starts_with("subagents:")),
+        "{text}"
+    );
+}
+
+#[test]
+fn status_of_an_agy_unit_says_it_may_still_use_subagents() {
+    let mut h = Harness::new();
+    let manifest = NativeManifest {
+        provider: Provider::Agy,
+        subagents_off: Some("no probe yet".into()),
+        ..h.manifest()
+    };
+    store::create_invocation(&h.root(), &manifest, b"task\n").unwrap();
+    let status = SubagentsCommand::Status(StatusArgs {
+        worker: "agy:unit".into(),
+        stage: None,
+        json: false,
+    });
+    assert_eq!(h.run(status), 0);
+    let text = String::from_utf8_lossy(&h.out);
+    let expected = off_line(Provider::Agy, "no probe yet");
+    assert!(expected.contains("agy may still use subagents"));
+    assert!(text.lines().any(|line| line == expected), "{text}");
+}
+
+#[test]
+fn status_carries_the_off_reason() {
     let mut h = Harness::new();
     let manifest = NativeManifest {
         subagents_off: Some("no probe yet".into()),
@@ -144,7 +179,8 @@ fn status_json_carries_the_off_reason() {
     assert_eq!(h.run(view(false, false, false)), 0);
     let text = String::from_utf8_lossy(&h.out);
     assert!(
-        !text.lines().any(|line| line.starts_with("subagents:")),
+        text.lines()
+            .any(|line| line == "subagents: off: no probe yet"),
         "{text}"
     );
     h.out.clear();
