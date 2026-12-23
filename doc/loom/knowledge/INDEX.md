@@ -83,7 +83,7 @@
 | [test-runner-adapters](architecture/test-runner-adapters.md) | Failed-test parsers, unproven mark | 31 |
 | [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 268 |
 | [usage-evidence](architecture/usage-evidence.md) |  | 263 |
-| [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 343 |
+| [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 347 |
 | [web-dashboard](architecture/web-dashboard.md) | Web | 147 |
 | [web-terminal](architecture/web-terminal.md) |  | 199 |
 

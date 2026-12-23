@@ -289,6 +289,10 @@ A failed run is charged once: `RetryBounds` keeps a capped `applied_orders` list
 
 A live resolver of a stage in `MergeConflict` or `MergeBlocked` may relay `loom check`, so its criteria run on the host. The check is never landing evidence. `host_verify/child_policy.rs::check_cache_policy` gives it `CachePolicy::Bypass`, which neither reads nor stores the pass cache, and landing acceptance (`verify/completion/resolved.rs`) reads no pass cache either. Each landing therefore reruns the criteria and blocks the daemon tick for as long as they take.
 
+A run of every criterion also reports the `test-integrity` outcome and, for a resolver only, a `review-gate` outcome (`fingerprint_gates`, `host_verify/child_policy.rs`), both for v2 `standard` and `integration-verify` stages. A stage session reads its due files from `loom stage review status`.
+
+Landing (`--resolved` and the resolver-exit path, `verify/completion/resolved.rs`) runs the integrity and review gates on the committed tree before any acceptance criterion (`check_recorded_gates`), and again in `run_checks` on the tree the criteria leave.
+
 Gates and a check must not share a worktree. `--resolved` (after its worktree refusal) and the resolver-exit landing call `orchestrator/core/host_jobs.rs::stop_running_check`, which cancels the job and settles it with `HostJobRunner::settle_held`, starting no other job; a child still held refuses the landing. The operator's `--resolved` refuses a live job while a daemon runs. With no daemon it cancels a queued job and continues, and cancels a running one and asks for a rerun, since `child_watchdog` stops the orphan asynchronously.
 
 `loom knowledge sync` in a capsule can exit non-zero after writing `INDEX.md`: `--structural-only` skips only the semantic reconcile, and the catalog publish to the denied `.loom/cache` still runs and is not tolerated. `loom knowledge check`'s output is the proof there.

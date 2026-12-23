@@ -40,9 +40,9 @@
 
 **Why:** the resolver had no exit. The first correction note described a fix that was never committed (HEAD held the opt-in version), another case of memory claims ahead of the tree.
 
-**Fix:** when a resolver's committed content fails `verify_resolved_completion`, the daemon stops it and requeues the stage for a Stage session (`merge_handler/resolver_handback.rs`, `MAX_MERGE_HANDBACKS` = 2, needs a merge commit since `completed_commit`); `MergeConflict` to `Queued` stays illegal, so `try_hand_back_merge` steps through `Blocked`. Every `Err` of `verify_resolved_completion` counts as a failure, transient ones included, on purpose.
+**Fix:** when a resolver's committed content fails `verify_resolved_completion`, the daemon stops it and requeues the stage for a Stage session (`merge_handler/resolver_handback.rs`, `MAX_MERGE_HANDBACKS` = 2, needs a merge commit since `completed_commit`); `MergeConflict` to `Queued` stays illegal, so `try_hand_back_merge` steps through `Blocked`. Every `Err` of `verify_resolved_completion` counts as a failure, transient ones included, on purpose, except a merge the early gates refuse only for lack of a review round.
 
-**Prevention:** do not run the integrity scan inside an open merge (HEAD has not moved, so the target's own test edits read as lost assertions), and do not replace `accepted_sha256` with a subset check of lost lines (it measures against base only, so a stage could delete the replacement assertions a dispute relied on). The review gate's fingerprint hashes the merge base, so a resolved merge that moved the base is stale unless a review ran after it.
+**Prevention:** measure an integrity scan inside an open merge from `work_base` (`verify/review/observer.rs`), which for a stage in `MergeConflict` or `MergeBlocked` is the base the merge commit will have; `merge-base HEAD <target>` there reads the target's own test edits as lost assertions. Do not replace `accepted_sha256` with a subset check of lost lines (it measures against base only, so a stage could delete the replacement assertions a dispute relied on). The review gate's fingerprint hashes the merge base, so a resolved merge that moved the base is stale unless a review ran after it.
 
 ## The Codex Summary Backend Could Not Have Worked
 
