@@ -57,6 +57,7 @@ pub mod state_identity;
 mod target_hold;
 mod tick_state;
 pub(crate) mod unit_claims_check;
+mod unit_dispatch;
 mod verdict_apply;
 mod verdict_completion;
 
@@ -89,6 +90,7 @@ mod tests {
     fn create_test_config() -> OrchestratorConfig {
         OrchestratorConfig {
             max_parallel_sessions: 2,
+            max_parallel_from_flag: true,
             poll_interval: Duration::from_millis(100),
             manual_mode: true,
             watch_mode: false,
@@ -342,3 +344,5 @@ mod target_branch_tests;
 mod tick_state_contract_tests;
 #[cfg(test)]
 mod tick_state_tests;
+#[cfg(test)]
+mod unit_dispatch_contract_tests;

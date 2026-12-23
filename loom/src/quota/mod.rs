@@ -13,6 +13,7 @@ pub mod credentials;
 mod history;
 pub mod model;
 pub mod poller;
+pub mod pressure;
 mod shared;
 
 #[cfg(test)]

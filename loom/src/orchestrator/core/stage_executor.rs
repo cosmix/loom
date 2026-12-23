@@ -104,6 +104,9 @@ impl Orchestrator {
             blocked,
             codex_lane_unavailable: self.codex_lane_note.clone(),
             agy_lane_unavailable: self.agy_lane_note.clone(),
+            native_subagents: Vec::new(),
+            provider_limits: None,
+            unbound_units: Vec::new(),
         };
         scheduling_report::write(&self.config.work_dir, &report);
     }

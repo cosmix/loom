@@ -411,3 +411,46 @@ fn an_unreadable_transcript_withholds_the_archive_until_it_can_be_read() {
     );
     assert_eq!(archived_stats(&home), 1);
 }
+
+#[test]
+fn the_parallel_flag_decides_whether_the_bound_is_fixed() {
+    let temp = tempfile::tempdir().unwrap();
+    let (_home, _redirect) = redirect_home(temp.path());
+    let work = temp.path().join(".loom/work");
+    fs::create_dir_all(&work).unwrap();
+    let plan = || PlanInputs {
+        repo_root: temp.path().to_path_buf(),
+        base_branch: None,
+        sandbox: SandboxConfig::default(),
+        plan_id: None,
+    };
+
+    let fixed = orchestrator_config(
+        &DaemonConfig {
+            max_parallel: Some(3),
+            ..DaemonConfig::default()
+        },
+        &work,
+        plan(),
+        Arc::new(AtomicBool::new(false)),
+        None,
+    );
+    assert!(fixed.max_parallel_from_flag);
+    assert_eq!(fixed.max_parallel_sessions, 3);
+
+    let unfixed = orchestrator_config(
+        &DaemonConfig {
+            max_parallel: None,
+            ..DaemonConfig::default()
+        },
+        &work,
+        plan(),
+        Arc::new(AtomicBool::new(false)),
+        None,
+    );
+    assert!(!unfixed.max_parallel_from_flag);
+    assert_eq!(
+        unfixed.max_parallel_sessions,
+        OrchestratorConfig::default().max_parallel_sessions
+    );
+}

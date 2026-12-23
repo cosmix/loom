@@ -90,8 +90,21 @@ fn start_row(row: &Value, stage_id: &str, loom_session_id: &str) -> Option<Start
 }
 
 /// Validate the ledger path and both identity fields before any filesystem access.
-fn proven_transcript(worker: &StartedWorker) -> Option<&Path> {
-    let path = worker.transcript.as_deref()?;
+pub(crate) fn proven_transcript(worker: &StartedWorker) -> Option<&Path> {
+    proven_path(
+        worker.transcript.as_deref()?,
+        &worker.parent_session_id,
+        &worker.agent_id,
+    )
+}
+
+/// `path` when it is absolute, has no `..`, ends in `.jsonl` and names this
+/// parent session and agent id (`TranscriptIdentity::from_path`). Touches no file.
+pub(crate) fn proven_path<'a>(
+    path: &'a Path,
+    parent_session_id: &str,
+    agent_id: &str,
+) -> Option<&'a Path> {
     if !path.is_absolute()
         || path.components().any(|part| part == Component::ParentDir)
         || path.extension().and_then(|ext| ext.to_str()) != Some("jsonl")
@@ -99,7 +112,7 @@ fn proven_transcript(worker: &StartedWorker) -> Option<&Path> {
         return None;
     }
     let identity = TranscriptIdentity::from_path(path).ok()?;
-    (identity.parent_session_id == worker.parent_session_id && identity.agent_id == worker.agent_id)
+    (identity.parent_session_id == parent_session_id && identity.agent_id == agent_id)
         .then_some(path)
 }
 
@@ -126,7 +139,11 @@ pub(crate) fn claude_start_running(
         })
 }
 
-fn recently_active(worker: &StartedWorker, now: DateTime<Utc>, max_age: Duration) -> bool {
+pub(crate) fn recently_active(
+    worker: &StartedWorker,
+    now: DateTime<Utc>,
+    max_age: Duration,
+) -> bool {
     now.signed_duration_since(worker.started) <= max_age
         || proven_transcript(worker)
             .and_then(|path| path.metadata().ok()?.modified().ok())

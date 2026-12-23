@@ -31,7 +31,10 @@ fn resolve() -> Result<(String, String)> {
     )
 }
 
-fn resolve_for(work_dir: Option<&Path>, stage: Option<&str>) -> Result<(String, String)> {
+pub(crate) fn resolve_for(
+    work_dir: Option<&Path>,
+    stage: Option<&str>,
+) -> Result<(String, String)> {
     let followup = work_dir
         .zip(stage)
         .is_some_and(|(dir, stage)| store::has_unscoped_round(dir, stage).unwrap_or(false));

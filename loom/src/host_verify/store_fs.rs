@@ -29,13 +29,13 @@ fn canonical_root(work_dir: &Path) -> Result<PathBuf> {
 
 /// A descriptor on the canonical state root. `work_dir` may be a symlink (a
 /// worktree's `.loom/work`); nothing beneath it may be.
-pub(super) fn open_root(work_dir: &Path) -> Result<OwnedFd> {
+pub(crate) fn open_root(work_dir: &Path) -> Result<OwnedFd> {
     safe_fs::safe_open_dirfd(&canonical_root(work_dir)?)
 }
 
 /// Refuse a symlink anywhere on `rel`, or a final entry that is not a regular
 /// file. An absent path (or absent parent) is fine.
-pub(super) fn refuse_unsafe(root: &OwnedFd, rel: &Path) -> Result<()> {
+pub(crate) fn refuse_unsafe(root: &OwnedFd, rel: &Path) -> Result<()> {
     let flags = libc::O_RDONLY | libc::O_NONBLOCK;
     match safe_fs::open_safely(root.as_raw_fd(), rel, flags, 0) {
         Ok(fd) => {
@@ -49,14 +49,14 @@ pub(super) fn refuse_unsafe(root: &OwnedFd, rel: &Path) -> Result<()> {
 }
 
 /// Create every directory of `rel`, refusing a symlinked component.
-pub(super) fn create_dirs(root: &OwnedFd, rel: &Path) -> Result<()> {
+pub(crate) fn create_dirs(root: &OwnedFd, rel: &Path) -> Result<()> {
     safe_fs::safe_create_dir_all_in_workdir(root.as_raw_fd(), rel, DIR_MODE)
         .with_context(|| format!("cannot create {}", rel.display()))
 }
 
 /// Replace `rel` with `bytes` through a temp file in the same directory. The
 /// directory must exist: a job directory already pruned is not recreated.
-pub(super) fn replace_file(root: &OwnedFd, rel: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn replace_file(root: &OwnedFd, rel: &Path, bytes: &[u8]) -> Result<()> {
     refuse_unsafe(root, rel)?;
     let name = rel.file_name().context("a job file path names no file")?;
     open_parent_at(root.as_fd(), rel)
@@ -101,7 +101,7 @@ pub(super) fn ends_with(file: &File, len: u64, tail: &[u8]) -> Result<bool> {
 
 /// Read at most `max` bytes of `rel` beneath the state root; an absent file,
 /// directory or state root is `None`.
-pub(super) fn read_in(work_dir: &Path, rel: &Path, max: usize) -> Result<Option<Vec<u8>>> {
+pub(crate) fn read_in(work_dir: &Path, rel: &Path, max: usize) -> Result<Option<Vec<u8>>> {
     match canonical_root(work_dir).and_then(|root| read_bounded(&root, rel, max)) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if is_not_found(&error) => Ok(None),
@@ -109,7 +109,7 @@ pub(super) fn read_in(work_dir: &Path, rel: &Path, max: usize) -> Result<Option<
     }
 }
 
-pub(super) fn read_json<T: DeserializeOwned>(
+pub(crate) fn read_json<T: DeserializeOwned>(
     work_dir: &Path,
     rel: &Path,
     max: usize,
@@ -125,7 +125,7 @@ pub(super) fn read_json<T: DeserializeOwned>(
 /// Remove the job directory `name` under `stage` and the files in it,
 /// following no symlink. A job directory holds files only; a nested
 /// directory is refused.
-pub(super) fn remove_job_dir(stage: &OwnedFd, name: &str) -> Result<()> {
+pub(crate) fn remove_job_dir(stage: &OwnedFd, name: &str) -> Result<()> {
     let flags = libc::O_DIRECTORY | libc::O_RDONLY;
     let job = safe_fs::open_safely(stage.as_raw_fd(), Path::new(name), flags, 0)?;
     for (entry, kind) in list_dir_no_follow(&job, Path::new(""))? {

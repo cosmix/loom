@@ -29,9 +29,13 @@ mod codex;
 mod guard;
 #[path = "scheduling_report_loop.rs"]
 mod loop_alert;
+#[path = "scheduling_report_subagents.rs"]
+mod subagents;
 #[cfg(test)]
 #[path = "scheduling_report_tests.rs"]
 mod tests;
+#[path = "scheduling_report_units.rs"]
+mod units_alerts;
 #[cfg(test)]
 #[path = "scheduling_report_write_tests.rs"]
 mod write_tests;
@@ -135,6 +139,24 @@ impl BlockedStage {
     }
 }
 
+/// A working limit that stands on a provider (AD1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderLimit {
+    pub provider: crate::models::stage::Implementer,
+    pub limit: usize,
+    pub cut_from: usize,
+    pub signal_at: DateTime<Utc>,
+}
+
+/// A queue entry whose Claude start could not be tied to it (CU3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnboundUnit {
+    pub stage_id: String,
+    pub unit_id: String,
+    pub agent_type: String,
+    pub since: DateTime<Utc>,
+}
+
 /// The full snapshot written each poll.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SchedulingReport {
@@ -147,6 +169,16 @@ pub struct SchedulingReport {
     /// completed nor skipped lists agy in `implementers`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agy_lane_unavailable: Option<String>,
+    /// NS3: one line per native provider a running stage licenses, e.g.
+    /// `codex subagents: off: no probe yet; the daemon starts one at the first codex unit it admits`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub native_subagents: Vec<String>,
+    /// AD1: the working limits that stand, from admission.json; None while none does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_limits: Option<Vec<ProviderLimit>>,
+    /// CU3: queue entries whose Claude start could not be tied to them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unbound_units: Vec<UnboundUnit>,
 }
 
 fn report_path(work_dir: &Path) -> PathBuf {
@@ -246,6 +278,9 @@ pub fn alerts(work_dir: &Path, daemon_running: bool) -> Vec<Alert> {
     };
     alerts.extend(codex::codex_lane_alert(&report));
     alerts.extend(agy::agy_lane_alert(&report));
+    alerts.extend(units_alerts::limit_alerts(&report));
+    alerts.extend(units_alerts::unbound_alerts(&report));
+    alerts.extend(subagents::subagent_alerts(&report));
 
     for blocked in &report.blocked {
         let waited = blocked.waiting_secs(now);

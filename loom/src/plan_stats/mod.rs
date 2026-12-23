@@ -52,3 +52,5 @@ mod tests_fixture;
 mod tests_gates;
 #[cfg(test)]
 mod tests_working;
+#[cfg(test)]
+mod wait_contract_tests;

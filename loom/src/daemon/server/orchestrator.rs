@@ -291,6 +291,7 @@ fn orchestrator_config(
         crate::user_config::ceilings::max_parallel_in_force(work_dir, daemon_config.max_parallel);
     OrchestratorConfig {
         max_parallel_sessions,
+        max_parallel_from_flag: daemon_config.max_parallel.is_some(),
         manual_mode: daemon_config.manual_mode,
         watch_mode: daemon_config.watch_mode,
         work_dir: work_dir.to_path_buf(),

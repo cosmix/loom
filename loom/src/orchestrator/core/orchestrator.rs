@@ -27,6 +27,10 @@ use crate::orchestrator::terminal::TmuxBackend;
 #[derive(Debug, Clone)]
 pub struct OrchestratorConfig {
     pub max_parallel_sessions: usize,
+    /// Whether `max_parallel_sessions` binds as given: true when `loom run -p`
+    /// was passed, and for every caller that sets the field itself (tests);
+    /// false lets `ceilings.max_parallel` decide again on each tick (DP11).
+    pub max_parallel_from_flag: bool,
     pub poll_interval: Duration,
     pub manual_mode: bool,
     /// Watch mode: continuously spawn ready stages until all are terminal
@@ -69,6 +73,7 @@ impl Default for OrchestratorConfig {
     fn default() -> Self {
         Self {
             max_parallel_sessions: crate::user_config::ceilings::DEFAULT_MAX_PARALLEL as usize,
+            max_parallel_from_flag: true,
             poll_interval: Duration::from_secs(5),
             manual_mode: false,
             watch_mode: false,
@@ -190,6 +195,8 @@ pub struct Orchestrator {
     pub(super) host_jobs: Option<crate::host_verify::runner::HostJobRunner>,
     /// Starts, reaps and settles native worker supervisors.
     pub(super) native_workers: NativeRunner,
+    /// The unit scheduler's memory between ticks (`unit_dispatch`).
+    pub(super) units: super::unit_dispatch::UnitTickState,
 }
 
 impl Orchestrator {
@@ -202,10 +209,7 @@ impl Orchestrator {
         let liveness = LivenessService::new(Arc::clone(&backend));
         let monitor = Self::new_monitor(&config, liveness.clone());
 
-        let skill_index = config
-            .enable_skill_routing
-            .then(|| Self::load_skill_index(&config))
-            .flatten();
+        let skill_index = Self::load_skill_index(&config);
         let detected_languages = detect_project_languages(&config.repo_root);
         Self::reconcile_plan_amendments(&config);
 
@@ -242,6 +246,7 @@ impl Orchestrator {
             target_guard_error: None,
             merge_probe_error: None,
             remote_control_active: crate::remote_control::resolve,
+            units: Default::default(),
         })
     }
 
@@ -278,6 +283,9 @@ impl Orchestrator {
 
     /// Load the skill index from the configured or default directory
     fn load_skill_index(config: &OrchestratorConfig) -> Option<SkillIndex> {
+        if !config.enable_skill_routing {
+            return None;
+        }
         // Use the configured directory, else wherever the last install put the skills.
         let skills_dir = config
             .skills_dir

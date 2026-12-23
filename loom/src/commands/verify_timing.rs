@@ -88,7 +88,7 @@ pub(super) fn refusal(
     worker_refusal(work_dir, stage.id.as_str(), context.session_id.as_str())
 }
 
-fn worker_refusal(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<String> {
+pub(super) fn worker_refusal(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<String> {
     let writers = tree_writers(work_dir, stage_id, session_id);
     if !writers.writing() {
         return None;

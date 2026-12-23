@@ -52,6 +52,8 @@ mod handoffs_contract_tests;
 
 #[cfg(test)]
 mod native_doctrine_contract_tests;
+#[cfg(test)]
+mod native_units_doctrine_contract_tests;
 
 #[cfg(test)]
 mod effort_doctrine_contract_tests;

@@ -33,6 +33,8 @@ mod session_relay;
 mod static_check;
 #[path = "verify_timing.rs"]
 mod timing;
+#[cfg(test)]
+mod units_contract_tests;
 
 pub use selection::{check_selection, CheckArgs, CheckSelection};
 use selection::{run_contracts_section, AT_BASE_NEEDS_SESSION, TRIAL_NEEDS_SESSION};

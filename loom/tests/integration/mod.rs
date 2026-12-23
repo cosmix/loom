@@ -23,6 +23,8 @@ pub mod hooks_read_guard;
 pub mod hooks_skill_project;
 pub mod hooks_skill_trigger;
 pub mod hooks_spawn_guard;
+#[cfg(test)]
+mod hooks_spawn_guard_units_contract_tests;
 pub mod implementer_defaults;
 pub mod install_assets;
 pub mod knowledge_bootstrap;
