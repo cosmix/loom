@@ -98,14 +98,7 @@ export const tokenFlowSchema = z
   })
   .strict();
 
-export const CODEX_PHASES = [
-  "queued",
-  "admitted",
-  "starting",
-  "running",
-  "finalizing",
-  "terminal",
-] as const;
+export const CODEX_PHASES = ["admitted", "starting", "running", "finalizing", "terminal"] as const;
 export const CODEX_OUTCOMES = ["succeeded", "failed", "cancelled", "timed_out", "unknown"] as const;
 
 /// One native codex worker invocation of a stage (`codex_jobs` in the status

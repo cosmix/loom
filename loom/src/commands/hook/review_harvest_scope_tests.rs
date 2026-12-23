@@ -59,7 +59,6 @@ fn a_moved_base_or_a_reverted_scope_file_breaks_the_scope() {
     let reviewed = ChangeFingerprint {
         value: "sha256:1".to_string(),
         base: "base".to_string(),
-        behaviour: Default::default(),
         files: [("a.rs".to_string(), "h1".to_string())].into(),
     };
     let covered = ["a.rs".to_string()];

@@ -136,12 +136,6 @@ describe("jobStatus", () => {
     expect(jobStatus({ ...running, phase: "terminal" }, now).text).toBe("unknown");
   });
 
-  it("reads a queued job as queued in the dimmed tone", () => {
-    const queued = job("u", null, { outcome: null, outcome_reason: null, phase: "queued" });
-
-    expect(jobStatus(queued, 0)).toEqual({ text: "queued", tone: "dimmed", reason: undefined });
-  });
-
   it("reads a running job past its deadline as overdue, a finished one by its outcome", () => {
     const started = Date.parse("2026-11-16T18:23:55.000Z");
     const running = job("u", "t", { outcome: null, ended_at: null, phase: "running" });

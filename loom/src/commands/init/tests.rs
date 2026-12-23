@@ -128,7 +128,7 @@ fn stage_definition_preserves_runtime_options() {
     };
     let mixed_stage = create_stage_from_definition(&mixed_def, &v1_plan("plan-001"));
     assert!(
-        mixed_stage.implementers.is_mixed(),
+        mixed_stage.implementers.includes_codex(),
         "a mixed lane list must survive definition → stage"
     );
     assert_eq!(mixed_stage.implementers.first_listed(), Implementer::Codex);

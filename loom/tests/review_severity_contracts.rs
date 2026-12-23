@@ -78,7 +78,6 @@ fn record(work_dir: &Path, number: u32, current: &ChangeFingerprint, parsed: &Pa
         harvested_at: Utc::now(),
         fingerprint: current.value.clone(),
         base: current.base.clone(),
-        behaviour: current.behaviour.clone(),
         files: current.files.clone(),
         scope: None,
         malformed: None,

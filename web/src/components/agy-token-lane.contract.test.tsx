@@ -9,7 +9,7 @@ import { StageTokens } from "@/components/stage-tokens";
 import { applySnapshot } from "@/state/apply";
 
 // Contract: an agy worker draws its own lane and its own job row, never an
-// OpenAI or Claude one, and a queued agy job reads as queued.
+// OpenAI or Claude one, and an admitted agy job without a session reads as running.
 
 afterEach(cleanup);
 
@@ -76,13 +76,14 @@ function addAgyWorkers(fixture: typeof fixtureJson) {
       ...agyJob,
       unit_id: "docs-index",
       invocation_id: "inv-9f8e7d6c5b4a39281706f5e4d3c2b1a0",
-      phase: "queued",
+      phase: "admitted",
+      started_at: new Date().toISOString(),
       thread_id: null,
     },
   );
 }
 
-it("an agy worker has its own lane and its own queued job row", () => {
+it("an agy worker has its own lane and a job without a session its own row", () => {
   renderTokens("server", addAgyWorkers);
 
   const lane = screen
@@ -97,6 +98,6 @@ it("an agy worker has its own lane and its own queued job row", () => {
     .find((candidate) => candidate.textContent?.includes("docs-index"));
   if (!row) throw new Error("no job row for docs-index");
   expect(row.dataset.provider).toBe("agy");
-  expect(row.textContent).toContain("queued");
+  expect(row.textContent).toContain("running");
   expect(row.textContent).toContain("no session");
 });

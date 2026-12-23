@@ -137,10 +137,8 @@ fn baseless_records_deserialize_and_cover_nothing() {
         fingerprint::fingerprint_from("base", &[("a.rs".into(), Some(b"fn a() {}\n".to_vec()))]);
     let mut json = serde_json::to_value(round(1, &before, &[], &[])).unwrap();
     json.as_object_mut().unwrap().remove("base");
-    json.as_object_mut().unwrap().remove("behaviour");
     let legacy: ReviewRound = serde_json::from_value(json).unwrap();
     assert!(legacy.base.is_empty());
-    assert!(legacy.behaviour.is_empty());
     assert_eq!(due_files(&[legacy], &before, &Exempt::default()), ["a.rs"]);
 }
 
@@ -322,7 +320,6 @@ fn gate_passes_when_later_round_resolves_finding() {
     let fx = fixture();
     let earlier = ChangeFingerprint {
         value: "sha256:earlier".to_string(),
-        behaviour: BTreeMap::new(),
         base: "a".repeat(40),
         files: BTreeMap::new(),
     };
@@ -421,7 +418,6 @@ fn rounds_are_numbered_in_order_and_never_replaced() {
     let work_dir = tmp.path();
     let seen = ChangeFingerprint {
         value: "sha256:x".to_string(),
-        behaviour: BTreeMap::new(),
         base: "b".to_string(),
         files: BTreeMap::from([("src/a.rs".to_string(), "deleted".to_string())]),
     };

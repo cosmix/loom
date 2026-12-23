@@ -346,7 +346,6 @@ mod test_support {
             harvested_at: chrono::Utc::now(),
             fingerprint: at.value.clone(),
             base: at.base.clone(),
-            behaviour: at.behaviour.clone(),
             files: at.files.clone(),
             malformed: None,
             scope: None,

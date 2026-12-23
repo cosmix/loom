@@ -99,67 +99,20 @@ mod events_tests {
     use super::*;
 
     #[test]
-    fn test_hook_event_log_new() {
-        let event = HookEventLog::new("stage-1", "session-abc", HookEvent::SessionStart);
-        assert_eq!(event.stage_id, "stage-1");
-        assert_eq!(event.session_id, "session-abc");
-        assert_eq!(event.event, "SessionStart");
-        assert!(event.payload.is_none());
-    }
-
-    #[test]
-    fn test_hook_event_log_with_payload() {
-        let payload = HookEventPayload::PreCompact {
-            context_tokens: Some(75_000),
-            transcript_path: Some(".loom/work/transcripts/stage-1.jsonl".to_string()),
-            handoff_file: Some("stage-1-handoff-001.md".to_string()),
-        };
-        let event =
-            HookEventLog::with_payload("stage-1", "session-abc", HookEvent::PreCompact, payload);
-        assert_eq!(event.event, "PreCompact");
-        assert!(event.payload.is_some());
-
-        if let Some(HookEventPayload::PreCompact {
-            context_tokens,
-            transcript_path,
-            handoff_file,
-        }) = &event.payload
-        {
-            assert_eq!(*context_tokens, Some(75_000));
-            assert_eq!(
-                transcript_path.as_deref(),
-                Some(".loom/work/transcripts/stage-1.jsonl")
-            );
-            assert_eq!(*handoff_file, Some("stage-1-handoff-001.md".to_string()));
-        } else {
-            panic!("Expected PreCompact payload");
-        }
-    }
-
-    #[test]
-    fn test_hook_event_log_to_json_line() {
-        let event = HookEventLog::new("stage-1", "session-abc", HookEvent::SessionEnd);
-        let json = event.to_json_line().unwrap();
-        assert!(json.contains("\"stage_id\":\"stage-1\""));
-        assert!(json.contains("\"session_id\":\"session-abc\""));
-        assert!(json.contains("\"event\":\"SessionEnd\""));
-        // Should be a single line
-        assert!(!json.contains('\n'));
-    }
-
-    #[test]
-    fn test_log_and_read_events() {
+    fn test_read_events() {
         let temp_dir = TempDir::new().unwrap();
         let work_dir = temp_dir.path();
-
-        // Log some events
-        let event1 = HookEventLog::new("stage-1", "session-1", HookEvent::SessionStart);
-        let event2 = HookEventLog::new("stage-1", "session-1", HookEvent::PreCompact);
-        let event3 = HookEventLog::new("stage-2", "session-2", HookEvent::SessionEnd);
-
-        log_hook_event(work_dir, event1).unwrap();
-        log_hook_event(work_dir, event2).unwrap();
-        log_hook_event(work_dir, event3).unwrap();
+        let hooks_dir = work_dir.join("hooks");
+        std::fs::create_dir(&hooks_dir).unwrap();
+        std::fs::write(
+            hooks_dir.join("events.jsonl"),
+            concat!(
+                "{\"timestamp\":\"2026-01-01T00:00:00.000Z\",\"stage_id\":\"stage-1\",\"session_id\":\"session-1\",\"event\":\"SessionStart\",\"payload\":{\"type\":\"SessionStart\",\"pid\":4242}}\n",
+                "{\"timestamp\":\"2026-01-01T00:00:01.000Z\",\"stage_id\":\"stage-1\",\"session_id\":\"session-1\",\"event\":\"PreCompact\",\"payload\":{\"type\":\"PreCompact\",\"phase\":\"allow\",\"handoff_file\":\"stage-1-handoff-001.md\"}}\n",
+                "{\"timestamp\":\"2026-01-01T00:00:02.000Z\",\"stage_id\":\"stage-2\",\"session_id\":\"session-2\",\"event\":\"SessionEnd\"}\n"
+            ),
+        )
+        .unwrap();
 
         // Read all events
         let events = events::read_recent_events(work_dir, None).unwrap();
@@ -168,12 +121,18 @@ mod events_tests {
         // Read with limit
         let events = events::read_recent_events(work_dir, Some(2)).unwrap();
         assert_eq!(events.len(), 2);
-
-        // Read session events
-        let session_events = events::read_session_events(work_dir, "session-1").unwrap();
-        assert_eq!(session_events.len(), 2);
+        assert_eq!(events[0].event, "PreCompact");
+        assert!(matches!(
+            &events[0].payload,
+            Some(HookEventPayload::PreCompact {
+                handoff_file: Some(name),
+                ..
+            }) if name == "stage-1-handoff-001.md"
+        ));
 
         // Read stage events
+        let stage_events = events::read_stage_events(work_dir, "stage-1").unwrap();
+        assert_eq!(stage_events.len(), 2);
         let stage_events = events::read_stage_events(work_dir, "stage-2").unwrap();
         assert_eq!(stage_events.len(), 1);
     }

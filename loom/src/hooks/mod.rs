@@ -33,8 +33,5 @@ pub(crate) mod tests;
 
 pub(crate) use config::session_event_rules;
 pub use config::HookEvent;
-pub use events::{
-    log_hook_event, read_recent_events, read_session_events, read_stage_events, HookEventLog,
-    HookEventPayload,
-};
+pub use events::{read_recent_events, read_stage_events, HookEventLog, HookEventPayload};
 pub use generator::find_hooks_dir;

@@ -120,7 +120,7 @@ fn stage_file_without_implementers_loads_with_claude_lane() {
 
     assert_eq!(stage.implementers.first_listed(), Implementer::Claude);
     assert!(!stage.implementers.includes_codex());
-    assert!(!stage.implementers.is_mixed());
+    assert!(!stage.implementers.includes_agy());
 }
 
 /// The same stage file, but with a mixed lane list written into frontmatter —
@@ -139,7 +139,6 @@ fn stage_file_with_mixed_implementers_round_trips() {
     let stage = load_stage("default-stage", temp.path())
         .expect("a stage file with a mixed lane list should load");
 
-    assert!(stage.implementers.is_mixed());
     assert!(stage.implementers.includes_codex());
     assert!(stage.implementers.includes_claude());
     assert_eq!(

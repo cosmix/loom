@@ -54,7 +54,6 @@ fn record_open_finding(work_dir: &Path) {
         harvested_at: Utc::now(),
         fingerprint: "sha256:00".to_string(),
         base: String::new(),
-        behaviour: Default::default(),
         files: BTreeMap::new(),
         malformed: None,
         scope: None,

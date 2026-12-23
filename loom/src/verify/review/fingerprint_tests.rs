@@ -37,7 +37,7 @@ fn fingerprint_from_sorts_paths_before_hashing() {
 }
 
 #[test]
-fn behaviour_is_additive_and_does_not_change_the_content_fingerprint() {
+fn a_prose_edit_changes_the_fingerprint_which_round_trips() {
     let before = fingerprint_from(
         "base",
         &[
@@ -54,8 +54,7 @@ fn behaviour_is_additive_and_does_not_change_the_content_fingerprint() {
     );
     assert_ne!(before.value, after.value);
     assert_ne!(before.files, after.files);
-    assert_eq!(before.behaviour, after.behaviour);
-    assert_eq!(before.behaviour.len(), 1);
+    assert_eq!(before.files["a.rs"], after.files["a.rs"]);
     let wire = serde_json::to_vec(&after).unwrap();
     assert_eq!(
         serde_json::from_slice::<ChangeFingerprint>(&wire).unwrap(),
@@ -64,29 +63,7 @@ fn behaviour_is_additive_and_does_not_change_the_content_fingerprint() {
 }
 
 #[test]
-fn behaviour_tracks_code_additions_deletions_and_directives() {
-    let before = fingerprint_from("base", &[("a.ts".into(), Some(b"run();\n".to_vec()))]);
-    for content in [
-        None,
-        Some(b"/// <reference types=\"x\" />\nrun();\n".to_vec()),
-    ] {
-        let after = fingerprint_from("base", &[("a.ts".into(), content)]);
-        assert_ne!(before.value, after.value);
-        assert_ne!(before.behaviour, after.behaviour);
-    }
-    let added = fingerprint_from(
-        "base",
-        &[
-            ("a.ts".into(), Some(b"run();\n".to_vec())),
-            ("b.rs".into(), Some(b"// comment only\n".to_vec())),
-        ],
-    );
-    assert_ne!(before.behaviour, added.behaviour);
-    assert!(added.behaviour.contains_key("b.rs"));
-}
-
-#[test]
-fn daemon_response_preserves_behaviour_hashes() {
+fn daemon_response_preserves_the_fingerprint() {
     use crate::daemon::Response;
 
     let fingerprint = fingerprint_from("base", &[("a.rs".into(), Some(b"fn a() {}\n".to_vec()))]);
@@ -100,7 +77,6 @@ fn daemon_response_preserves_behaviour_hashes() {
             fingerprint: observed,
             ..
         } => {
-            assert!(!observed.behaviour.is_empty());
             assert_eq!(observed, fingerprint);
         }
         other => panic!("expected changes, got {other:?}"),

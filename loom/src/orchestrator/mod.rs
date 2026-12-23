@@ -52,4 +52,4 @@ pub use signals::{
 // Re-export crash reporting from spawner (until migrated to separate module)
 pub use spawner::{generate_crash_report, CrashReport};
 // Re-export hooks infrastructure from top-level hooks module
-pub use crate::hooks::{log_hook_event, HookEvent, HookEventLog, HookEventPayload};
+pub use crate::hooks::{HookEvent, HookEventLog, HookEventPayload};

@@ -1,18 +1,6 @@
-//! Behaviour hashes exclude unprotected prose, but retain source bytes exactly.
+//! Which changed files the review gate does not judge by content.
 
-use crate::utils::sha256_hex;
 use std::path::Path;
-
-pub fn behaviour_digest(path: &str, content: Option<&[u8]>) -> Option<String> {
-    if is_prose(path) {
-        return None;
-    }
-    let Some(content) = content else {
-        return Some("v2:deleted".to_string());
-    };
-    // Prefix the evidence so older, normalized hashes cannot authorize an exemption.
-    Some(format!("v2:{}", sha256_hex(content)))
-}
 
 /// Whether `path` is unprotected markdown: prose the review gate does not
 /// judge by content. Protected markdown (skills, agents, commands, hooks,

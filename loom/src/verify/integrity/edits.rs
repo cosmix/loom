@@ -298,7 +298,6 @@ mod tests {
             value: String::new(),
             base: String::new(),
             files: BTreeMap::from([("own.rs".into(), "own".into())]),
-            behaviour: BTreeMap::new(),
         };
         let partners = BTreeSet::from(["partner.rs".to_string()]);
         assert_eq!(

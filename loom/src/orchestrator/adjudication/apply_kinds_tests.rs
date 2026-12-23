@@ -79,7 +79,6 @@ fn stage_with_finding(work: &Path, stage: &Stage) {
         harvested_at: Utc::now(),
         fingerprint: "sha256:0".to_string(),
         base: String::new(),
-        behaviour: Default::default(),
         files: BTreeMap::new(),
         malformed: None,
         scope: None,

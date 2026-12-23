@@ -18,7 +18,6 @@ fn review(number: u32, at: &ChangeFingerprint, scope: Option<&[&str]>) -> Review
         harvested_at: chrono::DateTime::UNIX_EPOCH,
         fingerprint: at.value.clone(),
         base: at.base.clone(),
-        behaviour: at.behaviour.clone(),
         files: at.files.clone(),
         scope: scope.map(|paths| paths.iter().map(|path| path.to_string()).collect()),
         malformed: None,

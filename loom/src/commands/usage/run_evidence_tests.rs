@@ -82,7 +82,6 @@ fn round_with(id: &str, severity: &str) -> ReviewRound {
         harvested_at: at("2026-10-14T06:09:00Z"),
         fingerprint: format!("sha256:{}", "a".repeat(64)),
         base: String::new(),
-        behaviour: Default::default(),
         files: Default::default(),
         malformed: None,
         scope: None,

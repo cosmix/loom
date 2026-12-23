@@ -297,7 +297,6 @@ fn build_round(
         harvested_at: Utc::now(),
         fingerprint: current.value,
         base: current.base,
-        behaviour: current.behaviour,
         files: current.files,
         malformed: None,
         scope: None,

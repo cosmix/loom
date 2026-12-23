@@ -146,7 +146,6 @@ fn a_review_brief_carries_the_purpose_and_the_open_findings() {
         harvested_at: at(-100),
         fingerprint: String::new(),
         base: String::new(),
-        behaviour: Default::default(),
         files: Default::default(),
         scope: None,
         malformed: None,

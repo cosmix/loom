@@ -48,7 +48,6 @@ fn round(number: u32, at: &ChangeFingerprint, scope: Option<Vec<String>>) -> Rev
         harvested_at: chrono::Utc::now(),
         fingerprint: at.value.clone(),
         base: at.base.clone(),
-        behaviour: at.behaviour.clone(),
         files: at.files.clone(),
         malformed: None,
         scope,

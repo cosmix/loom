@@ -30,7 +30,6 @@ fn round(work: &Path, number: u32, findings: usize) {
         harvested_at: chrono::Utc::now(),
         fingerprint: "sha256:0000".to_string(),
         base: String::new(),
-        behaviour: Default::default(),
         files: Default::default(),
         malformed: None,
         scope: None,

@@ -19,7 +19,6 @@ fn round(number: u32, at: &ChangeFingerprint, malformed: Option<&str>) -> Review
         harvested_at: chrono::Utc::now(),
         fingerprint: at.value.clone(),
         base: at.base.clone(),
-        behaviour: at.behaviour.clone(),
         files: at.files.clone(),
         malformed: malformed.map(str::to_string),
         scope: None,

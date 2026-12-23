@@ -76,7 +76,6 @@ export function jobStatus(job: CodexJob, now: number): JobStatus {
       return { text: "unknown", tone: "dimmed", reason };
     case null: {
       if (job.phase === "terminal") return { text: "unknown", tone: "dimmed", reason };
-      if (job.phase === "queued") return { text: "queued", tone: "dimmed", reason };
       const secs = jobRunSecs(job, now);
       return secs !== null && secs > job.deadline_secs
         ? { text: "overdue", tone: "warning", reason }
