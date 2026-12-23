@@ -269,7 +269,7 @@ fn gate_surfaces() -> Vec<Surface> {
 
 /// The retired gate wording: one full check run by hand next to the last
 /// review, a refused earlier check, and a completion that keeps old results.
-const GATE_RETIRED: [&str; 10] = [
+const GATE_RETIRED: [&str; 15] = [
     concat!("beside the final ", "review"),
     concat!("once beside ", "the final"),
     concat!("Never run a ", "second full"),
@@ -280,6 +280,11 @@ const GATE_RETIRED: [&str; 10] = [
     concat!("criteria are re-checked ", "with"),
     concat!("the daemon starts ", "the full check"),
     concat!("runs again only ", "what a change"),
+    concat!("the review runs ", "beside it"),
+    concat!("as soon as the contract ", "tests compile"),
+    concat!("Continue to the ", "re-review, then"),
+    concat!("acceptance criteria pass ", "AGAIN"),
+    concat!("Give reviewers the ", "check summaries"),
 ];
 
 #[test]
@@ -297,7 +302,7 @@ fn gate_doctrine_agrees_on_every_surface() {
     );
     require(
         &[standard_gate(), iv_gate()],
-        &["the gate runs itself and the review runs beside it"],
+        &["review comes first and the gate after it"],
     );
     let iv_prefix = generate_integration_verify_stable_prefix();
     require(

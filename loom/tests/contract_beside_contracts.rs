@@ -3,6 +3,8 @@
 //! hooks with the asking session's environment. The contract writer's question
 //! marks the writer alone; the stage session's question parks the stage.
 
+mod test_support;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -13,9 +15,6 @@ use loom::models::stage::{Stage, StageStatus, StageType};
 use loom::plan::schema::ContractSpec;
 use serde_json::Value;
 use tempfile::TempDir;
-
-#[path = "test_support/mod.rs"]
-mod test_support;
 
 const STAGE: &str = "s1";
 

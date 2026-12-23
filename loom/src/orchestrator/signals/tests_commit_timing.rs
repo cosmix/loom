@@ -152,6 +152,22 @@ fn stage_end_sequence_has_no_retired_check_timing() {
         &Default::default(),
     );
     assert!(content.contains("which verifies every criterion."));
+    let (_, sequence) = content
+        .split_once("Stage end sequence (in this order, nothing skipped)")
+        .expect("stage end sequence");
+    let order = [
+        "the review round",
+        "until clean",
+        "the gate: `loom check <stage-id>`",
+        "`loom stage commit`",
+        "`loom stage complete <stage-id>`",
+    ]
+    .map(|step| {
+        sequence
+            .find(step)
+            .unwrap_or_else(|| panic!("stage end sequence lost: {step}"))
+    });
+    assert!(order.is_sorted(), "{sequence}");
     for retired in [
         concat!("ONCE, ", "beside"),
         concat!("Run no `loom check` ", "between"),

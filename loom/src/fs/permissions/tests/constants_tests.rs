@@ -365,7 +365,7 @@ fn assert_single_install_assets_delegation(
         "install.sh must invoke install-assets --skills exactly once"
     );
 
-    for asset_dir in [home.join(".claude"), home.join(".codex")] {
+    for asset_dir in [".claude", ".codex", ".gemini"].map(|dir| home.join(dir)) {
         assert!(
             !asset_dir.exists() || fs::read_dir(&asset_dir).unwrap().next().is_none(),
             "the shell installer must not create assets at {}",

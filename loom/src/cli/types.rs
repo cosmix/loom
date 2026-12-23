@@ -134,7 +134,7 @@ pub enum Commands {
     Update,
 
     /// Install loom's agents, skills, commands, hooks and doctrine files into
-    /// ~/.claude and ~/.codex
+    /// ~/.claude, ~/.codex and ~/.gemini
     InstallAssets {
         /// Skill layout to apply (default: the layout recorded in loom-install.toml)
         #[arg(long, value_enum)]

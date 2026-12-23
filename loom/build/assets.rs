@@ -11,19 +11,25 @@ const AGENTS_ROOT: &str = "agents";
 const COMMANDS_ROOT: &str = "commands";
 const SKILLS_ROOT: &str = "skills";
 const CODEX_SKILLS_ROOT: &str = "codex/skills";
+const AGY_SKILLS_ROOT: &str = "agy/skills";
+/// The slash commands of `commands/` as skills, for the clients that have no
+/// loom slash commands (Codex and agy).
+const COMMAND_SKILLS_ROOT: &str = "command-skills";
 const PLAN_PLUGIN_ROOT: &str = "plan-plugin";
 const WEB_DIST_ROOT: &str = "web/dist";
 const CLAUDE_TEMPLATE: &str = "CLAUDE.md.template";
 const AGENTS_TEMPLATE: &str = "AGENTS.md.template";
 
-/// The seven asset roots embedded into the binary. Named once here so
+/// The nine asset roots embedded into the binary. Named once here so
 /// `emit_asset_rerun_keys` (rerun-if-changed watchers) and
 /// `generate_embedded_assets` (the actual embed) cannot drift apart.
-const ASSET_ROOTS: [&str; 7] = [
+const ASSET_ROOTS: [&str; 9] = [
     AGENTS_ROOT,
     COMMANDS_ROOT,
     SKILLS_ROOT,
     CODEX_SKILLS_ROOT,
+    AGY_SKILLS_ROOT,
+    COMMAND_SKILLS_ROOT,
     PLAN_PLUGIN_ROOT,
     CLAUDE_TEMPLATE,
     AGENTS_TEMPLATE,
@@ -53,48 +59,47 @@ pub(crate) fn emit_asset_rerun_keys(repo_root: &Path) {
 /// Generate assets from the working tree, not the git index: local builds
 /// deliberately embed operator files, while CI's clean checkout is reproducible.
 pub(crate) fn generate_embedded_assets(repo_root: &Path) {
-    let agents = repo_root.join(AGENTS_ROOT);
-    let commands = repo_root.join(COMMANDS_ROOT);
-    let skills = repo_root.join(SKILLS_ROOT);
-    let codex_skills = repo_root.join(CODEX_SKILLS_ROOT);
-    let plan_plugin = repo_root.join(PLAN_PLUGIN_ROOT);
+    /// Lists the files of one asset root.
+    type Lister = fn(&Path) -> Vec<PathBuf>;
+    let groups: [(&str, &str, Lister, KeyShape); 7] = [
+        (
+            "CLAUDE_AGENTS",
+            AGENTS_ROOT,
+            top_level_markdown,
+            KeyShape::Flat,
+        ),
+        (
+            "CLAUDE_COMMANDS",
+            COMMANDS_ROOT,
+            top_level_markdown,
+            KeyShape::Flat,
+        ),
+        ("SKILLS", SKILLS_ROOT, loom_skill_files, KeyShape::Nested),
+        (
+            "CODEX_SKILLS",
+            CODEX_SKILLS_ROOT,
+            walk_files,
+            KeyShape::Nested,
+        ),
+        ("AGY_SKILLS", AGY_SKILLS_ROOT, walk_files, KeyShape::Nested),
+        (
+            "COMMAND_SKILLS",
+            COMMAND_SKILLS_ROOT,
+            walk_files,
+            KeyShape::Nested,
+        ),
+        (
+            "PLAN_PLUGIN",
+            PLAN_PLUGIN_ROOT,
+            walk_files,
+            KeyShape::Nested,
+        ),
+    ];
     let mut generated = String::new();
-
-    emit_group(
-        &mut generated,
-        "CLAUDE_AGENTS",
-        &agents,
-        top_level_markdown(&agents),
-        KeyShape::Flat,
-    );
-    emit_group(
-        &mut generated,
-        "CLAUDE_COMMANDS",
-        &commands,
-        top_level_markdown(&commands),
-        KeyShape::Flat,
-    );
-    emit_group(
-        &mut generated,
-        "SKILLS",
-        &skills,
-        loom_skill_files(&skills),
-        KeyShape::Nested,
-    );
-    emit_group(
-        &mut generated,
-        "CODEX_SKILLS",
-        &codex_skills,
-        walk_files(&codex_skills),
-        KeyShape::Nested,
-    );
-    emit_group(
-        &mut generated,
-        "PLAN_PLUGIN",
-        &plan_plugin,
-        walk_files(&plan_plugin),
-        KeyShape::Nested,
-    );
+    for (name, root, list, key_shape) in groups {
+        let root = repo_root.join(root);
+        emit_group(&mut generated, name, &root, list(&root), key_shape);
+    }
     emit_templates(&mut generated, repo_root);
 
     let output = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR must be set"))
@@ -264,7 +269,7 @@ fn validate_utf8(path: &Path) {
 
 /// Whether a group's asset keys are bare file names (`CLAUDE_AGENTS`,
 /// `CLAUDE_COMMANDS`) or must be nested inside a directory (`SKILLS`,
-/// `CODEX_SKILLS`, `PLAN_PLUGIN`). For installed skills, `Nested` enforces
+/// `CODEX_SKILLS`, `AGY_SKILLS`, `COMMAND_SKILLS`, `PLAN_PLUGIN`). For installed skills, `Nested` enforces
 /// the installer's invariant that splitting a key on the first `/` names a
 /// real skill directory. A key
 /// with no `/` would be embedded here and then silently dropped at install

@@ -18,7 +18,7 @@ fn install_assets_places_a_real_tree_under_the_home_roots() {
     fs::create_dir_all(&home).unwrap();
 
     // Claude Code's and Codex's own root overrides do not move loom's install:
-    // it always targets `~/.claude` and `~/.codex`.
+    // it always targets `~/.claude`, `~/.codex` and `~/.gemini`.
     let output = loom_cmd()
         .env("HOME", &home)
         .env("CLAUDE_CONFIG_DIR", temp.path().join("native-claude"))
@@ -40,6 +40,7 @@ fn install_assets_places_a_real_tree_under_the_home_roots() {
 
     assert_claude_tree(&home.join(".claude"));
     assert_codex_tree(&home.join(".codex"));
+    assert_agy_tree(&home.join(".gemini"));
     assert_overrides_and_completions_untouched(temp.path(), &home);
 }
 
@@ -81,6 +82,18 @@ fn assert_codex_tree(codex_dir: &Path) {
             "expected installed asset {}",
             path.display()
         );
+    }
+}
+
+fn assert_agy_tree(gemini_dir: &Path) {
+    for path in [
+        "GEMINI.md",
+        "config/skills/loom-skills/SKILL.md",
+        "config/skills/loom-distill/SKILL.md",
+        "loom-skill-catalog/loom-rust/SKILL.md",
+    ] {
+        let path = gemini_dir.join(path);
+        assert!(path.is_file(), "expected {}", path.display());
     }
 }
 

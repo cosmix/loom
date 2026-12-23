@@ -19,7 +19,7 @@ pub(in crate::orchestrator::signals) fn format_goal_backward_verification_sectio
     content.push_str(&format_regression_test_subsection(stage));
     content.push_str(&format_reachable_subsection(stage));
     content.push_str(&format_consumer_deferred_subsection(stage));
-    content.push_str("Run `loom check <stage-id> --suggest` to check these automatically.\n\n");
+    content.push_str("The gate checks these.\n\n");
     content
 }
 

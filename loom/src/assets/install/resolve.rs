@@ -1,6 +1,6 @@
-//! The one resolver of the Claude and Codex install roots, `~/.claude` and
-//! `~/.codex`: the only directories Claude Code and Codex read agents, skills
-//! and doctrine from. Every runtime reader of an installed asset (hook
+//! The one resolver of the install roots, `~/.claude`, `~/.codex` and
+//! `~/.gemini`: the only directories Claude Code, Codex and agy (the Google
+//! Antigravity CLI) read agents, skills and doctrine from. Every runtime reader of an installed asset (hook
 //! scripts, skills, the catalog, the doctrine files, Codex hooks) resolves its
 //! root here.
 
@@ -17,10 +17,15 @@ impl InstallPaths {
     pub fn claude_hooks_dir(&self) -> PathBuf {
         self.claude_dir.join(HOOKS_SUBDIR)
     }
+
+    /// `<gemini_dir>/config/skills`, the global skills directory agy scans.
+    pub fn agy_skills_dir(&self) -> PathBuf {
+        self.gemini_dir.join("config/skills")
+    }
 }
 
-/// Return the Claude and Codex installation directories, `~/.claude` and
-/// `~/.codex`.
+/// Return the Claude, Codex and agy installation directories, `~/.claude`,
+/// `~/.codex` and `~/.gemini`.
 ///
 /// No home directory, or a relative one, is an error: a relative root would
 /// resolve against each process's working directory, which inside a stage
@@ -31,8 +36,8 @@ pub fn default_paths() -> Result<InstallPaths> {
     let home = dirs::home_dir().context("Failed to determine home directory")?;
     if !home.is_absolute() {
         bail!(
-            "the home directory ($HOME) is the relative path {}: the Claude and Codex roots \
-             under it must be absolute, since a relative one resolves against each process's \
+            "the home directory ($HOME) is the relative path {}: the Claude, Codex and agy \
+             roots under it must be absolute, since a relative one resolves against each process's \
              working directory",
             home.display()
         );
@@ -41,6 +46,7 @@ pub fn default_paths() -> Result<InstallPaths> {
     Ok(InstallPaths {
         claude_dir: canonical_or_lexical(&home.join(".claude")),
         codex_dir: canonical_or_lexical(&home.join(".codex")),
+        gemini_dir: canonical_or_lexical(&home.join(".gemini")),
     })
 }
 

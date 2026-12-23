@@ -125,7 +125,7 @@
 
 **What happened:** a stage's main agent edited a doc comment while `loom-code-reviewer` ran, twice; the round was dropped (`review_harvest_failed.worktree_changed`).
 **Why:** `loom check` ran beside the review and its failures were fixed in the tree mid-review.
-**Prevention:** run `loom check` to green before spawning the reviewer, and touch no file while a reviewer runs (the same cause as [editing while `loom check` ran](live-state-pollution.md#editing-while-loom-check-ran-and-a-backgrounded-check-that-never-relayed)).
+**Prevention:** run no `loom check` until the review is clean, and touch no file while a reviewer runs (the same cause as [editing while `loom check` ran](live-state-pollution.md#editing-while-loom-check-ran-and-a-backgrounded-check-that-never-relayed)).
 **Fix:** the reviewer was spawned again on the settled tree.
 
 ## A sibling branch merged in deleted a file a finished stage had wired to

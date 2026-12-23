@@ -186,6 +186,9 @@ pub(super) fn extract_backtick_items(lines: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// When the gate may run, stated in every stage prefix.
+pub(super) const GATE_WAITS_RULE: &str = "**The gate waits until review is clean and no one is editing:** no `loom check` of any form or full suite before that. A gate failure needing edits goes back through fix and review.\n\n";
+
 /// Append the commit-timing doctrine: commits are the ORCHESTRATOR's, made ONLY
 /// at completion after every subagent has returned and verification is green,
 /// or before filing a block or dispute when the stage cannot finish.
@@ -208,10 +211,11 @@ pub(super) fn append_commit_timing_rules(
     content.push_str("**When to Commit (ORCHESTRATOR ONLY — AT EXIT):**\n\n");
     content.push_str("Commits are yours alone and ONLY as the final step of the stage — never mid-stage. Exception: commit before filing a block or dispute when the stage cannot finish. For completion, commit only once ALL of these hold:\n\n");
     content.push_str("1. Every subagent, coordinator, team, and Workflow you spawned has RETURNED, result absorbed.\n");
+    content.push_str(&format!("2. {review}\n"));
     content.push_str(&format!(
-        "2. The full verification gate is GREEN on the complete tree: {gate}.\n"
+        "3. The gate then passed on the complete tree: {gate}.\n\n"
     ));
-    content.push_str(&format!("3. {review}\n\n"));
+    content.push_str(GATE_WAITS_RULE);
     content.push_str(&format!(
         "Then {} One logical commit per concern. Then run `loom stage complete <stage-id>`.\n\n",
         commit_command_rule(add_target)

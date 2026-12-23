@@ -6,6 +6,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
+#[path = "tests/agy.rs"]
+mod agy;
 #[path = "tests/doctrine.rs"]
 mod doctrine;
 #[path = "tests/hooks.rs"]
@@ -22,6 +24,7 @@ fn paths(temp: &TempDir) -> InstallPaths {
     InstallPaths {
         claude_dir: temp.path().join("claude"),
         codex_dir: temp.path().join("codex"),
+        gemini_dir: temp.path().join("gemini"),
     }
 }
 
@@ -380,6 +383,7 @@ fn install_all_rejects_identical_trees() {
     let paths = InstallPaths {
         claude_dir: temp.path().join("both"),
         codex_dir: temp.path().join("both"),
+        gemini_dir: temp.path().join("gemini"),
     };
 
     assert!(install_all(&paths, Some(SkillLayout::Core), false).is_err());

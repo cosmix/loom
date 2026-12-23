@@ -22,7 +22,7 @@ agy is a third provider beside Claude and Codex: a native worker lane (a stage l
 - **Close** (`close.rs`): cancel sends `session/cancel` and waits for `stopReason: cancelled`; the deadline cancels, then sends the hand-off prompt with the Codex hand-off texts of `machine/handoff.rs`; a timed-out unit stores its partial report.
 - **Requests agy sends.** `session/request_permission` is the one server request answered with a result; every other unknown server request gets error -32601 `method not supported by loom native worker` (the same text for both providers). With `--dangerously-skip-permissions` no permission request was seen.
 - **Run home order.** The supervisor creates the agy `RunHome` last before the spawn, after the proxy and the stage cache, so only the two spawn-marker failures remain between creation and spawn that need `run_home.remove()` (`supervisor/mod.rs`). Teardown retires the boundary with the recorded identity, and the run home goes only on proof of release ([agy boundary](agy-boundary.md#run-homes-and-leases)).
-- **Rules and prompt.** The embedded `AGENTS_MD_TEMPLATE` (provider neutral) is the user-level rules file `.gemini/GEMINI.md` of the run directory; the worker preamble plus the brief are the prompt. Nothing is installed into the operator's `~/.gemini`.
+- **Rules and prompt.** The embedded `AGENTS_MD_TEMPLATE` (provider neutral) is the user-level rules file `.gemini/GEMINI.md` of the run directory; the worker preamble plus the brief are the prompt. A run home holds no loom skills; the operator's own `~/.gemini` gets the rules and skills from `loom install-assets` ([asset roots](../entry-points/filesystem-and-integration-modules.md#installation-asset-roots)), which no worker reads.
 
 ## One-Shot Runs
 

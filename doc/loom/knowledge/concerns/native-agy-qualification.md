@@ -52,6 +52,7 @@ Everything below is unmeasured until an operator runs it on a signed-in host wit
 
 - **macOS.** The Seatbelt home, `HOME` remapping, file-token login inside the profile and agy workers are unmeasured until steps 29 and 30 run; the macOS boundary files are never compiled on a Linux gate host.
 - **File token.** Whether a copied file token authenticates a fresh state directory is unmeasured (step 2).
+- **Operator install.** That agy lists the skills loom installs in `~/.gemini/config/skills`, and that its `view_file` may read `~/.gemini/loom-skill-catalog` (outside the workspace and under a directory agy partly protects), is taken from agy 1.6.2's bundled docs and changelog text; no agy session has loaded an installed catalogued skill. If the read is refused, move the catalog out of `~/.gemini`.
 - **Shared server.** agy 1.6.1's shared-server mode (`--server`, `AGY_ENABLE_SHARED_SERVER`) is unmeasured; the print run's arguments assume it does not outlive the boundary (step 3).
 - **Sizing.** The doctrine's agy sizing figures (4 to 6 file-sized changes on neon, 12 on helium) are borrowed from Codex. Revisit when agy jobs have been measured.
 - **Stale login.** The lane check is static, so a login that stops working leaves the verdict Native and units fail after start; the operator runs `loom agy status --live` and `loom agy login`.

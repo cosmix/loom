@@ -228,7 +228,7 @@ README.md` that already passes at HEAD: a pattern starting with `--` after `-F -
 
 ## Goal-Backward Signal Recommends --suggest
 
-- `loom/src/orchestrator/signals/format/sections/goal_backward_section.rs::format_goal_backward_verification_section` tells the session to run `loom check <stage-id> --suggest`; `loom/src/commands/verify_relay.rs::run` ignores `--suggest` in a session and prints no `Fix:` lines. `skills/loom-orchestration/SKILL.md` names the flag too (its CLI line). Open.
+- `loom/src/orchestrator/signals/format/sections/goal_backward_section.rs::format_goal_backward_verification_section` names no `loom check` flag: `loom/src/commands/verify_relay.rs::run` ignores `--suggest` in a session. The flag prints `Fix:` lines in the operator shell only.
 
 ## README Host Job Wording For The Operator Shell
 

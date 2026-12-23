@@ -17,6 +17,7 @@ if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
 fi
 CLAUDE_DIR="$HOME/.claude"
 CODEX_DIR="$HOME/.codex"
+GEMINI_DIR="$HOME/.gemini"
 
 # Release identity contract: the updater embeds this script and release CI reads it.
 GITHUB_REPO="cosmix/loom"
@@ -57,8 +58,8 @@ print_usage() {
 Usage: install.sh [--skills core|all]
 
 Options:
-  --skills core  Install core skills to ~/.claude/skills and catalog the rest (default)
-  --skills all   Install every loom skill to ~/.claude/skills
+  --skills core  Install core skills for Claude, Codex and agy and catalog the rest (default)
+  --skills all   Install every loom skill into each client's skills directory
   -h, --help     Show this help message
 EOF
 }
@@ -199,6 +200,9 @@ confirm_overwrites() {
 	[[ -f "$CODEX_DIR/AGENTS.md" ]] && found_other+=("$CODEX_DIR/AGENTS.md")
 	[[ -d "$CODEX_DIR/skills" ]] && found_other+=("$CODEX_DIR/skills")
 	[[ -d "$CODEX_DIR/loom-skill-catalog" ]] && found_other+=("$CODEX_DIR/loom-skill-catalog")
+	[[ -f "$GEMINI_DIR/GEMINI.md" ]] && found_other+=("$GEMINI_DIR/GEMINI.md")
+	[[ -d "$GEMINI_DIR/config/skills" ]] && found_other+=("$GEMINI_DIR/config/skills/ (loom-* only)")
+	[[ -d "$GEMINI_DIR/loom-skill-catalog" ]] && found_other+=("$GEMINI_DIR/loom-skill-catalog/")
 
 	if [[ ${#found[@]} -eq 0 ]] && [[ ${#found_other[@]} -eq 0 ]]; then
 		return 0
@@ -320,7 +324,13 @@ print_summary() {
 	echo ""
 	echo -e "   ${D}$CODEX_DIR/${N}"
 	echo -e "     skills/     ${D}managed skills${N}"
+	echo -e "     loom-skill-catalog/ ${D}catalogued skills${N}"
 	echo -e "     AGENTS.md   ${D}orchestration rules${N}"
+	echo ""
+	echo -e "   ${D}$GEMINI_DIR/${N} ${D}(agy)${N}"
+	echo -e "     config/skills/ ${D}managed skills${N}"
+	echo -e "     loom-skill-catalog/ ${D}catalogued skills${N}"
+	echo -e "     GEMINI.md   ${D}orchestration rules${N}"
 	echo ""
 	echo -e "   ${D}~/.local/bin/${N}"
 	echo -e "     loom        ${D}parallel work orchestrator${N}"

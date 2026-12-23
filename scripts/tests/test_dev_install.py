@@ -52,7 +52,7 @@ sys.exit(int(os.environ.get('BUILD_EXIT', '0')))
         path.write_text(content)
         path.chmod(0o755)
 
-    def run_install(self, args=("--skills", "all"), **overrides):
+    def run_install(self, args=("--skills", "all"), start_new_session=False, **overrides):
         env = dict(os.environ)
         for key in BUILD_ENV:
             env.pop(key, None)
@@ -67,6 +67,7 @@ sys.exit(int(os.environ.get('BUILD_EXIT', '0')))
         return subprocess.run(
             ["bash", str(self.root / "dev-install.sh"), *args],
             env=env, capture_output=True, text=True, timeout=10,
+            start_new_session=start_new_session,
         )
 
     def test_build_overrides_are_scoped_and_installer_receives_arguments(self):
@@ -116,6 +117,26 @@ sys.exit(int(os.environ.get('BUILD_EXIT', '0')))
         result = self.run_install(INSTALL_EXIT="9")
         self.assertEqual(result.returncode, 9, result.stderr)
         self.assertFalse((self.root / "signals.trace").exists())
+
+    def test_backup_listing_is_limited_to_the_doctrine_file_in_the_agy_root(self):
+        stamp = "bak.20260101-000000"
+        listed = [f".claude/commands/pressure.md.{stamp}", f".codex/AGENTS.md.{stamp}",
+                  f".gemini/GEMINI.md.{stamp}"]
+        ignored = [f".gemini/settings.json.{stamp}",
+                   f".gemini/antigravity-cli/brain/GEMINI.md.{stamp}"]
+        for name in listed + ignored:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("backup")
+        # A new session has no controlling terminal, so nothing is deleted.
+        result = self.run_install(start_new_session=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in listed:
+            self.assertIn(str(self.root / name), result.stdout)
+        for name in ignored:
+            self.assertNotIn(str(self.root / name), result.stdout)
+        for name in listed + ignored:
+            self.assertTrue((self.root / name).exists(), name)
 
     def test_help_neither_builds_nor_signals(self):
         result = self.run_install(args=("--help",))

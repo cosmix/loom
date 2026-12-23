@@ -56,6 +56,8 @@ jobs:
               - "commands/**"
               - "skills/**"
               - "codex/skills/**"
+              - "agy/skills/**"
+              - "command-skills/**"
               - "plan-plugin/**"
               - "loom-hooks/**"
               - "web/dist/**"

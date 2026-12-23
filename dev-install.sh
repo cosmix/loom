@@ -15,16 +15,25 @@ done
 
 cleanup_backups() {
     local backups=()
-    local root file name response
+    local depth=()
+    local root file name pattern response
 
-    for root in "$HOME/.claude" "$HOME/.codex"; do
+    # Of ~/.gemini only the top level: loom backs up nothing but GEMINI.md there,
+    # and the tree below holds agy's conversations and artifacts.
+    for root in "$HOME/.claude" "$HOME/.codex" "$HOME/.gemini"; do
         [[ -d "$root" ]] || continue
+        depth=()
+        pattern='*.bak.*'
+        if [[ "$root" == "$HOME/.gemini" ]]; then
+            depth=(-maxdepth 1)
+            pattern='GEMINI.md.bak.*'
+        fi
         while IFS= read -r -d '' file; do
             name="${file##*/}"
             if [[ "$name" =~ \.bak\.[0-9]{8}-[0-9]{6}$ ]]; then
                 backups+=("$file")
             fi
-        done < <(find "$root" -type f -name '*.bak.*' -print0 2>/dev/null)
+        done < <(find "$root" ${depth[@]+"${depth[@]}"} -type f -name "$pattern" -print0 2>/dev/null)
     done
 
     [[ ${#backups[@]} -gt 0 ]] || return 0

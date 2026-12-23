@@ -71,6 +71,13 @@ JavaScript and TypeScript packages; do not use `pip` or `npm`.
 Never hand-edit a dependency manifest. Use the ecosystem command so manifests and lockfiles stay
 consistent: `cargo add`, `bun add`, `uv add`, or `go get`.
 
+## Domain skills
+
+If `loom-skills` is among your available skills, use it to load any `loom-*` skill that is named
+in the task but not listed, and `loom-frontend-design` before UI or visual work. Load another
+domain skill only when the task needs its guidance. If `loom-skills` is not available, continue
+without it; do not search for skills.
+
 ## Implementation discipline
 
 Trace the affected flow and consumers, including tests, fixtures, config and exports. Define

@@ -1,6 +1,6 @@
 ---
 name: pressure
-description: Pressure-test a loom plan and write a review for the plan's author. Trigger when the user invokes $pressure followed by a plan path. The argument after $pressure is the plan file path.
+description: Pressure-test a loom plan and write a review for the plan's author. Trigger when the user invokes $pressure followed by a plan path.
 ---
 
 The user has provided a plan path as the argument after $pressure. Treat that argument as <PLAN>.

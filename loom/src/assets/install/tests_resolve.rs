@@ -27,6 +27,8 @@ fn the_roots_are_the_home_defaults() {
     let paths = default_paths().unwrap();
     assert_eq!(paths.claude_dir, home.join(".claude"));
     assert_eq!(paths.codex_dir, home.join(".codex"));
+    assert_eq!(paths.gemini_dir, home.join(".gemini"));
+    assert_eq!(paths.agy_skills_dir(), home.join(".gemini/config/skills"));
     assert_eq!(claude_hooks_dir(), Some(home.join(".claude/hooks/loom")));
 }
 

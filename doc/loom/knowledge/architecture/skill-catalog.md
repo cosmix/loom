@@ -72,10 +72,10 @@ from `$HOME` (fail closed if `HOME` is unset) with the variable component constr
 segment, and canonicalize BOTH sides of any path comparison with the same helper before diffing
 them.
 
-**Adding a core skill touches the count in five places.** `loom/src/skills/index_catalog.rs`
+**Adding a core skill touches the count in six places.** `loom/src/skills/index_catalog.rs`
 `every_core_skill_name_has_a_skill_directory` hardcodes the manifest length (10), and the prose
 count also lives in `README.md` (the cost-control line and the install table),
-`skills/loom-skills/SKILL.md` and `codex/skills/loom-skills/SKILL.md`. Adding a skill changes the count, and the test fails until all of them agree; update them with
+`skills/loom-skills/SKILL.md`, `codex/skills/loom-skills/SKILL.md` and `agy/skills/loom-skills/SKILL.md`. Adding a skill changes the count, and the test fails until all of them agree; update them with
 `skills/core-skills.txt` in one change.
 
 **`skills/loom-plan-writer/` is a condensed `SKILL.md` plus `references/`.** The doctrine-surfaces
@@ -120,7 +120,7 @@ Map Module (`loom/src/map/`): automated codebase analysis that populates knowled
   BSD). A glob like `"$src"/loom-*/` always yields a trailing slash, so this form passes every
   Linux test and silently splatters files into the destination root on macOS. Always write
   `cp -R "${dir%/}" dest/` instead. No shipped script copies skill directories today:
-  `assets/install/claude.rs::install_skills` does it in Rust.
+  `assets/install/placement.rs::install_skills` does it in Rust for all three clients.
 - **Bare skill and agent names are user-owned.** `dev-install.sh` delegates to `install.sh`, so
   even local development installs must never derive `rust`, `software-engineer`, or another bare
   name from a `loom-*` entry and delete it as migration cleanup. Installation now replaces only
@@ -158,9 +158,9 @@ a deliberate sweep (`rg` each re-exported name for callers outside its own modul
 `loom-java`, `loom-kotlin`, `loom-scala`, `loom-csharp`, `loom-ruby`, `loom-php`, `loom-swift`, `loom-elixir`,
 `loom-cpp` and `loom-dart` cover the test-runner language profiles; `loom-javascript` and `loom-c` complete the
 set so every `DetectedLanguage` variant resolves to `skills/loom-<skill_name()>/` (pinned by
-`language/tests.rs`). All are catalogued, none core: the catalog table in `skills/loom-skills/SKILL.md` has 65
-rows, and `codex/skills/loom-skills/SKILL.md` keeps the same 65 verbatim (the codex loader copies the table, so a
-row added to one file only leaves codex agents unable to find the skill). The core manifest stays at 10.
+`language/tests.rs`). All are catalogued, none core: the catalog table in `skills/loom-skills/SKILL.md` has 66
+rows, and `codex/skills/loom-skills/SKILL.md` and `agy/skills/loom-skills/SKILL.md` keep the same rows verbatim (a row
+missing from one file hides the skill from that client; `assets/tests/agy.rs::every_loader_table_lists_exactly_the_catalogued_skills` fails). The core manifest stays at 10.
 
 A project kind resolves to `loom-<kind>` directly (`skills/project.rs`), so a plain-JavaScript package gets
 `loom-javascript`. `loom-c` has no adapter of its own: a C project with `CMakeLists.txt` is kind `cpp` and gets

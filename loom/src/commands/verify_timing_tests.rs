@@ -404,12 +404,48 @@ fn a_failed_contract_reads_the_gate() {
 }
 
 #[test]
-fn a_passed_selection_continues_to_the_re_review() {
+fn a_passed_selection_goes_on_to_the_commit() {
     let line = step(&CheckSelection::Criteria(vec![2]), JobState::Passed, &[]).unwrap();
 
     assert!(line.starts_with("Next: selected criteria pass."), "{line}");
-    assert!(line.contains("re-review"), "{line}");
+    assert!(line.contains("loom check s1 --static"), "{line}");
+    assert!(
+        line.contains("loom stage commit and loom stage complete"),
+        "{line}"
+    );
+    assert!(
+        !line.contains("re-review"),
+        "review is already clean: {line}"
+    );
     assert!(!line.contains("Do not run"), "{line}");
+}
+
+#[test]
+fn a_passed_full_gate_goes_on_to_the_commit() {
+    let line = step(&CheckSelection::All, JobState::Passed, &[]).unwrap();
+
+    assert!(
+        line.starts_with("Next: the gate passed on this tree."),
+        "{line}"
+    );
+    assert!(
+        line.contains("loom stage commit and loom stage complete"),
+        "{line}"
+    );
+    assert!(!line.contains("re-review"), "{line}");
+}
+
+#[test]
+fn a_failed_criterion_is_fixed_and_re_reviewed_before_the_gate_is_read() {
+    let outcomes = [outcome("acceptance-0", false)];
+
+    let line = step(&CheckSelection::All, JobState::Failed, &outcomes).unwrap();
+
+    assert!(line.contains("ONE fix worker"), "{line}");
+    assert!(
+        line.contains("Re-review until clean; then only the failed checks"),
+        "{line}"
+    );
 }
 
 #[test]

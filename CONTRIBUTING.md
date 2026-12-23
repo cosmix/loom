@@ -44,8 +44,8 @@ What this means in practice:
 | `loom/.githooks/` | The repo's `pre-commit` and `pre-push` hooks. |
 | `loom-hooks/` | The Claude Code hook scripts loom installs; embedded into the binary at build time. |
 | `web/` | The `loom status --web` dashboard (React + Vite, built with bun). The built `web/dist` is committed and embedded into the binary at build time. |
-| `agents/`, `skills/`, `commands/`, `codex/` | Agent assets that `install.sh` installs into `~/.claude/` and `~/.codex/`. |
-| `CLAUDE.md.template`, `AGENTS.md.template` | The orchestration rules installed as `~/.claude/CLAUDE.md` (and the Codex equivalent). Edit the template, never an installed copy. |
+| `agents/`, `skills/`, `commands/`, `codex/`, `agy/`, `command-skills/` | Agent assets that `install.sh` installs into `~/.claude/`, `~/.codex/` and `~/.gemini/`. `command-skills/` holds the slash commands of `commands/` as skills for Codex and agy; change both together. |
+| `CLAUDE.md.template`, `AGENTS.md.template` | The orchestration rules installed as `~/.claude/CLAUDE.md` (and as `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`). Edit the template, never an installed copy. |
 | `doc/loom/knowledge/` | Curated project knowledge; start at `INDEX.md`. |
 | `doc/plans/` | Loom execution plans. |
 | `scripts/` | CI and developer scripts (`flake-check.sh`, `guarded-cargo.sh`, `check-hook-syntax.sh`, smoke tests). |
@@ -93,7 +93,7 @@ and `cd web && bun run check` (typecheck, oxlint, oxfmt check, vitest) when you 
 
 When changing source extraction or a Tree-sitter grammar, also run `cargo build --no-default-features`. The default-on `source-graph` feature must degrade to file-level lexical nodes without a C toolchain. If you change a grammar pin, an embedded query, or the tree-sitter walk, bump `ExtractorIdentity` so cached extractions are not reused.
 
-When Loom drives the work, a subagent compiles its own files freely (`cargo check`, `cargo build`, `cargo test --no-run`, `tsc --noEmit`, `<pm> run build`) and runs the tests of the code it wrote with `loom test -- <command>`, which runs the command where the stage's gate runs it, never the whole suite. The full suite runs only through `loom check`: the orchestrator's gate in a `standard` stage, and `loom check integration-verify` in an `integration-verify` stage, whose reviewers may run it too. In a `standard` stage `loom test` refuses a command it recognises as the whole suite. Outside an orchestrated stage, run the native checks appropriate to the work. See [Implementers Do Not Verify](README.md#implementers-do-not-verify).
+When Loom drives the work, a subagent compiles its own files freely (`cargo check`, `cargo build`, `cargo test --no-run`, `tsc --noEmit`, `<pm> run build`) and runs the tests of the code it wrote with `loom test -- <command>`, which runs the command where the stage's gate runs it, never the whole suite. The full suite runs only through `loom check`: the orchestrator's gate in a `standard` stage, and `loom check integration-verify` in an `integration-verify` stage, whose build/test verifier may run it too. In a `standard` stage `loom test` refuses a command it recognises as the whole suite. Outside an orchestrated stage, run the native checks appropriate to the work. See [Implementers Do Not Verify](README.md#implementers-do-not-verify).
 
 Why the flags matter:
 

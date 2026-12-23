@@ -1,6 +1,6 @@
-//! Placing one embedded skill directory, shared by the Claude and Codex
-//! installers: both put the same skill trees under a resident `skills/` root
-//! or a catalog root, and differ only in which assets they draw from.
+//! Placing the embedded skill directories, shared by the Claude, Codex and agy
+//! installs: each puts the same skill trees under a resident `skills/` root
+//! or a catalog root, and differs only in the client's own skills it adds.
 
 use anyhow::{ensure, Context, Result};
 use std::collections::BTreeSet;
@@ -10,9 +10,62 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path};
 
 use crate::assets::Asset;
+use crate::skills::{is_core_skill, SkillLayout};
+
+/// How many skills one client got in each of its two roots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SkillCounts {
+    pub resident: usize,
+    pub catalogued: usize,
+}
+
+/// Every skill directory loom may place in `<codex>/skills`, under either
+/// layout: each shared skill, each command skill and each Codex-only one.
+pub(crate) fn codex_skill_dir_names() -> BTreeSet<&'static str> {
+    use crate::assets::{CODEX_SKILLS, COMMAND_SKILLS, SKILLS};
+    [SKILLS, COMMAND_SKILLS, CODEX_SKILLS]
+        .into_iter()
+        .flat_map(skill_names)
+        .collect()
+}
+
+/// Install the `shared` skills and one client's `own` ones. An own skill is
+/// always resident and replaces the shared skill of the same name; a shared
+/// one is resident when it is core or `layout` is `All`, else catalogued.
+///
+/// Only directories the two tables name are touched, so a skill the operator
+/// added under another name survives.
+pub(super) fn install_skills(
+    skills_dir: &Path,
+    catalog_dir: &Path,
+    shared: &[Asset],
+    own: &[Asset],
+    layout: SkillLayout,
+) -> Result<SkillCounts> {
+    let own_names = skill_names(own);
+    let mut counts = SkillCounts {
+        resident: 0,
+        catalogued: 0,
+    };
+    for name in skill_names(shared).union(&own_names) {
+        let is_own = own_names.contains(name);
+        let in_skills = is_own || layout == SkillLayout::All || is_core_skill(name);
+        let source = if is_own { own } else { shared };
+        place_skill(name, source, skills_dir, catalog_dir, in_skills)?;
+        if in_skills {
+            counts.resident += 1;
+        } else {
+            counts.catalogued += 1;
+        }
+    }
+    if layout == SkillLayout::All {
+        remove_empty_catalog(catalog_dir)?;
+    }
+    Ok(counts)
+}
 
 /// The distinct skill names in an asset table (the first path component).
-pub(super) fn skill_names(assets: &[Asset]) -> BTreeSet<&'static str> {
+fn skill_names(assets: &[Asset]) -> BTreeSet<&'static str> {
     assets
         .iter()
         .filter_map(|(path, _)| path.split_once('/').map(|(name, _)| name))
@@ -215,7 +268,7 @@ fn remove_file(path: &Path) -> Result<()> {
 ///
 /// A symlinked catalog is left alone: `is_dir` would follow the link and send
 /// `remove_dir` at the link path, which fails with `ENOTDIR`.
-pub(super) fn remove_empty_catalog(catalog_dir: &Path) -> Result<()> {
+fn remove_empty_catalog(catalog_dir: &Path) -> Result<()> {
     if symlink_metadata(catalog_dir)?.is_some_and(|metadata| metadata.is_dir()) {
         remove_if_empty(catalog_dir)?;
     }

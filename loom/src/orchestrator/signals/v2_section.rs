@@ -139,8 +139,8 @@ fn append_frozen_contract_commands(content: &mut String, id: &str) {
          the daemon writes it into the worktree, uncommitted: stage it with `git add` and commit \
          it. It is then an intact frozen file, \
          not due for review while the latest unscoped review round is on the current merge base.\n\
-         - Run `loom check {id} --contracts` as soon as the contract tests compile, before the \
-         rest of the work. A contract that fails there for a reason no implementation can \
+         - The gate's `loom check {id}` runs the contracts once review is clean (`--contracts` \
+         runs them alone). A contract that fails there for a reason no implementation can \
          change is disputed at once with a replacement that checks the same scenario in a form \
          that runs under confinement, trialled and filed as above.\n"
     ));
