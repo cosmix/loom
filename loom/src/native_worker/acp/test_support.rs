@@ -23,14 +23,18 @@ pub(super) fn ok(id: u64, value: Value) -> Input {
     })
 }
 
-pub(super) fn err(id: u64, message: &str) -> Input {
+pub(super) fn err_code(id: u64, code: i64, message: &str) -> Input {
     Input::Frame(Incoming::Response {
         id,
         result: Err(RpcError {
-            code: -32000,
+            code,
             message: message.into(),
         }),
     })
+}
+
+pub(super) fn err(id: u64, message: &str) -> Input {
+    err_code(id, -32000, message)
 }
 
 pub(super) fn update(update: Value) -> Input {

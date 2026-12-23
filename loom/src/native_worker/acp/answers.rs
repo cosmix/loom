@@ -9,6 +9,7 @@ use super::close::{expire, Handoff};
 use super::prompts::{Held, Slot, SlotKind};
 use super::report::{PromptText, Report};
 use super::{wire, AcpMachine, Action, Decision, RpcError};
+use crate::units::throttle::classify_text;
 
 impl AcpMachine {
     /// The answer to prompt request `id`; an id with no slot is ignored.
@@ -26,7 +27,7 @@ impl AcpMachine {
         let newest = index == self.slots.len() && self.decision.is_none();
         let mut actions = match result {
             Ok(value) => self.on_prompt_ok(slot, index, newest, &value),
-            Err(error) => self.on_prompt_err(slot, newest, &error.message),
+            Err(error) => self.on_prompt_err(slot, newest, &error),
         };
         actions.extend(self.apply_stored_decision());
         actions
@@ -94,11 +95,13 @@ impl AcpMachine {
         actions
     }
 
-    fn on_prompt_err(&mut self, slot: Slot, newest: bool, message: &str) -> Vec<Action> {
+    fn on_prompt_err(&mut self, slot: Slot, newest: bool, error: &RpcError) -> Vec<Action> {
         match slot.kind {
-            SlotKind::Steer { message_id } => self.steer_refused(&message_id, newest, message),
+            SlotKind::Steer { message_id } => self.steer_refused(&message_id, newest, error),
             _ if !newest => Vec::new(),
-            SlotKind::Handoff => self.decide(expire(format_args!("turn refused: {message}"))),
+            SlotKind::Handoff => {
+                self.decide(expire(format_args!("turn refused: {}", error.message)))
+            }
             SlotKind::Task | SlotKind::NextTurn
                 if self.closed.is_some() && self.handoff == Handoff::AwaitCancelled =>
             {
@@ -111,20 +114,16 @@ impl AcpMachine {
                     Vec::new()
                 }
             }
-            SlotKind::Task | SlotKind::NextTurn => {
-                let decision =
-                    self.end_decision(Outcome::Failed, format!("session/prompt failed: {message}"));
-                self.decide(decision)
-            }
+            SlotKind::Task | SlotKind::NextTurn => self.prompt_failed(error),
         }
     }
 
     /// A steer prompt answered with an error. When it was the newest and no
     /// other prompt is outstanding, the held answer (if any) ends the run.
-    fn steer_refused(&mut self, message_id: &str, newest: bool, message: &str) -> Vec<Action> {
+    fn steer_refused(&mut self, message_id: &str, newest: bool, error: &RpcError) -> Vec<Action> {
         let mut actions = self
             .messages
-            .steer_result(message_id, Err(message.to_owned()));
+            .steer_result(message_id, Err(error.message.clone()));
         // No state change means an older answer already delivered it.
         let delivered = actions.is_empty();
         if !newest || !self.slots.is_empty() {
@@ -132,7 +131,7 @@ impl AcpMachine {
         }
         match self.held.take() {
             Some(held) => {
-                let refusal = delivered.then_some(message);
+                let refusal = delivered.then_some(error.message.as_str());
                 actions.extend(self.conclude(&held.kind, &held.stop, &held.text, refusal));
             }
             None if self.closed.is_some() && self.handoff == Handoff::AwaitCancelled => {
@@ -141,11 +140,19 @@ impl AcpMachine {
                 actions.extend(self.begin_handoff());
             }
             None => {
-                let decision =
-                    self.end_decision(Outcome::Failed, format!("session/prompt failed: {message}"));
-                actions.extend(self.decide(decision));
+                actions.extend(self.prompt_failed(error));
             }
         }
+        actions
+    }
+
+    /// Ends the run on a prompt error. A throttle named by the error's code or
+    /// message is persisted first, so the journal holds it before the end.
+    fn prompt_failed(&mut self, error: &RpcError) -> Vec<Action> {
+        let mut actions: Vec<Action> = prompt_throttle(error).into_iter().collect();
+        let reason = format!("session/prompt failed: {}", error.message);
+        let decision = self.end_decision(Outcome::Failed, reason);
+        actions.extend(self.decide(decision));
         actions
     }
 
@@ -263,4 +270,12 @@ fn handoff_decision(stop: &str, text: &PromptText) -> Decision {
         }),
         ..expire("report stored")
     }
+}
+
+/// A prompt error as a throttle mark: agy does not retry a prompt, so a
+/// throttle that ends the run is final.
+fn prompt_throttle(error: &RpcError) -> Option<Action> {
+    classify_text(Some(&error.code.to_string()), &error.message).then_some(Action::Persist(
+        NativeEvent::Throttled { will_retry: false },
+    ))
 }

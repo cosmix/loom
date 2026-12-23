@@ -3,6 +3,8 @@
 
 use serde_json::Value;
 
+use crate::units::throttle::classify_text;
+
 use super::{
     wire, Action, Closed, Handoff, Machine, NativeEvent, Outcome, Pending, RpcError, State,
     STARTUP_DEADLINE_SECS,
@@ -63,12 +65,10 @@ impl Machine {
             return Vec::new();
         }
         // A notification of another thread belongs to a child of this worker (NS5, NS8).
-        if let Some(actions) = self.children.on_notification(
-            self.thread_id.as_deref(),
-            method,
-            params,
-            no_throttle_marker,
-        ) {
+        if let Some(actions) =
+            self.children
+                .on_notification(self.thread_id.as_deref(), method, params, classify_text)
+        {
             return actions;
         }
         match wire::parse_notification(method, params) {
@@ -95,6 +95,16 @@ impl Machine {
                 self.report.record(&turn_id, &message);
                 Vec::new()
             }
+            wire::Notification::Error {
+                thread_id,
+                message,
+                will_retry,
+            } if thread_id
+                .as_deref()
+                .is_none_or(|id| self.thread_id.as_deref() == Some(id)) =>
+            {
+                error_throttle(will_retry, &message).into_iter().collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -120,6 +130,7 @@ impl Machine {
             turn_id: turn_id.to_owned(),
             status: status.to_owned(),
         }));
+        actions.extend(failed_turn_throttle(status, error.as_deref()));
         self.done_turns.push(turn_id.to_owned());
         self.turn_id = None;
         if self.closed.is_some() {
@@ -234,8 +245,15 @@ impl Machine {
     }
 }
 
-/// The marker table's stand-in for the children modules.
-/// Inert: no marker table until replaced by stage throttle-signals.
-fn no_throttle_marker(_code: Option<&str>, _text: &str) -> bool {
-    false
+/// Record the provider's retry flag on a throttle notification. Codex handles
+/// its own retries, so this action leaves the unit running.
+fn error_throttle(will_retry: bool, message: &str) -> Option<Action> {
+    classify_text(None, message).then_some(Action::Persist(NativeEvent::Throttled { will_retry }))
+}
+
+/// A failed turn whose message names a throttle marker.
+fn failed_turn_throttle(status: &str, error: Option<&str>) -> Option<Action> {
+    (status == "failed" && error.is_some_and(|message| classify_text(None, message))).then_some(
+        Action::Persist(NativeEvent::Throttled { will_retry: false }),
+    )
 }
