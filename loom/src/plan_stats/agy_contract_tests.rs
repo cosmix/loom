@@ -47,6 +47,8 @@ fn record() -> PlanStatsRecord {
             codex: vec![0, 0, 0],
             agy: vec![0, 1, 1],
         }),
+        waits: None,
+        native_children_unreported: None,
     }
 }
 

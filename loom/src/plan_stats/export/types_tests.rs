@@ -140,6 +140,18 @@ const FIELD_NAMES: &[&str] = &[
     "tests_by_name",
     "reruns_whole",
     "reruns_unproven",
+    "waits",
+    "native_children_unreported",
+    "claude",
+    "codex",
+    "agy",
+    "behind_limit",
+    "behind_ceiling",
+    "shifted_leading",
+    "shifted_no_room",
+    "shifted_unavailable",
+    "secs",
+    "count",
 ];
 
 fn assert_enum<T: Serialize + Copy>(table: &[(T, &str)], name: fn(T) -> &'static str) {
@@ -251,6 +263,25 @@ fn maximal_plan() -> ExportPlan {
         stages,
         workers,
         languages: Some(LANGUAGES.iter().map(|&(language, _)| language).collect()),
+        waits: Some(recorded_waits()),
+        native_children_unreported: Some(1),
+    }
+}
+
+fn recorded_waits() -> ExportWaits {
+    let zero = ExportWaitSum { secs: 0, count: 0 };
+    let provider = ExportProviderWaits {
+        behind_limit: zero.clone(),
+        behind_ceiling: zero.clone(),
+        shifted_leading: 0,
+        shifted_no_room: 0,
+        shifted_unavailable: 0,
+    };
+    ExportWaits {
+        stages: ExportWaitSum { secs: 10, count: 1 },
+        claude: provider.clone(),
+        codex: provider.clone(),
+        agy: provider,
     }
 }
 
@@ -266,6 +297,8 @@ fn every_string_of_a_maximal_export_is_in_the_closed_sets() {
     let plan = maximal_plan();
     let mut without_languages = plan.clone();
     without_languages.languages = None;
+    without_languages.waits = None;
+    without_languages.native_children_unreported = None;
     let mut export = StatsExport {
         format_version: FORMAT_VERSION,
         exporter: Exporter {

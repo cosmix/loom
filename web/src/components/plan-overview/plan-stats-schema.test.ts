@@ -120,4 +120,45 @@ describe("plan stats schema", () => {
     ).toBe(false);
     expect(planStatsSchema.safeParse({ ...sampleRecordJson, languages: null }).success).toBe(false);
   });
+
+  it("parses the wait totals and rejects a missing provider, an unknown key and a negative figure", () => {
+    const parsed = planStatsSchema.safeParse(sampleRecordJson);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.native_children_unreported).toBe(3);
+    expect(parsed.data?.waits?.codex.behind_limit.secs).toBe(40);
+    expect(parsed.data?.waits?.claude.shifted_leading).toBe(5);
+
+    expect(
+      planStatsSchema.safeParse({ ...sampleRecordJson, native_children_unreported: "3" }).success,
+    ).toBe(false);
+    expect(
+      planStatsSchema.safeParse({ ...sampleRecordJson, native_children_unreported: -1 }).success,
+    ).toBe(false);
+
+    const waits = sampleRecordJson.waits;
+    expect(
+      planStatsSchema.safeParse({ ...sampleRecordJson, waits: { ...waits, claude: undefined } })
+        .success,
+    ).toBe(false);
+    expect(
+      planStatsSchema.safeParse({
+        ...sampleRecordJson,
+        waits: {
+          ...waits,
+          codex: { ...waits.codex, behind_ceiling: { ...waits.codex.behind_ceiling, extra: 1 } },
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      planStatsSchema.safeParse({
+        ...sampleRecordJson,
+        waits: { ...waits, stages: { secs: -1, count: 0 } },
+      }).success,
+    ).toBe(false);
+
+    const withoutWaits = structuredClone(sampleRecordJson) as Record<string, unknown>;
+    delete withoutWaits.waits;
+    delete withoutWaits.native_children_unreported;
+    expect(planStatsSchema.safeParse(withoutWaits).success).toBe(true);
+  });
 });

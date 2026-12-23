@@ -66,9 +66,10 @@ pub struct ConfigEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// The measured line shown beside the entry, computed by
-    /// `plan_stats::waits::figure_for`: how long jobs waited for a slot in
-    /// recent plans of this project. Absent for a key without one and for a
-    /// tree with no workspace.
+    /// `plan_stats::waits::figure_for` from recent plans of this project: how
+    /// long jobs waited for a slot, workers for room or stages for the
+    /// stages-at-once ceiling, or how many units shifted provider, as the key
+    /// calls for. Absent for a key without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub figure: Option<String>,
 }

@@ -77,6 +77,49 @@ pub struct ExportPlan {
     /// Detected languages, sorted and deduplicated. Absent when unrecorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub languages: Option<Vec<ExportLanguage>>,
+    /// Wait and shift totals of the run. Absent when unrecorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waits: Option<ExportWaits>,
+    /// Native units whose children's token figures were not reported. Absent when none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub native_children_unreported: Option<u64>,
+}
+
+/// Wait and shift totals of a run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ExportWaits {
+    /// Ready stages that waited for the stages-at-once ceiling.
+    pub stages: ExportWaitSum,
+    /// Claude worker waits and shifts.
+    pub claude: ExportProviderWaits,
+    /// Codex worker waits and shifts.
+    pub codex: ExportProviderWaits,
+    /// agy worker waits and shifts.
+    pub agy: ExportProviderWaits,
+}
+
+/// Wait and shift totals for one provider.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ExportProviderWaits {
+    /// Ready workers held by a working limit after a throttle.
+    pub behind_limit: ExportWaitSum,
+    /// Ready workers held by a user-set ceiling.
+    pub behind_ceiling: ExportWaitSum,
+    /// Units shifted due to a leading quota signal.
+    pub shifted_leading: u64,
+    /// Units shifted because the provider had no room.
+    pub shifted_no_room: u64,
+    /// Units shifted because the provider's lane was unavailable.
+    pub shifted_unavailable: u64,
+}
+
+/// Cumulative seconds waited and number of wait episodes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ExportWaitSum {
+    /// Total whole seconds waited.
+    pub secs: u64,
+    /// Number of wait episodes.
+    pub count: u64,
 }
 
 /// Number of a plan's stages in each export type.

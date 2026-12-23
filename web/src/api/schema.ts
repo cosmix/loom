@@ -1,6 +1,7 @@
 import { busySchema } from "@/api/busy-schema";
 import { quotaSnapshotSchema } from "@/api/quota-schema";
 import { gateStatsSchema } from "@/api/schema-gates";
+import { waitFieldsShape } from "@/api/schema-waits";
 import {
   codexJobSchema,
   laneSchema,
@@ -277,6 +278,7 @@ export const planStatsSchema = z
     models: z.array(planModelStatsSchema),
     languages: z.array(z.string()).optional(),
     working: workingArchiveSchema.optional(),
+    ...waitFieldsShape,
   })
   .strict();
 export const statusDataSchema = z.object({

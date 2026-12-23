@@ -13,7 +13,10 @@ use serde::Serialize;
 
 use super::build::serde_name;
 use super::gates::MAX_SLOWEST;
-use super::record::{GateStats, ModelStats, PlanStatsRecord, StageStats, WorkingStats};
+use super::record::{
+    GateStats, ModelStats, PlanStatsRecord, ProviderWaitStats, StageStats, WaitStats, WaitSum,
+    WorkingStats,
+};
 use crate::context::untrusted::inline_safe;
 use crate::host_verify::history::acceptance_index;
 use crate::models::stage::{StageStatus, StageType};
@@ -107,6 +110,30 @@ pub(super) fn sanitize(record: &mut PlanStatsRecord) {
         languages.iter_mut().for_each(flatten);
     }
     record.working.iter_mut().for_each(sanitize_working);
+    record.waits.iter_mut().for_each(sanitize_waits);
+    if let Some(count) = record.native_children_unreported.as_mut() {
+        *count = (*count).min(MAX_SAFE_INTEGER);
+    }
+}
+
+fn sanitize_waits(waits: &mut WaitStats) {
+    sanitize_wait_sum(&mut waits.stages);
+    sanitize_provider_waits(&mut waits.claude);
+    sanitize_provider_waits(&mut waits.codex);
+    sanitize_provider_waits(&mut waits.agy);
+}
+
+fn sanitize_provider_waits(provider: &mut ProviderWaitStats) {
+    sanitize_wait_sum(&mut provider.behind_limit);
+    sanitize_wait_sum(&mut provider.behind_ceiling);
+    provider.shifted_leading = provider.shifted_leading.min(MAX_SAFE_INTEGER);
+    provider.shifted_no_room = provider.shifted_no_room.min(MAX_SAFE_INTEGER);
+    provider.shifted_unavailable = provider.shifted_unavailable.min(MAX_SAFE_INTEGER);
+}
+
+fn sanitize_wait_sum(sum: &mut WaitSum) {
+    sum.secs = sum.secs.min(MAX_SAFE_INTEGER);
+    sum.count = sum.count.min(MAX_SAFE_INTEGER);
 }
 
 /// Bound the series to what a build writes (`MAX_HISTORY_LEN` buckets of at least one

@@ -7,7 +7,9 @@ use serde_json::Value;
 use super::types::*;
 use crate::models::stage::phases::{Phase, PhaseSpan};
 use crate::models::stage::{StageStatus, StageType};
-use crate::plan_stats::record::{GateStats, ModelStats, PlanStatsRecord, StageStats};
+use crate::plan_stats::record::{
+    GateStats, ModelStats, PlanStatsRecord, ProviderWaitStats, StageStats, WaitStats, WaitSum,
+};
 use crate::tokens::plan_totals::{AGY_LANE, CLAUDE_LANE, CODEX_LANE};
 
 pub(super) fn plan(record: &PlanStatsRecord) -> ExportPlan {
@@ -25,6 +27,34 @@ pub(super) fn plan(record: &PlanStatsRecord) -> ExportPlan {
         stages,
         workers: workers(&record.models),
         languages,
+        waits: record.waits.as_ref().map(waits),
+        native_children_unreported: record.native_children_unreported,
+    }
+}
+
+fn waits(waits: &WaitStats) -> ExportWaits {
+    ExportWaits {
+        stages: wait_sum(&waits.stages),
+        claude: provider_waits(&waits.claude),
+        codex: provider_waits(&waits.codex),
+        agy: provider_waits(&waits.agy),
+    }
+}
+
+fn provider_waits(provider: &ProviderWaitStats) -> ExportProviderWaits {
+    ExportProviderWaits {
+        behind_limit: wait_sum(&provider.behind_limit),
+        behind_ceiling: wait_sum(&provider.behind_ceiling),
+        shifted_leading: provider.shifted_leading,
+        shifted_no_room: provider.shifted_no_room,
+        shifted_unavailable: provider.shifted_unavailable,
+    }
+}
+
+fn wait_sum(sum: &WaitSum) -> ExportWaitSum {
+    ExportWaitSum {
+        secs: sum.secs,
+        count: sum.count,
     }
 }
 

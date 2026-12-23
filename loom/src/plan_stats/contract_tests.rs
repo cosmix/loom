@@ -52,6 +52,8 @@ fn record(plan_name: &str, execution_secs: i64) -> PlanStatsRecord {
         models: Vec::new(),
         languages: None,
         working: None,
+        waits: None,
+        native_children_unreported: None,
     }
 }
 
