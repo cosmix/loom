@@ -330,6 +330,47 @@ fn the_agy_line_states_the_limit() {
 }
 
 #[test]
+fn agy_without_subagent_reporting_gets_the_short_line() {
+    let provider = Provider::Agy;
+    let reason = no_reporting(provider);
+    let fail = record(provider, ProbeVerdict::Fail, &[reason.as_str()]);
+    let text = off_text(decide(provider, true, Some(&fail), Ok("1.2.3")));
+    assert_eq!(text, "not reported by agy 1.2.3");
+    assert_eq!(
+        state_line(provider, &GateState::Off(text)),
+        "agy subagents: not reported by agy 1.2.3; their tokens count in the worker's total"
+    );
+}
+
+#[test]
+fn the_short_line_needs_the_exact_reason_alone() {
+    let provider = Provider::Agy;
+    let reason = no_reporting(provider);
+    let other = record(provider, ProbeVerdict::Fail, &["no end"]);
+    let both = record(provider, ProbeVerdict::Fail, &[reason.as_str(), "no end"]);
+    for fail in [other, both] {
+        let text = off_text(decide(provider, true, Some(&fail), Ok("1.2.3")));
+        let line = state_line(provider, &GateState::Off(text));
+        assert!(line.contains("may still use subagents"), "{line}");
+        assert!(!line.contains(NOT_REPORTED), "{line}");
+    }
+}
+
+#[test]
+fn a_codex_line_never_takes_the_short_form() {
+    let provider = Provider::Codex;
+    let reason = no_reporting(provider);
+    let fail = record(provider, ProbeVerdict::Fail, &[reason.as_str()]);
+    let text = off_text(decide(provider, true, Some(&fail), Ok("1.2.3")));
+    let line = state_line(provider, &GateState::Off(text));
+    assert_eq!(
+        line,
+        "codex subagents: off: the probe of 2026-12-20 09:30 UTC failed: this codex version has no subagent reporting"
+    );
+    assert!(!line.contains(NOT_REPORTED), "{line}");
+}
+
+#[test]
 fn decide_fails_closed() {
     let provider = Provider::Codex;
     let pass = record(provider, ProbeVerdict::Pass, &[]);

@@ -15,7 +15,7 @@ use super::RECORD_VERSION;
 use crate::agy::find_agy_path;
 use crate::native_worker::model::Provider;
 use crate::native_worker::subagent_gate::{
-    installed_version, load_record, save_record, ProbeRecord, ProbeVerdict,
+    installed_version, load_record, no_reporting, save_record, ProbeRecord, ProbeVerdict,
 };
 
 /// How long after a run without an answer the daemon tries again.
@@ -81,7 +81,7 @@ pub(super) fn check(
         return Ok(());
     }
     if !reports()? {
-        let reason = format!("this {provider} version has no subagent reporting");
+        let reason = no_reporting(provider);
         let answer = (ProbeVerdict::Fail, reason);
         return save_if_due(provider, &version, now, &installed, answer);
     }

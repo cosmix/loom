@@ -199,11 +199,25 @@ fn state_line(provider: Provider, state: &GateState) -> String {
     }
 }
 
+/// The reason agy's probe gives when the installed version reports no subagents. A
+/// line that starts with `NOT_REPORTED` is that case (see `fail_text`).
+const NOT_REPORTED: &str = "not reported by";
+
+/// The reason a probe records when `provider`'s installed version reports no subagents.
+pub(super) fn no_reporting(provider: Provider) -> String {
+    format!("this {provider} version has no subagent reporting")
+}
+
 /// `subagents: off` with its reason. loom cannot switch agy's subagents off (NS4a), so
-/// the line of agy says that much.
+/// the line of agy says that much. The short form of agy is for a version that reports
+/// no subagents: the user can do nothing about that, and the tokens of its subagents
+/// are in the worker's total.
 pub(crate) fn off_line(provider: Provider, reason: &str) -> String {
     match provider {
         Provider::Codex => format!("subagents: off: {reason}"),
+        Provider::Agy if reason.starts_with(NOT_REPORTED) => {
+            format!("subagents: {reason}; their tokens count in the worker's total")
+        }
         Provider::Agy => format!(
             "subagents: off: not reported separately; agy may still use subagents, counted in \
              the unit's total ({reason})"
@@ -266,15 +280,27 @@ fn record_objection(
             "the probe of {date} could not run: {reasons}; the daemon tries again 6 h after it, \
              or run 'loom subagents probe --provider {name}'"
         )),
-        ProbeVerdict::Fail => {
-            let capture = record.capture.as_ref();
-            let see = capture.map(|path| format!("; see {}", path.display()));
-            Some(format!(
-                "the probe of {date} failed: {reasons}{}",
-                see.unwrap_or_default()
-            ))
-        }
+        ProbeVerdict::Fail => Some(fail_text(provider, record, installed)),
     }
+}
+
+/// The objection to a record of a failed probe. agy's record whose only reason is
+/// `no_reporting` gets the short form that `off_line` completes; the match is exact,
+/// so a record with another reason beside it keeps the full text.
+fn fail_text(provider: Provider, record: &ProbeRecord, installed: &str) -> String {
+    if matches!(provider, Provider::Agy) && record.reasons == [no_reporting(provider)] {
+        return format!("{NOT_REPORTED} {} {installed}", provider.as_str());
+    }
+    let date = record.probed_at.format("%Y-%m-%d %H:%M UTC");
+    let reasons = record.reasons.join("; ");
+    let see = record
+        .capture
+        .as_ref()
+        .map(|path| format!("; see {}", path.display()));
+    format!(
+        "the probe of {date} failed: {reasons}{}",
+        see.unwrap_or_default()
+    )
 }
 
 /// The decision for a run admitted now, from the user's key, the saved record and
