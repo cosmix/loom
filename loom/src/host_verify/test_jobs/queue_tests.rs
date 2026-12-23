@@ -16,6 +16,36 @@ use crate::models::stage::{CommandConfinement, Stage, StageStatus, StageType};
 
 const SCOPED: &str = "go test ./orders/... -run TestPrice";
 
+#[test]
+#[serial]
+fn a_chosen_job_id_is_queued_once_for_a_host_caller() {
+    let fx = standard();
+    let id = new_job_id();
+    let expected = TestSubmission::Queued { job_id: id.clone() };
+    assert_eq!(
+        submit_as(&fx.work_dir, &request("true"), &id).unwrap(),
+        expected
+    );
+    assert_eq!(
+        submit_as(&fx.work_dir, &request("true"), &id).unwrap(),
+        expected
+    );
+    assert_eq!(job_ids(&fx.work_dir, STAGE).unwrap(), [id.as_str()]);
+    assert!(load_record(&fx.work_dir, STAGE, &id)
+        .unwrap()
+        .unwrap()
+        .requests
+        .is_empty());
+}
+
+#[test]
+#[serial]
+fn a_chosen_id_is_validated() {
+    let fx = standard();
+    assert!(submit_as(&fx.work_dir, &request("true"), "../x").is_err());
+    assert!(!fx.work_dir.join(VERIFICATION_DIR).exists());
+}
+
 fn standard() -> Fixture {
     Fixture::new(StageType::Standard, 2)
 }
@@ -246,7 +276,7 @@ fn a_claimed_job_id_is_queued_once() {
     let fx = standard();
     let (request_id, job_id) = (crate::relay::new_request_id(), new_job_id());
     let claim = Claim {
-        request_id: &request_id,
+        request_id: Some(&request_id),
         job_id: &job_id,
     };
     let queue = || queue_test_job(&fx.work_dir, &request("true"), Some(&claim)).unwrap();

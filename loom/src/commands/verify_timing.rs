@@ -106,6 +106,17 @@ pub(super) fn worker_refusal(work_dir: &Path, stage_id: &str, session_id: &str) 
     if let Some(blocker) = &writers.native {
         let _ = write!(text, "\n  {blocker}");
     }
+    for id in &writers.queued {
+        let _ = write!(text, "\n  queued unit {id}");
+    }
+    if writers.out.is_empty() && writers.native.is_none() && writers.contract_writer.is_none() {
+        text.push_str(
+            "\nThese units are queued for this stage and have not returned: the gate runs when \
+             the queue has drained (loom subagents watch --queue). --force checks the tree as it \
+             stands, while a queued unit may still write it.",
+        );
+        return Some(text);
+    }
     if writers.contract_writer.is_some() {
         text.push_str(
             "\nThe contract writer ends when the contracts are frozen; a check before then \

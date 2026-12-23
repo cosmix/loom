@@ -20,6 +20,7 @@ use crate::relay::emit::RelayContext;
 use crate::subagent_lifecycle::{
     LifecycleProducer, LifecycleRecord, LifecycleState, WorkerIdentity, LIFECYCLE_VERSION,
 };
+use crate::units::{decide::fill::entry_for, queue};
 use crate::verify::review::store::{write_round, ReviewRound, RECORD_VERSION};
 
 pub(super) const STAGE: &str = "s1";
@@ -281,6 +282,36 @@ fn force_passes_the_worker_refusal() {
     start(work.path(), "loom-software-engineer", "agent-7", SESSION);
 
     assert!(refused(work.path(), &CheckSelection::All, false).is_some());
+    assert_eq!(refused(work.path(), &CheckSelection::All, true), None);
+}
+
+#[test]
+fn a_queued_unit_is_named_and_force_still_passes_the_refusal() {
+    let work = TempDir::new().unwrap();
+    let unit = serde_json::from_value(json!({
+        "id": "parser",
+        "lane": "sonnet",
+        "owns": [],
+        "brief": "brief.md",
+    }))
+    .unwrap();
+    queue::update(work.path(), STAGE, |queue| {
+        queue.units.push(entry_for(&unit));
+        Ok(())
+    })
+    .unwrap();
+
+    let text = refused(work.path(), &CheckSelection::All, false).unwrap();
+    assert_eq!(
+        text,
+        concat!(
+            "loom check refused: a worker of this session has not returned.",
+            "\n  queued unit parser",
+            "\nThese units are queued for this stage and have not returned: the gate runs when ",
+            "the queue has drained (loom subagents watch --queue). --force checks the tree as it ",
+            "stands, while a queued unit may still write it.",
+        )
+    );
     assert_eq!(refused(work.path(), &CheckSelection::All, true), None);
 }
 

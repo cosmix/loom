@@ -1,6 +1,14 @@
 use std::path::{Path, PathBuf};
 
-use crate::models::stage::Stage;
+use anyhow::{bail, Context};
+use chrono::{Duration, Utc};
+
+use crate::models::stage::{units::Lane, AcceptanceCriterion, Stage};
+use crate::native_worker::admission::read_worktree_brief;
+
+use super::attempt::write_fix_brief;
+use super::decide::fill::set_lane;
+use super::queue::{self, QueueEntry, UnitKind, UnitState, Verdict, REFUSED_GRACE_SECS};
 
 /// Most `--check` commands one fix request carries.
 pub const MAX_FIX_CHECKS: usize = 8;
@@ -57,14 +65,121 @@ pub fn check_refusal<S: AsRef<str>>(check: &[S]) -> Option<String> {
 /// stage and the stage is Executing. `Ok` is the id of the queued entry;
 /// `Err` is the refusal the session reads.
 pub fn request_unit(
-    _work_dir: &Path,
-    _stage: &Stage,
+    work_dir: &Path,
+    stage: &Stage,
     _session_id: &str,
-    _request: &FixRequest,
+    request: &FixRequest,
 ) -> Result<String, String> {
-    todo!("replaced by stage dispatch")
+    let stage_id = &stage.id;
+    let unit_id = &request.unit_id;
+    if !queue::is_unit_id(unit_id) {
+        return Err(format!(
+            "unit id '{unit_id}' must match ^[a-z0-9][a-z0-9-]*$ and be at most 64 bytes"
+        ));
+    }
+    if let Some(reason) = check_refusal(&request.check) {
+        return Err(reason);
+    }
+    if queue::load(work_dir, stage_id)
+        .map_err(|error| format!("{error:#}"))?
+        .is_none()
+    {
+        return Err(format!(
+            "stage '{stage_id}' does not run its workers from a unit queue; spawn the fix worker yourself"
+        ));
+    }
+    let (_, bytes) =
+        read_worktree_brief(work_dir, stage, &request.brief_path, &request.brief_sha256)?;
+
+    queue::update(work_dir, stage_id, |queue| {
+        let existing = queue.units.iter_mut().find(|entry| &entry.id == unit_id);
+        let attempt = match existing.as_deref() {
+            Some(entry) => takeover_attempt(stage_id, entry)?,
+            None => 1,
+        };
+        let brief = write_fix_brief(work_dir, stage_id, unit_id, &bytes)?;
+        let mut fix = fix_entry(request, brief.display().to_string(), attempt);
+        if let Some(entry) = existing {
+            fix.owns = std::mem::take(&mut entry.owns);
+            fix.after = std::mem::take(&mut entry.after);
+            fix.attempts = std::mem::take(&mut entry.attempts);
+            *entry = fix;
+        } else {
+            queue.units.push(fix);
+        }
+        queue.drained_at = None;
+        Ok(())
+    })
+    .map_err(|error| format!("{error:#}"))?;
+
+    Ok(unit_id.clone())
+}
+
+fn takeover_attempt(stage_id: &str, entry: &QueueEntry) -> anyhow::Result<u32> {
+    let QueueEntry {
+        id, kind, state, ..
+    } = entry;
+    if !entry.is_writer() {
+        bail!("'{id}' is a review; the daemon queues reviews, and after the queue has drained this session spawns them itself");
+    }
+    let stuck = *state == UnitState::Waiting
+        && entry.refused.as_ref().is_some_and(|refusal| {
+            Utc::now() - refusal.since > Duration::seconds(REFUSED_GRACE_SECS)
+        });
+    if !matches!(entry.verdict, Some(Verdict::Exhausted | Verdict::Undecided)) && !stuck {
+        bail!("unit '{id}' is already queued in stage '{stage_id}' ({kind:?}, {state:?}); only a unit that is exhausted, undecided or cannot start may be taken over");
+    }
+    entry
+        .attempt
+        .checked_add(1)
+        .context("unit attempt overflow")
+}
+
+fn fix_entry(request: &FixRequest, brief: String, attempt: u32) -> QueueEntry {
+    let lane = if request.mechanical {
+        Lane::Haiku
+    } else {
+        Lane::Sonnet
+    };
+    let mut entry = QueueEntry {
+        id: request.unit_id.clone(),
+        kind: UnitKind::Fix,
+        lane,
+        agent_type: None,
+        model: None,
+        effort: None,
+        brief: brief.clone(),
+        plan_brief: brief,
+        after: Vec::new(),
+        owns: Vec::new(),
+        check: request
+            .check
+            .iter()
+            .cloned()
+            .map(AcceptanceCriterion::Simple)
+            .collect(),
+        scope: None,
+        mechanical: request.mechanical,
+        open_design: false,
+        attempt,
+        same_rung_requeues: 0,
+        state: UnitState::Waiting,
+        held: false,
+        ready_since: None,
+        refused: None,
+        started_at: None,
+        worker: None,
+        verdict: None,
+        attempts: Vec::new(),
+    };
+    set_lane(&mut entry, lane);
+    entry
 }
 
 #[cfg(test)]
 #[path = "request_check_tests.rs"]
 mod check_tests;
+
+#[cfg(test)]
+#[path = "request_tests.rs"]
+mod tests;

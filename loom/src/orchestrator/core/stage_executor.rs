@@ -16,6 +16,7 @@ use super::companion::{has_contract_phase, needs_contract_writer};
 use super::lifecycle_snapshot::StageSnapshot;
 use super::session_adoption::AdoptionResult;
 use super::stage_spawn::AgentKind;
+use super::unit_dispatch;
 use super::Orchestrator;
 
 impl Orchestrator {
@@ -25,6 +26,16 @@ impl Orchestrator {
             AdoptionResult::Unknown => Some(StartDisposition::Deferred),
             AdoptionResult::Absent => None,
         })
+    }
+
+    pub(in crate::orchestrator::core) fn fill_stage_queue(&self, stage: &Stage) -> Result<()> {
+        // The pre-spawn gates have checked the claims. Fill before launch so
+        // the spawn guard sees the queue. Manual mode ends after one tick, so
+        // a queue there would refuse every writer and admit none.
+        if !self.config.manual_mode {
+            unit_dispatch::fill_queue(&self.config.work_dir, stage)?;
+        }
+        Ok(())
     }
 
     fn start_worktree_stage(&mut self, stage: Stage) -> Result<StartDisposition> {
@@ -44,6 +55,7 @@ impl Orchestrator {
         if !self.freeze_record_readable(&stage) {
             return Ok(StartDisposition::Deferred);
         }
+        self.fill_stage_queue(&stage)?;
         let stage_id = stage.id.clone();
         let base = resolved.branch_name().to_string();
         let definition = stage.clone();
@@ -104,9 +116,9 @@ impl Orchestrator {
             blocked,
             codex_lane_unavailable: self.codex_lane_note.clone(),
             agy_lane_unavailable: self.agy_lane_note.clone(),
-            native_subagents: Vec::new(),
-            provider_limits: None,
-            unbound_units: Vec::new(),
+            native_subagents: self.native_subagent_lines(),
+            provider_limits: unit_dispatch::provider_limits(&self.config.work_dir),
+            unbound_units: unit_dispatch::unbound_units(&self.config.work_dir),
         };
         scheduling_report::write(&self.config.work_dir, &report);
     }
@@ -116,6 +128,7 @@ impl Orchestrator {
     /// started stage must not sit in the report until the pass ends.
     fn record_started(&mut self, stage_id: &str) {
         self.tick_states.forget_stage(stage_id);
+        self.note_stage_started(stage_id);
         self.queued_since.remove(stage_id);
         self.spawn_blocks.remove(stage_id);
         self.publish_scheduling_report();
@@ -150,20 +163,16 @@ impl Orchestrator {
         self.project_ready_dependencies(&snapshot, &ready_ids);
         self.refresh_codex_lane_note(&snapshot);
         self.refresh_agy_lane_note(&snapshot);
+        self.refresh_native_providers(&snapshot);
         self.spawn_blocks.clear();
         let now = Utc::now();
         let mut started = 0;
+        let max = self.stages_at_once();
         for stage_id in &ready_ids {
             self.queued_since.entry(stage_id.clone()).or_insert(now);
             let running = self.active_sessions.len();
-            if running >= self.config.max_parallel_sessions {
-                self.spawn_blocks.insert(
-                    stage_id.clone(),
-                    BlockReason::ConcurrencyLimit {
-                        running,
-                        max: self.config.max_parallel_sessions,
-                    },
-                );
+            if running >= max {
+                self.record_capped_stage(stage_id, running, max);
                 continue;
             }
             match self.start_stage(stage_id) {
@@ -223,6 +232,9 @@ impl Orchestrator {
         let ready_id_set: HashSet<&str> = ready_ids.iter().map(String::as_str).collect();
         self.queued_since
             .retain(|id, _| ready_id_set.contains(id.as_str()));
+        self.units
+            .capped_stages
+            .retain(|id| ready_id_set.contains(id.as_str()));
     }
 
     /// Process a single ready stage.

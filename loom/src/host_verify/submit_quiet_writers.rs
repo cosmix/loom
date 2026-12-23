@@ -1,5 +1,5 @@
 //! Who writes the stage's tree: the session's subagents still out, the
-//! stage's native units, and its contract writer.
+//! stage's native units, its contract writer, and pending queue entries.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -23,8 +23,8 @@ pub(crate) const READ_ONLY_AGENT_TYPES: [&str; 5] = [
     "loom-advisor",
 ];
 
-/// Each source of writers has its own field: subagents, native units, and the
-/// companion contract session.
+/// Writer evidence from subagents, native units, the companion contract
+/// session, and the daemon's queue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TreeWriters {
     /// `(agent type, agent id)` of each writing subagent still out.
@@ -37,11 +37,19 @@ pub(crate) struct TreeWriters {
     pub(crate) started: bool,
     /// Identifies writer starts and the live contract writer, if any.
     pub(crate) quiet_key: String,
+    /// Units of a daemon-run stage still pending (`units::queue::pending_writers`).
+    /// Includes units awaiting a first spawn or another rung and units with
+    /// a check still pending, including undecided units until a fix takes over.
+    /// These ids are never printed with `out`.
+    pub(crate) queued: Vec<String>,
 }
 
 impl TreeWriters {
     pub(crate) fn writing(&self) -> bool {
-        !self.out.is_empty() || self.native.is_some() || self.contract_writer.is_some()
+        !self.out.is_empty()
+            || self.native.is_some()
+            || self.contract_writer.is_some()
+            || !self.queued.is_empty()
     }
 }
 
@@ -72,6 +80,9 @@ pub(crate) fn tree_writers(work_dir: &Path, stage_id: &str, session_id: &str) ->
         started: !starts.is_empty() || !units.is_empty(),
         quiet_key: quiet_key(&starts, &units, contract_writer.as_deref()),
         contract_writer,
+        // A pending queue rules out "started and quiet". Each attempt adds a
+        // start row or native record, so the quiet key already tracks attempts.
+        queued: crate::units::queue::pending_writers(work_dir, stage_id),
     }
 }
 
