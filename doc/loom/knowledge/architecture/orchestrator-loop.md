@@ -33,17 +33,18 @@ The runtime loop lives in `loom/src/orchestrator/core/run.rs`. `run_tick` execut
 11. tick_host_jobs()
 12. publish_test_results()
 13. tick_native_workers()
-14. sweep_merged_leftovers()
-15. dispute_refused_freezes()
-16. retire_frozen_writers()
-17. respawn_missing_writers()
-18. start_ready_stages()
-19. monitor.poll() → handle_events() [automatic mode]
+14. tick_units()
+15. sweep_merged_leftovers()
+16. dispute_refused_freezes()
+17. retire_frozen_writers()
+18. respawn_missing_writers()
+19. start_ready_stages()
+20. monitor.poll() → handle_events() [automatic mode]
 ```
 
-The sync returns the stage ids it loaded, and the spool drain visits those instead of scanning the stage directory again; the target branch is resolved once per tick (`target_hold.rs::begin_tick_target`). Per-tick memory (merge retries, one skip log per `SkipReason`) lives in `TickStates` (`core/tick_state.rs`), and `forget_stage` clears it when a stage starts or leaves Completed, Queued or WaitingForDeps. The tick marks only graph nodes not already completed.
+The sync returns the stage ids it loaded, and the spool drain visits those instead of scanning the stage directory again; the target branch is resolved once per tick (`target_hold.rs::begin_tick_target`). Per-tick memory (merge retries, one skip log per `SkipReason`) lives in `TickStates` (`core/tick_state.rs`), and `forget_stage` clears it when a stage starts or leaves Completed, Queued or WaitingForDeps. The tick marks only graph nodes not already completed. `tick_units` is the [unit scheduler](unit-scheduler.md); it reads the ceiling keys, `ceilings.max_parallel` included, on every tick.
 
-The constructor and configuration live in `core/orchestrator.rs`; that file does not own the loop. Worker draining is not a separate call in this sequence. Verdicts are applied before scheduling, so a stage re-queued by a verdict can start in the same tick. Spools, inboxes, and frozen-contract handoff also run in manual mode.
+The constructor and configuration live in `core/orchestrator.rs`; that file does not own the loop. Verdicts are applied before scheduling, so a stage re-queued by a verdict can start in the same tick. Spools, inboxes, and frozen-contract handoff also run in manual mode.
 
 `initialize_run` validates state, starts the target guard, reconciles and synchronizes stages, recovers current sessions (`recover_current_sessions`), refreshes readiness, synchronizes queued stages, checks disputes, applies verdicts, spawns merge resolvers, and sweeps leftovers. `wait_for_next_tick` uses the configured poll interval with 100 ms shutdown checks.
 
@@ -178,15 +179,13 @@ The daemon computes the OS value when it writes a session wrapper (`launch/host.
 
 ## Owned Subagent Waits (`loom subagents watch`)
 
-The stage's main agent starts the workers, then launches one background `loom subagents watch --worker claude:<agent-id> --worker codex:<unit-id> --timeout 3600` with one selector per worker. The command binds the set once and holds one lease per parent session. It requires the stage environment. An interactive session uses the Agent tool's completion notification.
+A standard daemon-run stage with units waits on its queue: `loom subagents watch --queue [--timeout <secs>]` (`commands/subagents/wait/queue.rs`, answer in `units/watch.rs`). It returns when Claude units are admitted (exit 0, one spawn line each), the queue drained (7), or an entry needs a decision (8); 2 is the deadline, 4 another wait of the session, 5 no readable queue. It returns nothing while an entry still moves without the session.
 
-`commands/subagents/wait/` owns identity, lease, polling and output. Claude workers bind to a parent transcript and use lifecycle evidence. A Codex selector binds to a specific native invocation (`wait/native.rs`, `native_worker::index`). Queued workers are active without a stall clock. A quiet nonterminal worker can stall. Terminal success requires released ownership, and an unverified boundary yields an unknown outcome.
-
-The wait prints initial and terminal records. Human output also reports active Codex progress at most every 30 seconds, with a predecessor message for queued units. The JSON stream contains two records. Exit statuses are 0 for success, 2 for deadline, 3 for failure or cancellation, 4 for a held lease, 5 for unknown identity or evidence and 6 for a stall. On a Codex stall, cancel the invocation and settle its ownership before reassigning the remainder. See [Native Codex Workers](codex-concurrency.md#consumer-gates).
+Other waits (integration-verify, knowledge and no-unit stages) use one background `loom subagents watch --worker claude:<agent-id> --worker codex:<unit-id> --timeout 3600` with one selector per worker. The command binds the set once, holds one lease per parent session and requires the stage environment. An interactive session uses the Agent tool's completion notification. Claude workers bind to a parent transcript and use lifecycle evidence; a Codex or agy selector binds to a native invocation (`wait/native.rs`, `native_worker::index`). A quiet nonterminal worker can stall. Terminal success requires released ownership, and an unverified boundary yields an unknown outcome. Human output reports active native progress at most every 30 seconds; the JSON stream contains two records. Exit statuses are 0 success, 2 deadline, 3 failure or cancellation, 4 held lease, 5 unknown identity or evidence, 6 stall. On a native stall, cancel the invocation and settle its ownership before reassigning the remainder. See [Native Codex Workers](codex-concurrency.md#consumer-gates).
 
 ## Concurrent stage sessions
 
-The daemon and foreground runner resolve the stage session limit once at startup. An explicit `loom run -p N` wins over `ceilings.max_parallel` in the project file, then the user file, then the built-in 6. The CLI, TUI and dashboard share the numeric key registry. This limit is independent of [check slots](check-slots.md).
+The stage session limit is `ceilings.max_parallel`: project file, then user file, then the built-in 6. The daemon reads it again on every tick (`unit_dispatch.rs::read_limits`), so a change applies to a running plan within one tick; an explicit `loom run -p N` overrides both files for that run. The CLI, TUI and dashboard share the numeric key registry. This limit is independent of [check slots](check-slots.md) and of the per-provider [worker ceilings](unit-admission.md).
 
 ## Two Sessions on One Stage
 

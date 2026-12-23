@@ -251,7 +251,7 @@ Claude is polled once per account across every daemon on the machine (`loom/src/
 
 ## Model Budget consumers
 
-The snapshot cache also feeds routing text, not only meters: `orchestrator/signals/format/budget.rs::current_model_budget` reads `quota::read_snapshot`, drops, for each of the three providers in the snapshot (Claude, Codex, agy), a provider whose reading is older than `STALE_AFTER_SECS` (600 s), carries an `error` or has no windows, and renders the `## Model Budget` signal section that `loom usage --quota` also prints. It reads the snapshot only, never the history store. Pressure rules and routing text: [signal-generation.md](signal-generation.md#model-budget-section-formatbudgetrs).
+The snapshot cache also feeds the signal and the daemon: `orchestrator/signals/format/budget.rs::current_model_budget` reads `quota::read_snapshot`, drops, for each of the three providers in the snapshot (Claude, Codex, agy), a provider whose reading is older than `STALE_AFTER_SECS` (600 s), carries an `error` or has no windows, and renders the `## Model Budget` signal section that `loom usage --quota` also prints. The unit scheduler reads the same readings for placement (`quota/pressure.rs`). Neither reads the history store. Pressure rules: [unit admission](unit-admission.md#placement).
 
 ## Working-agent series
 

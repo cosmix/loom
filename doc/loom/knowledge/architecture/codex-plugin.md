@@ -22,7 +22,7 @@ claude plugin list [--json]
 
 ## The codex-rescue subagent
 
-Outside Loom stages, use the Agent tool with `subagent_type: "codex:codex-rescue"` or run `/codex:rescue`. In a gated stage, `loom-hooks/spawn-guard.sh` refuses `codex:*` and directs the main agent to `loom subagents start --provider codex`. See [Native Codex Workers](codex-concurrency.md#codex-lane-availability).
+Outside Loom stages, use the Agent tool with `subagent_type: "codex:codex-rescue"` or run `/codex:rescue`. In a gated stage, `loom-hooks/spawn-guard.sh` refuses `codex:*` and points at `loom subagents watch --queue` and the fix request. See [Native Codex Workers](codex-concurrency.md#codex-lane-availability).
 
 The installed plugin's `agents/codex-rescue.md` declares a Sonnet agent that invokes Codex. Specify the requested Codex model and reasoning effort in the prompt.
 

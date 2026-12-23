@@ -1,6 +1,6 @@
 # Planner Presence And People
 
-> Colours, pointer wire, replay, follow across features, people UI
+> Presence and people UI
 
 ## Overview
 

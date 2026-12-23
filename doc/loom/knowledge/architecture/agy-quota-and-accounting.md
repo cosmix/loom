@@ -6,7 +6,7 @@
 
 The daemon's quota poller reads agy beside Claude and Codex ([usage evidence](usage-evidence.md#sources)): `agy usage --json` inside the boundary, parsed by bucket id (`gemini-5h`, `gemini-weekly`) into the shared `ProviderQuota` shape, cached in `.loom/work/quota/agy.json` with history in `quota/history/agy.jsonl`. `QuotaSnapshot.agy` is optional and skipped when absent; `tokens::QuotaProvider::Agy` has wire value `agy`. A poll with the lane not Native clears the cached reading and reschedules quietly, so the file exists only while agy is signed in for loom.
 
-The `## Model Budget` signal section lists Agy after Codex and routes by pressure ([signal sections](signal-generation.md#model-budget-section-formatbudgetrs)): `AGY_ROUTING` when agy alone is pressed, a joint line when agy is pressed with others, and `CLAUDE_ROUTING_AGY`, `CODEX_ROUTING_AGY` and `BOTH_ROUTING_AGY` replacing the legacy line when agy is fresh and not pressed. A raw 74.6% prints `75% used` with no routing line, the same rule Claude and Codex follow.
+The `## Model Budget` signal section lists Agy after Codex, one usage line per provider with a fresh reading and no routing line ([signal sections](signal-generation.md#model-budget-section-formatbudgetrs)). Quota pressure shifts first attempts in the daemon ([unit admission](unit-admission.md#placement)).
 
 Renderers: `loom usage --quota` prints an `Agy` line after Codex; the TUI footer draws agy only once a reading exists (never a ghost meter); the web footer draws an agy group only when `quota.agy` exists and the statistics page offers an Agy series. The help illustration shows the fixture's agy meter to every reader. `loom usage`'s quota-history section lists agy.
 

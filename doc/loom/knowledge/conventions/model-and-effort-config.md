@@ -181,7 +181,7 @@ pinned by `settings-model.test.ts`; the Codex pair is `plan.summary_codex`). The
 
 ## Planner Execution Worker Allocation
 
-For planner plans 06–11 and their linked briefs, substantial Codex execution units use `gpt-6.2-sol` with `--effort high`; routine types, fixtures, documentation and mechanical wiring may use `gpt-6.1-terra` at high effort. The planner UI redesign plan and its briefs use `gpt-6.2-sol` with `--effort high` for substantial first implementations in its standard stages. The integration-verification stage is explicitly pinned to opus; code reviewers use opus. Knowledge distillation remains single-agent. This user-selected allocation applies to execution subagents, not verification judgment. Visual stages run on Claude only (haiku, sonnet, opus; implementers load `frontend-design:frontend-design`); Codex takes only non-visual units such as Rust payloads and configuration keys, in file-sized units through `loom subagents start --provider codex`. Contract tests always come from loom's Claude contract session.
+For planner plans 06–11 and their linked briefs, substantial Codex execution units use `gpt-6.2-sol` with `--effort high`; routine types, fixtures, documentation and mechanical wiring may use `gpt-6.1-terra` at high effort. The planner UI redesign plan and its briefs use `gpt-6.2-sol` with `--effort high` for substantial first implementations in its standard stages. The integration-verification stage is explicitly pinned to opus; code reviewers use opus. Knowledge distillation remains single-agent. This user-selected allocation applies to execution subagents, not verification judgment. Visual stages run on Claude only (haiku, sonnet, opus; implementers load `frontend-design:frontend-design`); Codex takes only non-visual units such as Rust payloads and configuration keys, in file-sized plan units the daemon starts. Contract tests always come from loom's Claude contract session.
 
 ## Exploration Is Delegated to Haiku or Sonnet
 
@@ -191,7 +191,7 @@ A main session on opus or fable does not sweep the codebase itself. High-volume 
 
 ## Codex Implementers Run at Effort High and Never Fix
 
-Codex implementers start at `CODEX_IMPLEMENTER_EFFORT = "high"` (`codex.rs`). `--effort medium` is allowed for a terra unit that is boilerplate or scaffolding, and `xhigh` is for a unit the plan marks algorithmically hard; the stage signal's Codex section, the spawn guard's native-lane refusal, Rule 7 and the plan-writer all say so, and name `gpt-6.3-astra` (like luna) as request-only. The job-sizing numbers in the doctrine describe effort high. Operator rule: debugging and fix work never goes to codex. The operator stated it as "it goes to opus"; the shipped doctrine starts a fix for codex-written code at `loom-software-engineer` and escalates ([open question](../concerns/stage-throughput-followups.md#codex-lane)).
+The plan names a lane per unit and the daemon starts it at that rung's model and effort (`units/lane.rs::ROWS` and `effort`); Codex rungs run at `high`, so no session picks a Codex model or effort. A luna unit not marked `mechanical` starts on terra. The job-sizing numbers in the doctrine describe effort high. A fix of returned work goes to a Claude worker and never to Codex: the fix request (`loom subagents start`) names no provider. The operator stated the rule as "it goes to opus"; the doctrine starts a fix for codex-written code at `loom-software-engineer` and escalates ([open question](../concerns/stage-throughput-followups.md#codex-lane)).
 
 ## Superseded Codex Model Ids
 

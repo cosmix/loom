@@ -29,8 +29,6 @@ and not built. Revisit the lint if plans keep allocating sonnet to settled work.
   "defined tier: sonnet" while an omitted model resolves to haiku ("allowed up to sonnet" fits),
   and `TYPED_AGENTS` labels `loom-software-engineer` "(sonnet, default)" although the developer
   is the default for settled briefs.
-- The medium-effort trigger reads "boilerplate or scaffolding" in `codex_native.rs` and
-  "boilerplate and/or wiring" in the template and plan-writer.
 - `git/merge/index_conflict.rs`: `diff-tree --name-only` runs without `-z`, so a quoted path
   leaves the conflict to a resolver (safe); a persistent knowledge-root mismatch repeats about six
   git subprocesses each daemon tick until a resolver is admitted; an index-only conflict is

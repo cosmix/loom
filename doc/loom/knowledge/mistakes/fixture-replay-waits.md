@@ -1,6 +1,6 @@
 # Fixture Replay Waits
 
-> Test waits on state already held or on any answer race async writes
+> Test waits that race async writes
 
 ## A Fixture-Replay Test Waited on the State It Already Held
 

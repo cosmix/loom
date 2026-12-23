@@ -128,7 +128,7 @@ agent to run `loom request status <id>` before any rerun.
 | `loom stage merge --resolved`                                          | `merge-resolved`                                      | yes     |
 | `loom stage adjudicate`                                                | `verdict`                                             | yes     |
 | `loom stage contracts freeze`                                          | `freeze-contracts`                                    | yes     |
-| `loom subagents start`, `message`, in-session `cancel`                 | `subagents:control` (`WorkerControl`, Stage sessions only) | yes |
+| `loom subagents start` (the fix request), `message`, in-session `cancel`                 | `subagents:control` (`WorkerControl`, Stage sessions only) | yes |
 | `loom knowledge context`                                               | `telemetry`                                           | no      |
 | `loom check`                                                           | `check`                                               | no      |
 | `loom handoff`                                                         | `handoff`                                             | yes     |

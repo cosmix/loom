@@ -1,6 +1,6 @@
 # Hosted Foundation Followups
 
-> Hosted mode gaps, unverified paths, perf and proposed gate checks
+> Hosted mode gaps
 
 ## Proposed Checks for Repeated Mistakes
 
