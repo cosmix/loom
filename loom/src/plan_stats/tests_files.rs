@@ -565,7 +565,6 @@ fn sample_round(round: u32, scope: Option<Vec<String>>, malformed: Option<String
         harvested_at: at(i64::from(round)),
         fingerprint: format!("sha256:{}", "0".repeat(64)),
         base: "main".to_string(),
-        behaviour: BTreeMap::new(),
         files: BTreeMap::from([("src/a.txt".to_string(), "0".repeat(64))]),
         scope,
         malformed,

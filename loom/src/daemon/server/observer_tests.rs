@@ -215,7 +215,6 @@ fn round_at(seen: &ChangeFingerprint) -> ReviewRound {
         harvested_at: chrono::Utc::now(),
         fingerprint: seen.value.clone(),
         base: seen.base.clone(),
-        behaviour: seen.behaviour.clone(),
         files: seen.files.clone(),
         malformed: None,
         scope: None,

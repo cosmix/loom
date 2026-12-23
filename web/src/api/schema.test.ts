@@ -53,12 +53,16 @@ describe("token flow schema", () => {
     expect(withAgy(providerOf("gemini"))).toBe(false);
   });
 
-  it("parses a queued job", () => {
+  it("accepts an admitted job and refuses the phase queued", () => {
     const raw = structuredClone(fixtureJson);
     const job = raw.status.stages.find((s) => s.codex_jobs.length > 0)!.codex_jobs[0];
-    Object.assign(job, { phase: "queued", outcome: null, outcome_reason: null });
+    Object.assign(job, { phase: "admitted", outcome: null, outcome_reason: null });
 
     expect(snapshotSchema.safeParse(raw).success).toBe(true);
+
+    Object.assign(job, { phase: "queued" });
+
+    expect(snapshotSchema.safeParse(raw).success).toBe(false);
   });
 
   it("accepts a snapshot without token flow", () => {

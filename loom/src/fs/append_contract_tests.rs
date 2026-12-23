@@ -10,7 +10,6 @@ use fs2::FileExt;
 use crate::fs::jsonl_spool::{append, read_complete_lines};
 use crate::fs::safe_fs::safe_open_append;
 use crate::fs::safe_read::is_regular_no_follow;
-use crate::hooks::{events::log_hook_event, HookEvent, HookEventLog};
 
 #[test]
 fn spool_append_refuses_symlink() {
@@ -29,23 +28,6 @@ fn spool_append_refuses_symlink() {
 
     assert!(result.is_err(), "append followed a planted symlink");
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "x\n");
-}
-
-#[test]
-fn hook_events_append_refuses_symlink() {
-    let work_dir = tempfile::tempdir().unwrap();
-    let outside = tempfile::tempdir().unwrap();
-    let target = outside.path().join("outside.jsonl");
-    std::fs::write(&target, "untouched\n").unwrap();
-    let hooks = work_dir.path().join("hooks");
-    std::fs::create_dir(&hooks).unwrap();
-    symlink(&target, hooks.join("events.jsonl")).unwrap();
-
-    let event = HookEventLog::new("stage", "session", HookEvent::SessionEnd);
-    let result = log_hook_event(work_dir.path(), event);
-
-    assert!(result.is_err(), "hook event log followed a planted symlink");
-    assert_eq!(std::fs::read_to_string(&target).unwrap(), "untouched\n");
 }
 
 #[test]

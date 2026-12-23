@@ -109,8 +109,6 @@ pub(super) fn snapshot_of(
 pub(super) struct ActiveProgress {
     /// Seconds since the newest provider event; `None` before the first one.
     pub(super) age_secs: Option<u64>,
-    /// Always empty: the native lane holds no queued unit. Left for plan 5 with wait/mod.rs's queued line.
-    pub(super) queued_after: Vec<String>,
 }
 
 /// The newest thread, turn or progress event. Admission, boundary and control
@@ -147,7 +145,6 @@ pub(super) fn active_progress(
     let (state, events) = snapshot_of(work_dir, worker).ok()?;
     (outcome_for(&state, now, stall_budget) == WorkerOutcome::Active).then(|| ActiveProgress {
         age_secs: provider_progress_at(&events).map(|at| age_secs(at, now)),
-        queued_after: Vec::new(),
     })
 }
 

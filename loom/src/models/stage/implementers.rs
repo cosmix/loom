@@ -88,11 +88,6 @@ impl Implementers {
         self.0.contains(&Implementer::Claude)
     }
 
-    /// Whether more than one lane is licensed.
-    pub fn is_mixed(&self) -> bool {
-        self.0.len() > 1
-    }
-
     /// True when no lane is listed at all — an invalid state that validation rejects.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()

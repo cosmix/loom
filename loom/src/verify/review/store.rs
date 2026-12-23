@@ -45,8 +45,6 @@ pub struct ReviewRound {
     pub fingerprint: String,
     #[serde(default)]
     pub base: String,
-    #[serde(default)]
-    pub behaviour: BTreeMap<String, String>,
     /// Path to sha256 hex, or `deleted`, as the fingerprint hashed them.
     pub files: BTreeMap<String, String>,
     /// The sorted, unique worktree-relative paths reviewed, or `None` for the whole change.

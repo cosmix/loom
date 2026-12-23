@@ -116,7 +116,6 @@ mod tests {
             harvested_at: chrono::Utc::now(),
             fingerprint: "sha256:test".into(),
             base: "base".into(),
-            behaviour: Default::default(),
             files: Default::default(),
             malformed: malformed.map(str::to_string),
             scope: None,

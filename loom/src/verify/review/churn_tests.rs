@@ -29,7 +29,6 @@ fn round(number: u32, raised: usize) -> ReviewRound {
         harvested_at: DateTime::from_timestamp(i64::from(number) * 60, 0).unwrap(),
         fingerprint: "sha256:0000".to_string(),
         base: String::new(),
-        behaviour: Default::default(),
         files: Default::default(),
         scope: None,
         malformed: None,

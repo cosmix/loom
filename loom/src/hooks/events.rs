@@ -1,17 +1,11 @@
-//! Hook event logging for debugging and monitoring.
-//!
-//! Logs hook events to `.loom/work/hooks/events.jsonl` for debugging
-//! and auditing hook execution.
+//! Reads the hook event journal at `.loom/work/hooks/events.jsonl`.
+//! The shell hooks write it, one JSON object per line.
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io::Write;
 use std::path::Path;
-
-use super::config::HookEvent;
-use crate::fs::safe_fs::safe_open_append;
 
 const EVENTS_FILE: &str = "events.jsonl";
 
@@ -75,70 +69,6 @@ pub enum HookEventPayload {
     },
 }
 
-impl HookEventLog {
-    /// Create a new hook event log entry
-    pub fn new(stage_id: &str, session_id: &str, event: HookEvent) -> Self {
-        Self {
-            timestamp: Utc::now(),
-            stage_id: stage_id.to_string(),
-            session_id: session_id.to_string(),
-            event: event.to_string(),
-            payload: None,
-        }
-    }
-
-    /// Create with payload
-    pub fn with_payload(
-        stage_id: &str,
-        session_id: &str,
-        event: HookEvent,
-        payload: HookEventPayload,
-    ) -> Self {
-        Self {
-            timestamp: Utc::now(),
-            stage_id: stage_id.to_string(),
-            session_id: session_id.to_string(),
-            event: event.to_string(),
-            payload: Some(payload),
-        }
-    }
-
-    /// Serialize to JSON line
-    pub fn to_json_line(&self) -> Result<String> {
-        serde_json::to_string(self).context("Failed to serialize hook event")
-    }
-}
-
-/// Log a hook event to the events file
-///
-/// Events are appended to `.loom/work/hooks/events.jsonl` in JSON Lines format.
-/// Each line is a complete JSON object representing one event. The append is
-/// locked and refuses a symlinked or hard-linked events file; the file is
-/// created with mode 0600.
-pub fn log_hook_event(work_dir: &Path, event: HookEventLog) -> Result<()> {
-    let hooks_dir = work_dir.join("hooks");
-    let events_file = hooks_dir.join(EVENTS_FILE);
-
-    // Ensure hooks directory exists
-    if !hooks_dir.exists() {
-        fs::create_dir_all(&hooks_dir).with_context(|| {
-            format!("Failed to create hooks directory: {}", hooks_dir.display())
-        })?;
-    }
-
-    let mut line = event.to_json_line()?;
-    line.push('\n');
-
-    // Anchored at the hooks directory, so a worktree's `.loom/work` symlink
-    // above it is followed while the events file itself must be plain.
-    let mut file = safe_open_append(&hooks_dir, Path::new(EVENTS_FILE))
-        .with_context(|| format!("Failed to open events file: {}", events_file.display()))?;
-    file.write_all(line.as_bytes())
-        .with_context(|| format!("Failed to write event: {}", events_file.display()))?;
-
-    Ok(())
-}
-
 /// Read recent hook events from the events file
 ///
 /// Returns the last `limit` events, or all events if limit is None.
@@ -167,15 +97,6 @@ pub fn read_recent_events(work_dir: &Path, limit: Option<usize>) -> Result<Vec<H
     }
 
     Ok(events)
-}
-
-/// Read events for a specific session
-pub fn read_session_events(work_dir: &Path, session_id: &str) -> Result<Vec<HookEventLog>> {
-    let events = read_recent_events(work_dir, None)?;
-    Ok(events
-        .into_iter()
-        .filter(|e| e.session_id == session_id)
-        .collect())
 }
 
 /// Read events for a specific stage

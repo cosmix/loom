@@ -1,9 +1,7 @@
-use crate::codex::limits::UNIT_DEADLINE_MS;
 use crate::native_worker::ids::NATIVE_DEADLINE_SECS;
 
 #[test]
 fn codex_deadline_has_one_source() {
-    assert_eq!(UNIT_DEADLINE_MS, NATIVE_DEADLINE_SECS * 1_000);
     let deadline = format!("{NATIVE_DEADLINE_SECS} s deadline");
     let template = include_str!("../../../CLAUDE.md.template");
     let row = template

@@ -29,7 +29,7 @@ loom:
     assert_eq!(lanes.first_listed(), Implementer::Codex);
     assert!(lanes.includes_codex());
     assert!(!lanes.includes_claude());
-    assert!(!lanes.is_mixed());
+    assert!(!lanes.includes_agy());
 }
 
 #[test]
@@ -46,7 +46,6 @@ loom:
 "#;
     let parsed: LoomMetadata = crate::yaml::from_str(yaml).expect("mixed implementers parse");
     let lanes = &parsed.loom.stages[0].implementers;
-    assert!(lanes.is_mixed());
     assert!(lanes.includes_codex());
     assert!(lanes.includes_claude());
     assert_eq!(
@@ -96,7 +95,7 @@ loom:
     let lanes = &parsed.loom.stages[0].implementers;
     assert_eq!(lanes.first_listed(), Implementer::Claude);
     assert!(!lanes.includes_codex());
-    assert!(!lanes.is_mixed());
+    assert!(!lanes.includes_agy());
 }
 
 #[test]

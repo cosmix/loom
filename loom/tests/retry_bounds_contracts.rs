@@ -233,7 +233,6 @@ fn round(number: u32, raised: usize, resolved: &[String], scoped: bool) -> Revie
         harvested_at: t0() + Duration::minutes(i64::from(number)),
         fingerprint: "sha256:0000".to_string(),
         base: String::new(),
-        behaviour: Default::default(),
         files: Default::default(),
         scope: scoped.then(|| vec![file.to_string()]),
         malformed: None,

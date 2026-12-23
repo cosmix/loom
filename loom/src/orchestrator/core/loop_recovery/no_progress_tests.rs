@@ -90,7 +90,6 @@ fn round(number: u32) -> ReviewRound {
         harvested_at: Utc::now(),
         fingerprint: "sha256:0000".into(),
         base: String::new(),
-        behaviour: Default::default(),
         files: Default::default(),
         malformed: None,
         scope: None,

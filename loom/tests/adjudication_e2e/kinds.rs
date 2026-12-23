@@ -30,7 +30,6 @@ fn record_review(work: &Path, stage_id: &str) {
         harvested_at: chrono::Utc::now(),
         fingerprint: "sha256:0".to_string(),
         base: String::new(),
-        behaviour: Default::default(),
         files: std::collections::BTreeMap::new(),
         malformed: None,
         scope: None,

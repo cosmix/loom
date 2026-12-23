@@ -105,7 +105,6 @@ impl Fixture {
         let round = ReviewRound {
             fingerprint: at.value.clone(),
             base: at.base.clone(),
-            behaviour: at.behaviour.clone(),
             files: at.files.clone(),
             ..bare_round(number, scope)
         };
@@ -148,7 +147,6 @@ fn bare_round(number: u32, scope: Option<&[&str]>) -> ReviewRound {
         harvested_at: chrono::Utc::now(),
         fingerprint: String::new(),
         base: String::new(),
-        behaviour: Default::default(),
         files: Default::default(),
         scope: scope.map(|paths| paths.iter().map(ToString::to_string).collect()),
         malformed: None,

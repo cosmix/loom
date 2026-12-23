@@ -312,7 +312,6 @@ fn record_review(fx: &Fixture) {
         harvested_at: Utc::now(),
         fingerprint: seen.value,
         base: seen.base,
-        behaviour: seen.behaviour,
         files: seen.files,
         malformed: None,
         scope: None,
