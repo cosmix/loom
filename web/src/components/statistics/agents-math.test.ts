@@ -41,17 +41,17 @@ describe("kinds of agent", () => {
 
   it("names them as a sentence start", () => {
     expect(kindsText(["main", "subagent", "codex"])).toBe(
-      "Main agents, subagents and codex workers",
+      "Main agents, claude workers and codex workers",
     );
-    expect(kindsText(["main", "subagent"])).toBe("Main agents and subagents");
+    expect(kindsText(["main", "subagent"])).toBe("Main agents and claude workers");
     expect(kindsText(["codex"])).toBe("Codex workers");
   });
 
   it("splits a count by kind, and says nothing when one kind is drawn", () => {
     const all = ["main", "subagent", "codex"] as const;
 
-    expect(splitText(count(3, 6, 5), all)).toBe("3 main, 6 subagents, 5 codex");
-    expect(splitText(count(1, 1, 0), all)).toBe("1 main, 1 subagent");
+    expect(splitText(count(3, 6, 5), all)).toBe("3 main, 6 claude, 5 codex");
+    expect(splitText(count(1, 1, 0), all)).toBe("1 main, 1 claude");
     expect(splitText(count(0, 0, 4), ["codex"])).toBe("");
   });
 });
@@ -159,7 +159,7 @@ describe("steps", () => {
     expect(stepReading(steps[2], kinds, { stepSecs: 3600, cellSecs: 300 })).toEqual({
       when: "Sat, Nov 7, 02:00",
       count: "5 agents at the busiest",
-      split: "2 main, 3 subagents",
+      split: "2 main, 3 claude",
     });
     expect(stepReading(steps[0], kinds, { stepSecs: 300, cellSecs: 300 }).count).toBe("1 agent");
     expect(stepReading(steps[1], kinds, { stepSecs: 3600, cellSecs: 300 })).toEqual({

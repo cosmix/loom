@@ -14,7 +14,7 @@ export type AgentKind = keyof AgentSplit;
 export const AGENT_KINDS: readonly { key: AgentKind; label: string; one: string; many: string }[] =
   [
     { key: "main", label: "Main agents", one: "main", many: "main" },
-    { key: "subagent", label: "Subagents", one: "subagent", many: "subagents" },
+    { key: "subagent", label: "Claude workers", one: "claude", many: "claude" },
     { key: "codex", label: "Codex workers", one: "codex", many: "codex" },
     { key: "agy", label: "Agy workers", one: "agy", many: "agy" },
   ];
@@ -27,7 +27,7 @@ export function kindsPresent(steps: readonly ConcurrencyStep[]): AgentKind[] {
   );
 }
 
-/// "Main agents, subagents and codex workers".
+/// "Main agents, claude workers and codex workers".
 export function kindsText(kinds: readonly AgentKind[]): string {
   const names = AGENT_KINDS.filter(({ key }) => kinds.includes(key)).map(({ label }, index) =>
     index === 0 ? label : label.toLowerCase(),
@@ -36,7 +36,7 @@ export function kindsText(kinds: readonly AgentKind[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-/// "3 main, 6 subagents, 5 codex": the kinds with an agent, in stacking order. Empty when
+/// "3 main, 6 claude, 5 codex": the kinds with an agent, in stacking order. Empty when
 /// fewer than two kinds are drawn, since the total already says it.
 export function splitText(count: AgentSplit, kinds: readonly AgentKind[]): string {
   if (kinds.length < 2) return "";

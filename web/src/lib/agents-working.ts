@@ -9,7 +9,7 @@ const DEFAULT_BUCKET_SECS = 30;
 /// each kind keeps in every theme.
 export const AGENT_KINDS = [
   { key: "main", label: "Stage sessions", singular: "stage session", slot: 5 },
-  { key: "subagent", label: "Subagents", singular: "subagent", slot: 3 },
+  { key: "subagent", label: "Claude", singular: "Claude worker", slot: 3 },
   { key: "codex", label: "Codex", singular: "Codex worker", slot: 1 },
   { key: "agy", label: "Agy", singular: "Agy worker", slot: 2 },
 ] as const;
@@ -124,7 +124,7 @@ export function agoText(secsAgo: number): string {
   return `${Math.round(secsAgo / 60)} min ago`;
 }
 
-/// "3 subagents" or "1 stage session"; Codex workers pluralise by suffix.
+/// "3 Claude workers" or "1 stage session"; Codex workers pluralise by suffix.
 export function countText(count: number, singular: string): string {
   return `${count} ${singular}${count === 1 ? "" : "s"}`;
 }

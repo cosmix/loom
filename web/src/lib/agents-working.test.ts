@@ -127,8 +127,8 @@ describe("text helpers", () => {
   });
 
   it("pluralises a count", () => {
-    expect(countText(1, "subagent")).toBe("1 subagent");
-    expect(countText(0, "subagent")).toBe("0 subagents");
+    expect(countText(1, "Claude worker")).toBe("1 Claude worker");
+    expect(countText(0, "Claude worker")).toBe("0 Claude workers");
   });
 });
 
