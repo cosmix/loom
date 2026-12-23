@@ -158,10 +158,8 @@ fn frozen_contracts_block_teaches_the_early_check_and_the_trial() {
     write_test_freeze(temp.path(), "s1", "session-1");
     let content = render(&v2_stage(), temp.path());
 
-    assert!(content.contains(
-        "- The gate's `loom check s1` runs the contracts once review is clean (`--contracts` \
-         runs them alone)."
-    ));
+    assert!(content
+        .contains("- The gate runs the contracts. `loom check s1 --contracts` runs them alone."));
     assert!(content.contains(
         "A contract that fails there for a reason no implementation can change is disputed at \
          once with a replacement that checks the same scenario in a form that runs under \
@@ -198,7 +196,6 @@ fn an_unfrozen_stage_is_told_its_writer_works_beside_it() {
         "| `rejects-x` | `tests/x_contract.rs` | x arrives |",
         "| `rejects-y` | `tests/y_contract.rs` | y arrives |",
         "works beside you",
-        "do not wait for the writer",
         "Harness globs: `tests/fixtures/**`",
         "loom stage contracts show s1",
     ] {

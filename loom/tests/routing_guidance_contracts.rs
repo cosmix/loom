@@ -242,15 +242,10 @@ fn worked_examples_carry_haiku_rows() {
             "{name} has a units block with no haiku lane"
         );
     }
-    let spawn_line = STAGE_SIZING
-        .lines()
-        .skip_while(|line| !line.contains("GOOD"))
-        .find(|line| line.trim().starts_with("Spawn ONE"))
-        .expect("stage-sizing.md GOOD example has a `Spawn ONE` line");
-    assert!(
-        spawn_line.contains("loom-software-developer")
-            && !spawn_line.contains("loom-software-engineer"),
-        "the GOOD example must spawn loom-software-developer: {spawn_line}"
+    assert_eq!(
+        unit_blocks_with(STAGE_SIZING, "lane: haiku"),
+        1,
+        "stage-sizing.md GOOD example must include a haiku unit"
     );
 }
 

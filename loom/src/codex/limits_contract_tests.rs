@@ -3,12 +3,6 @@ use crate::native_worker::ids::NATIVE_DEADLINE_SECS;
 #[test]
 fn codex_deadline_has_one_source() {
     let deadline = format!("{NATIVE_DEADLINE_SECS} s deadline");
-    let template = include_str!("../../../CLAUDE.md.template");
-    let row = template
-        .lines()
-        .find(|line| line.starts_with("| Native Codex or agy worker"))
-        .expect("Rule 7 Codex worker row");
-    assert!(row.contains(&deadline), "Rule 7 must state the {deadline}");
     let skill = include_str!("../../../skills/loom-orchestration/SKILL.md");
     assert!(
         skill.contains(&deadline),

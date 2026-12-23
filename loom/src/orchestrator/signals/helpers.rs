@@ -186,8 +186,8 @@ pub(super) fn extract_backtick_items(lines: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// When the gate may run, stated in every stage prefix.
-pub(super) const GATE_WAITS_RULE: &str = "**The gate waits until review is clean and no one is editing:** no `loom check` of any form or full suite before that. A gate failure needing edits goes back through fix and review.\n\n";
+pub(super) const GATE_WAITS_RULE: &str =
+    "A gate failure needing edits goes back through fix and review.\n\n";
 
 /// Append the commit-timing doctrine: commits are the ORCHESTRATOR's, made ONLY
 /// at completion after every subagent has returned and verification is green,
@@ -199,7 +199,7 @@ pub(super) const GATE_WAITS_RULE: &str = "**The gate waits until review is clean
 /// review returned and its findings fixed; documentation stages: the knowledge
 /// files re-read). Both are interpolated into otherwise identical text so the
 /// doctrine lives in exactly one place; `tests_commit_timing.rs` pins the
-/// sentinel phrases across every stable prefix and `CLAUDE.md.template`.
+/// sentinel phrases across every stable prefix and the orchestration skill.
 ///
 /// `add_target` is what the doctrine sentence stages (`commit_command_rule`).
 pub(super) fn append_commit_timing_rules(
@@ -213,7 +213,7 @@ pub(super) fn append_commit_timing_rules(
     content.push_str("1. Every subagent, coordinator, team, and Workflow you spawned has RETURNED, result absorbed.\n");
     content.push_str(&format!("2. {review}\n"));
     content.push_str(&format!(
-        "3. The gate then passed on the complete tree: {gate}.\n\n"
+        "3. The gate passed on the complete tree: {gate}.\n\n"
     ));
     content.push_str(GATE_WAITS_RULE);
     content.push_str(&format!(

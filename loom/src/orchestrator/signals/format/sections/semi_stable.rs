@@ -84,8 +84,7 @@ const DISTILL_REVIEW_DOC: &str = concat!(
 
 const ULTRACODE_SECTION: &str = concat!(
     "## Ultracode Mode\n\n",
-    "This stage is licensed for ultracode workflow orchestration. Use the Workflow tool\n",
-    "for the large fan-out this stage was designed for; scale agent count to the work.\n",
+    "This stage is licensed to use the Workflow tool.\n",
     "Workflow agents are subagents (Rule 5 applies — no commits, no stage completion);\n",
     "the stage's gate runs after them and the main agent commits. Do not exceed the stage's\n",
     "scope just because orchestration is available.\n",

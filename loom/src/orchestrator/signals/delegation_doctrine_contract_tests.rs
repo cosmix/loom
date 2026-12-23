@@ -14,8 +14,8 @@ const AUTHORING_DETAIL: &str =
 const PARALLELIZATION: &str =
     include_str!("../../../../skills/loom-plan-writer/references/parallelization.md");
 
-const CLAUDE_MD_TEMPLATE_CAP: usize = 21_542;
-const ORCHESTRATION_SKILL_CAP: usize = 32_134;
+const CLAUDE_MD_TEMPLATE_CAP: usize = 13_379;
+const ORCHESTRATION_SKILL_CAP: usize = 34_051;
 const LEAD_RULE: &str = "share a design decision";
 const NEGATIONS: [&str; 4] = ["not", "never", "no", "don't"];
 
@@ -54,7 +54,6 @@ fn coordinator_preamble() -> String {
 #[test]
 fn the_lead_rule_agrees_on_every_surface() {
     let surfaces = [
-        ("CLAUDE.md.template", CLAUDE_MD_TEMPLATE),
         ("skills/loom-orchestration/SKILL.md", ORCHESTRATION_SKILL),
         ("skills/loom-plan-writer/SKILL.md", PLAN_WRITER_SKILL),
         (
@@ -98,13 +97,13 @@ fn a_lead_delegates_its_reading() {
             "agents/loom-lead-engineer.md lacks {needle:?}"
         );
     }
-    let spawn_line = ADVISOR_AGENT
-        .lines()
-        .find(|line| line.starts_with("- Spawn only `Explore`"))
-        .expect("agents/loom-advisor.md has no line starting \"- Spawn only `Explore`\"");
     assert!(
-        spawn_line.contains("effort: medium"),
-        "the advisor spawns Explore without `effort: medium`: {spawn_line:?}"
+        ADVISOR_AGENT.contains("Name the sweep the orchestrator should run"),
+        "the advisor must send exploration requests to the orchestrator"
+    );
+    assert!(
+        !ADVISOR_AGENT.contains(concat!("Spawn on", "ly")),
+        "the advisor must leave exploration spawns to the orchestrator"
     );
     let preamble = coordinator_preamble();
     assert!(preamble.contains("Explore"), "preamble never names Explore");
@@ -140,10 +139,6 @@ fn byte_caps_hold() {
         CLAUDE_MD_TEMPLATE.len() <= CLAUDE_MD_TEMPLATE_CAP,
         "CLAUDE.md.template is {} bytes, over {CLAUDE_MD_TEMPLATE_CAP}",
         CLAUDE_MD_TEMPLATE.len()
-    );
-    assert!(
-        collapse_whitespace(CLAUDE_MD_TEMPLATE).contains("never sweeps the codebase itself"),
-        "CLAUDE.md.template lacks the no-sweep rule"
     );
     assert!(
         ORCHESTRATION_SKILL.len() <= ORCHESTRATION_SKILL_CAP,

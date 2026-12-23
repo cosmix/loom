@@ -67,15 +67,14 @@ mod tail_shape_doctrine_contract_tests;
 mod verdict_doctrine_contract_tests;
 #[cfg(test)]
 mod verification_core_doctrine_contract_tests;
+#[cfg(test)]
+mod worker_core_contract_tests;
 
 #[cfg(test)]
 mod test_prose;
 
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-#[path = "tests_model_budget.rs"]
-mod tests_model_budget;
 
 #[cfg(test)]
 #[path = "tests_dependency_harness.rs"]

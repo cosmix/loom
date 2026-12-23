@@ -169,7 +169,6 @@ fn worker_test_runs_use_loom_test_on_every_surface() {
         ("generate_stable_prefix", generate_stable_prefix()),
         surface("WORKER_PREAMBLE", WORKER_PREAMBLE),
         surface("AGENTS.md.template", AGENTS_MD_TEMPLATE),
-        surface("CLAUDE.md.template", CLAUDE_MD_TEMPLATE),
         surface("skills/loom-orchestration/SKILL.md", ORCHESTRATION_SKILL),
         surface("README.md", README),
         surface("skills/loom-testing/SKILL.md", TESTING_SKILL),
@@ -191,6 +190,7 @@ fn worker_test_runs_use_loom_test_on_every_surface() {
 
     surfaces.extend([
         iv_prefix,
+        surface("CLAUDE.md.template", CLAUDE_MD_TEMPLATE),
         surface("references/codex-implementers.md", CODEX_IMPLEMENTERS),
         surface("loom-senior-software-engineer.md", SENIOR_ENGINEER_AGENT),
         surface("agents/loom-lead-engineer.md", LEAD_ENGINEER_AGENT),

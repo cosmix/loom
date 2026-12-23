@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::super::format::budget::current_model_budget;
 use super::super::types::EmbeddedContext;
 use crate::fs::memory::format_memory_for_signal;
 use crate::fs::stage_store::load_stage;
@@ -36,7 +35,6 @@ pub fn build_embedded_context_with_stage_and_session(
     let mut context = EmbeddedContext {
         codex_lane: crate::codex::codex_lane(),
         agy_lane: crate::agy::agy_lane(),
-        model_budget: current_model_budget(work_dir),
         ..EmbeddedContext::default()
     };
 

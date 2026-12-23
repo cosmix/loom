@@ -304,15 +304,12 @@ fn machine_wide_bounds(text: &str) -> Vec<String> {
 #[test]
 fn queue_sentence_on_every_staffing_surface() {
     let skill = collapse_whitespace(ORCHESTRATION_SKILL);
+    let units = rendered_units_section();
     for (name, text) in [
-        (
-            "CLAUDE.md.template",
-            collapse_whitespace(CLAUDE_MD_TEMPLATE),
-        ),
-        ("orchestration SKILL.md", skill.clone()),
-        ("units section", rendered_units_section()),
+        ("orchestration SKILL.md", skill.as_str()),
+        ("units section", units.as_str()),
     ] {
-        assert_holds(name, &text, &[QUEUE_SENTENCE]);
+        assert_holds(name, text, &[QUEUE_SENTENCE]);
     }
     assert_holds(
         "orchestration SKILL.md",
@@ -493,24 +490,29 @@ fn readme_documents_ceiling_keys_and_queue_watch() {
     );
 }
 
-/// Preconditions: none; the template is read as installed.
+/// Preconditions: none; the orchestration skill must carry the needles and the template must
+/// lack the tier flag, both read as installed.
 #[test]
-fn template_carries_the_queue_needles() {
-    let text = collapse_whitespace(CLAUDE_MD_TEMPLATE);
+fn orchestration_skill_carries_the_queue_needles() {
+    let skill = collapse_whitespace(ORCHESTRATION_SKILL);
     assert_holds(
-        "CLAUDE.md.template",
-        &text,
+        "orchestration SKILL.md",
+        &skill,
         &[
             QUEUE_SENTENCE,
             QUEUE_WATCH,
-            "loom subagents start --unit-id <id> --brief <path>",
-            "the daemon starts each native unit",
+            "loom subagents start --unit-id <id> --brief <absolute path>",
+            "it starts each on the lane its unit names",
             "1500 s deadline",
             "one rung up",
             "gpt-6-luna for mechanical work only",
         ],
     );
-    assert_lacks("CLAUDE.md.template", &text, &["--model <tier>"]);
+    assert_lacks(
+        "CLAUDE.md.template",
+        &collapse_whitespace(CLAUDE_MD_TEMPLATE),
+        &[concat!("--model <ti", "er>")],
+    );
 }
 
 /// Preconditions: none; the agent text is read as installed.

@@ -1,7 +1,6 @@
 # Logic probe
 
-The orchestrator's procedure for review-loop step 0: one `loom-logic-prober` run beside the
-first review round.
+Procedure for review-loop step 0, one `loom-logic-prober` run beside review.
 
 ## When to spawn
 
@@ -16,8 +15,9 @@ change touches a logic-risk area:
 - concurrency, retry and partial failure;
 - a rule written for one case and applied to a sibling case.
 
-It runs once per stage, when the last writing worker returns, in the same message as the first review round, never on a re-review round. Its snapshot and restore cover its scope, the files its brief lists. Its report goes into the fix worker's brief with the round's findings and into the follow-up reviewer's brief; the first-round reviewers do not wait for it and never receive it. Integration-verify runs one over the
-plan's changed files in those areas, beside its reviewers.
+After the last writer returns, spawn it in the same message as the queued unscoped review.
+In a stage without a queue, pair it with the first round. Integration-verify uses the plan's
+changed files in those areas. Reviewers proceed while it runs.
 
 ## The brief
 
@@ -30,7 +30,7 @@ Give the prober the changed files and state which source the list came from:
   to the standard stages' `files:` entries expanded with `git ls-files -- <entries>`, and the
   brief says the list is the declared scope.
 
-Add the stage description's `INVARIANTS:` line, the acceptance criteria and the build command.
+Include the `INVARIANTS:` line, acceptance criteria and how to build or load the project.
 Spawn it by agent type, without `name`, as a foreground call (no `run_in_background`); a prober started in the background is waited on with `loom subagents watch`. Name `loom-logic-prober` in the brief, so `loom usage` never attributes the prober's transcript to an agent type its `INVARIANTS:` line quotes.
 
 ## Snapshot and restore
@@ -95,7 +95,9 @@ When a path was restored, record
 and name the paths in the fix worker's brief and the follow-up reviewer's brief. After the restore, record
 `loom memory note "logic-probe: done"`, or `loom memory note "logic-probe: failed: <reason>"`.
 
-The first review round, and possibly the daemon's gate job, run while the prober works, so a stray prober write can change the tree under them. Restore the moment the prober returns, and dismiss a finding that cites a line the restore removed. A gate job that ended with a tree-moved error runs again at the gate.
+The paired review and possibly the daemon's gate job run while the prober works. Restore files
+as soon as the prober returns and dismiss findings citing lines the restore removed. A gate
+job that ended with a tree-moved error runs again at the gate.
 
 ## Failure
 
@@ -105,15 +107,15 @@ it. Both the fix worker's brief and the follow-up reviewer's brief carry `## Pro
 
 ## Recovery
 
-A session resuming the stage before its first review round reads the notes; it never reruns a probe:
+A session resuming the stage reads the probe notes before its paired review. It never reruns a probe:
 
 - `logic-probe: started` without `logic-probe: done` or `logic-probe: failed`: do not respawn
   the prober, because its scratch snapshot belonged to the dead session. Run
   `git status --porcelain`, name any path you cannot attribute to the workers in the fix
   worker's brief and the follow-up reviewer's brief, and give both `## Probe Report` with
   `none: prober interrupted at a session handoff`.
-- `logic-probe: done` with no recorded review round: both briefs carry `## Probe Report` with
-  `none: report lost at a session handoff`; `logic-probe: failed: <reason>` with no recorded round: `none: <reason>`.
+- With no record of the paired round, both briefs carry `## Probe Report`. For `logic-probe: done`,
+  use `none: report lost at a session handoff`. For `logic-probe: failed: <reason>`, use `none: <reason>`.
 
 ## Pasting the report
 

@@ -4,7 +4,6 @@ use crate::fs::docs_root::{docs_root_remap_line, DocsRoot};
 use crate::models::stage::Stage;
 
 use super::cache::stable_prefix_for;
-use super::format::budget::push_model_budget;
 use super::format::format_recitation_section;
 use super::recovery_sections::{push_recovery_assignment, push_semi_stable};
 use super::recovery_types::{LastHeartbeatInfo, RecoverySignalContent};
@@ -112,7 +111,6 @@ pub fn format_recovery_signal(
     // resumed stage would lose what its fresh signal carried.
     push_semi_stable(&mut signal, stage, embedded_context);
 
-    push_model_budget(embedded_context.model_budget.as_deref(), &mut signal);
     append_target_information(&mut signal, content, stage);
 
     push_recovery_assignment(&mut signal, stage);

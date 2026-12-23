@@ -137,8 +137,8 @@ pub(super) const BLOCK_D: &str = "CONTEXT CEILING - HOOK-REPORTED ONLY:
 /// Each phrase is assembled with `concat!` so this file never contains one as a
 /// contiguous literal. The plan's own acceptance criteria grep this very
 /// directory for the retired wording and must find nothing; a checker that
-/// trips over its own checklist is worse than no checker. Keep them split, and
-/// keep the split out of the middle of a word so the phrase stays readable.
+/// trips over its own checklist is worse than no checker. Split new entries
+/// inside a word and keep any shorter retired phrase split as well.
 pub(super) const RETIRED_PHRASES: &[&str] = &[
     concat!("verify your ", "subtree"),
     concat!("verifies its ", "subtree"),
@@ -241,4 +241,111 @@ pub(super) const RETIRED_PHRASES: &[&str] = &[
     concat!("Run the tests for the code ", "YOU wrote"),
     concat!("test their code and ", "module"),
     concat!("Test workers' code and ", "module"),
+    // Stage doctrine retired after the daemon took over unit staffing and gate timing.
+    concat!("≤~6 work", "er tasks"),
+    concat!("Mix lanes under O", "NE ownership table"),
+    concat!("After each wave o", "f workers returns"),
+    concat!(
+        "While other units are being written, a f",
+        "inished unit may get a scoped review"
+    ),
+    concat!(
+        "In the first round, spawn the reviewer",
+        "s in the same message as the logic probe"
+    ),
+    concat!("A worker proves i", "ts work with its"),
+    concat!("Delegate exploration t", "o `Explore` subagents"),
+    concat!("Spawn only `Explo", "re`, by agent type"),
+    concat!("Never spawn an i", "mplementer type"),
+    concat!("Brief each o", "ne narrowly"),
+    concat!("and Agent only for read-o", "nly `Explore` subagents"),
+    concat!(
+        "A plan states a subagent effort only in a s",
+        "tage description that pins worker tiers"
+    ),
+    concat!("brief and res", "pawn at haiku"),
+    concat!("and the wait", "ing protocol:"),
+    concat!("tier its hardes", "t finding needs"),
+    concat!(
+        "the stage agent still runs the ga",
+        "te, the review loop and the commit"
+    ),
+    concat!("Direct the stage agent t", "o a `loom-lead-engineer`"),
+    concat!("keeps the gate, the rev", "iew loop and the commit"),
+    concat!("that stays long (3600) so o", "ne background watch covers"),
+    concat!("spawn a Claude-only wav", "e as foreground parallel"),
+    concat!(
+        "ESCALATION RULE: a failure against clea",
+        "r acceptance moves the task up one tier"
+    ),
+    concat!("it now feeds the orche", "strator's decomposition"),
+    concat!("Spawn ONE loom-software-d", "eveloper (haiku) subagent"),
+    concat!("Foreground parallel `Age", "nt` calls in one message"),
+    concat!("Spawn workers BY AGEN", "T TYPE: inside a stage"),
+    concat!("it is read onc", "e review is clean"),
+    concat!(
+        "then read the gate (`loom check <stage-i",
+        "d>` and `--static`), commit and complete"
+    ),
+    concat!("A Claude-only wave run", "s as foreground parallel"),
+    concat!(
+        "The orchestrator decomposes the wor",
+        "k, hands each subagent full context"
+    ),
+    concat!(
+        "Everything larger goes to the cheapest sub",
+        "agent that can do it, spawned by agent type"
+    ),
+    concat!(
+        "Route visual or CSS fixes and mainstream feature code to a cheaper tie",
+        "r. Review fixes return to the Sonnet or Haiku tier that wrote the code"
+    ),
+    concat!(
+        "Respawn a failed Opus attempt at `effor",
+        "t: high` with every attempt in the brief"
+    ),
+    concat!(
+        "It is also the coordinator of a 2-leve",
+        "l hierarchy (spawned with `model: sonnet`"
+    ),
+    concat!("push_mod", "el_budget"),
+    concat!("EmbeddedContex", "t::model_budget"),
+    concat!("tests_mod", "el_budget"),
+    concat!("loom/src/orchestrator/signals/tests_model_", "budget.rs"),
+    concat!("write_fr", "esh_quota"),
+    concat!("assert_befor", "e_assignment"),
+    concat!("stage_signal_gates_b", "udget_on_fresh_cache"),
+    concat!("recovery_signal_gate", "s_budget_on_fresh_cache"),
+    concat!("knowledge_and_contract_sig", "nals_never_carry_the_budget"),
+    concat!("agy_quota_reache", "s_the_stage_signal"),
+    concat!("Contracts for the `## Mod", "el Budget` signal section"),
+    concat!(
+        "The gate waits until review i",
+        "s clean and no one is editing"
+    ),
+    concat!("The gate then passe", "d on the complete tree"),
+    concat!("for the stage diff, wi", "th the model and effort"),
+    concat!(
+        "While other units are still being writte",
+        "n, a finished unit may get a scoped review"
+    ),
+    concat!("Start your units now; d", "o not wait for the writer."),
+    concat!("Start your work now; do n", "ot wait for the writer."),
+    concat!("runs the contracts o", "nce review is clean"),
+    concat!("In a stage whose signal li", "sts units, the queue watch"),
+    concat!("run again aft", "er each batch"),
+    concat!(
+        "for the large fan-out this stage was des",
+        "igned for; scale agent count to the work."
+    ),
+    concat!("ceiling nobody reported, a", "nd a main-agent handoff"),
+    concat!(
+        "A signal's `## Model Budget` section shows each provider's fresh quota win",
+        "dows and directs nothing."
+    ),
+    concat!("A stage signal's `## Model Bud", "get` section shows"),
+    concat!(
+        "which stays the stage's main agent's job (full comp",
+        "ile/test/lint)"
+    ),
 ];

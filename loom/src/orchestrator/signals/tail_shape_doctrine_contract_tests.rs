@@ -1,7 +1,7 @@
 //! Contracts for the tail-and-shape doctrine (decisions E1 to E7): the shape and
 //! worker rules, one worker per independent piece, the floor lanes, the gate that
 //! runs itself, the one dispute wait, the replacement without contract ids, the
-//! scoped acceptance and the logic probe beside the first review round.
+//! scoped acceptance and the logic probe beside the queued unscoped review.
 //!
 //! Retired phrases are built with `concat!` split inside the phrase, so a search
 //! of this directory for the retired wording finds nothing here.
@@ -178,10 +178,10 @@ fn plan_writer_surfaces_state_the_shape_and_worker_rules() {
 #[test]
 fn delegation_surfaces_state_one_worker_per_piece() {
     require_ignoring_case(
-        &[
-            surface("CLAUDE.md.template", CLAUDE_MD_TEMPLATE),
-            surface("skills/loom-orchestration/SKILL.md", ORCHESTRATION_SKILL),
-        ],
+        &[surface(
+            "skills/loom-orchestration/SKILL.md",
+            ORCHESTRATION_SKILL,
+        )],
         &["one worker per independent piece"],
     );
     retire(
@@ -221,7 +221,7 @@ fn floor_lanes_name_luna_and_helium_with_a_stated_reason() {
         ],
     );
     require(
-        &[orchestration.clone(), template.clone()],
+        std::slice::from_ref(&orchestration),
         &["gpt-6-luna for mechanical work only"],
     );
     require(
@@ -233,8 +233,8 @@ fn floor_lanes_name_luna_and_helium_with_a_stated_reason() {
         &["one rung up on its own provider"],
     );
     require(
-        std::slice::from_ref(&template),
-        &["when the lower tiers fail or on explicit request"],
+        std::slice::from_ref(&plan_writer),
+        &["when the lower tiers fail the piece, or when the user or the plan asks"],
     );
     retire(
         &[plan_writer, orchestration, template, codex],
@@ -332,7 +332,6 @@ fn gate_doctrine_agrees_on_every_surface() {
 #[test]
 fn dispute_doctrine_waits_once_for_filing_and_verdict() {
     let mut waiting = vec![
-        surface("CLAUDE.md.template", CLAUDE_MD_TEMPLATE),
         surface("skills/loom-orchestration/SKILL.md", ORCHESTRATION_SKILL),
         standard_gate(),
         iv_gate(),
@@ -342,6 +341,7 @@ fn dispute_doctrine_waits_once_for_filing_and_verdict() {
         &waiting,
         &["reports a refused filing with the command to rerun"],
     );
+    waiting.push(surface("CLAUDE.md.template", CLAUDE_MD_TEMPLATE));
     waiting.push(surface(
         "skills/loom-plan-writer/SKILL.md",
         PLAN_WRITER_SKILL,
@@ -431,7 +431,7 @@ fn acceptance_doctrine_scopes_standard_stages_and_gives_three_ecosystems() {
 }
 
 #[test]
-fn logic_probe_runs_beside_the_first_review_round() {
+fn logic_probe_runs_beside_the_queued_unscoped_review() {
     require(
         &[
             surface("skills/loom-orchestration/SKILL.md", ORCHESTRATION_SKILL),
@@ -448,7 +448,7 @@ fn logic_probe_runs_beside_the_first_review_round() {
     );
     require(
         std::slice::from_ref(&gate),
-        &["in the same message as the first review round"],
+        &["in the same message as the queued unscoped review"],
     );
     retire(
         &[
