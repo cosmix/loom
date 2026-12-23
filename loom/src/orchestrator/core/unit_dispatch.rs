@@ -6,6 +6,8 @@ mod check_jobs;
 mod fake_ports;
 mod fill;
 mod live_ports;
+#[cfg(test)]
+mod live_tick_tests;
 mod place_pass;
 mod ports;
 mod review_pass;
