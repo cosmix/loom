@@ -29,13 +29,16 @@ The runtime loop lives in `loom/src/orchestrator/core/run.rs`. `run_tick` execut
 7. spawn_merge_resolution_sessions()
 8. drain_stage_spools(&synced)
 9. drain_session_inboxes()
-10. tick_host_jobs()
-11. tick_native_workers()
-12. sweep_merged_leftovers()
-13. dispute_refused_freezes()
-14. hand_off_frozen_contract_phases()
-15. start_ready_stages()
-16. monitor.poll() → handle_events() [automatic mode]
+10. drain_test_requests()
+11. tick_host_jobs()
+12. publish_test_results()
+13. tick_native_workers()
+14. sweep_merged_leftovers()
+15. dispute_refused_freezes()
+16. retire_frozen_writers()
+17. respawn_missing_writers()
+18. start_ready_stages()
+19. monitor.poll() → handle_events() [automatic mode]
 ```
 
 The sync returns the stage ids it loaded, and the spool drain visits those instead of scanning the stage directory again; the target branch is resolved once per tick (`target_hold.rs::begin_tick_target`). Per-tick memory (merge retries, one skip log per `SkipReason`) lives in `TickStates` (`core/tick_state.rs`), and `forget_stage` clears it when a stage starts or leaves Completed, Queued or WaitingForDeps. The tick marks only graph nodes not already completed.
@@ -184,3 +187,11 @@ The wait prints initial and terminal records. Human output also reports active C
 ## Concurrent stage sessions
 
 The daemon and foreground runner resolve the stage session limit once at startup. An explicit `loom run -p N` wins over `ceilings.max_parallel` in the project file, then the user file, then the built-in 6. The CLI, TUI and dashboard share the numeric key registry. This limit is independent of [check slots](check-slots.md).
+
+## Two Sessions on One Stage
+
+One session per stage has one exception: a standard stage with unfrozen contracts also has a contract
+writer, tracked in `contract_sessions` beside `active_sessions` and named by
+`stage.unit_record.contract_session` ([contract-phase](contract-phase.md#contract-writer-a-companion-session-beside-the-stage-session)).
+`respawn_missing_writers` and `retire_frozen_writers` run before `start_ready_stages` in every tick, manual
+mode included.

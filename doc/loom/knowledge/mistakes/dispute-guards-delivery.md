@@ -1,6 +1,6 @@
 # Dispute Guards Delivery
 
-> host-job hangs, parallel worker collisions, scaffold wording, hook quirks
+> Host-job hangs, worker collisions, hooks
 
 ## Host-Job Guards Were Added Where the Failure Was Seen, and Two Full Runs Hung
 

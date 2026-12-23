@@ -1,6 +1,6 @@
 # Native Macos Delivery
 
-> macOS boundary delivery slips: lint scope, pinned fields, shared TMPDIR
+> macOS boundary delivery slips
 
 ## A Subagent Ran Clippy Over the Whole Crate
 

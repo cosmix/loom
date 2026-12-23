@@ -1,6 +1,6 @@
 # Logic Probe Followups
 
-> Logic probe snapshot gaps, open suggestions and proposed recurrence checks
+> Logic probe gaps and proposed checks
 
 ## Logic Probe: Open Reviewer Suggestions
 

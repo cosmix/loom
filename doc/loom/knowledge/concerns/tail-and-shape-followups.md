@@ -50,5 +50,4 @@ Design: [record of results](../architecture/kept-pass-reuse.md).
 
 ## Plan Shape Code
 
-- `worker_table/tier.rs::worker_tier_counts` returns a tuple that `checks.rs` converts to `TierCounts`.
 - Transitive dependency closures are recomputed per stage in `dependency_why.rs`, `shape.rs` and `structural_checks.rs`; negligible at plan sizes.

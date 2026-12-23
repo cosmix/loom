@@ -188,21 +188,8 @@ headroom over the skill; an addition past it needs a trim or an operator-authori
 
 The orchestration skill's session-start rule names, in order: the Knowledge Brief; the project's knowledge `INDEX.md` when it has one (`doc/loom/knowledge/INDEX.md` unless another docs root is configured); `loom knowledge context --query` for a specific question; `loom map` to locate code before opening a file. Exploration beyond one graph lookup or one ranged read goes to an `Explore` subagent with a concrete question and a bounded report, at effort medium (`high` only to trace concurrency or a state machine): haiku, the tier an omitted `model` gets, for locating and an explicit `model: sonnet` for reading behaviour. A main session on opus or fable never sweeps the codebase itself: it reads conclusions with `file:line` evidence. Typed subagents get the same lookup block from `loom-hooks/_subagent-preamble.txt` (delivered by `subagent-start.sh` as SubagentStart context), and the hooks answer at search time instead of naming a command ([Hooks Deliver the Answer](hooks-deliver-the-answer.md); gaps in [Knowledge Retrieval Reach](../concerns/knowledge-retrieval-reach.md)).
 
-## Worker Rows Start at the Cheapest Tier
+## Units Start on the Cheapest Lane
 
-Every row of a worker table starts at `haiku` (`loom-software-developer`) or `codex terra`. It
-moves to `sonnet` or `codex sol` only when the plan prose names the open decision or the
-exploration the piece needs, and to `opus` only when it names a cross-module invariant,
-concurrency or security risk that tests will not catch. A hard file and its mechanical
-companions (registration, config plumbing, fixtures, contained tests, doc sync) are two rows:
-the core on the tier it needs with its signature and visibility pinned, all companions in one
-cheap row (`skills/loom-plan-writer/SKILL.md`).
+A version 2 plan staffs a standard stage from typed `units`, one worker per unit on the unit's `lane` ([plan-lifecycle-and-fields](../architecture/plan-lifecycle-and-fields.md#units-the-schema-and-its-rules)); units with an empty `after` start together. Every unit starts on a floor lane (`haiku`, `codex luna`, `codex terra`, `agy helium`); a higher lane needs `why` and facts showing an open decision or a risk. A hard file and its mechanical companions (registration, config plumbing, fixtures, contained tests, doc sync) are two units: the core on the lane it needs with its signature and visibility pinned, the companions on one cheap unit.
 
-A haiku brief settles four things: (1) exact paths, symbol names and module visibility; (2) the
-exact edit, or the `file:line` pattern to copy, with no design choice left; (3) the scoped check
-and formatter commands written out; (4) a self-contained task.
-
-**Why:** haiku stops or goes wrong on an open decision (module visibility, a trait or API
-choice), on multi-step stateful git, and on a backgrounded server or browser journey. The brief
-removes the first and the other two go to sonnet. A haiku worker that meets an open decision
-reports it; fill in the brief and respawn at haiku.
+A haiku brief settles four things: (1) exact paths, symbol names and module visibility; (2) the exact edit, or the `file:line` pattern to copy, with no design choice left; (3) the scoped check and formatter commands written out; (4) a self-contained task. Haiku stops or goes wrong on an open decision, on multi-step stateful git, and on a backgrounded server or browser journey: the brief removes the first, and the other two go to sonnet. A haiku worker that meets an open decision reports it; fill in the brief and respawn at haiku.

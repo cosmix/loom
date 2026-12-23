@@ -255,7 +255,7 @@ A Rust hook writer must resolve the state root through `WorkDir` the way `contex
 inside a worktree `.loom/work` is a symlink, and loom's safe writers open roots `O_NOFOLLOW`, so a
 writer that joins the raw env path silently writes nothing.
 
-Version 2 standard stages require structured units. `plan/schema/validation/v2_units.rs` checks unit brief paths, ownership within stage files and overlaps. A Markdown worker table cannot satisfy the unit requirement.
+Version 2 standard stages require typed `units`; `plan/schema/validation/v2_units.rs` and `v2_units_warn.rs` check brief paths, ownership, overlaps and lane facts.
 
 ## Read Advisories and Reread Measurement
 
