@@ -227,12 +227,13 @@ jobs:
       - name: Check cmake
         run: cmake --version
 
-      # Confined verification runs criteria under bubblewrap on Linux, and
-      # Ubuntu's AppArmor denies the unprivileged user namespace it needs.
-      - name: Install tmux, ripgrep, bubblewrap and zsh
+      # Confined verification runs criteria under bubblewrap on Linux, and a
+      # session capsule needs bubblewrap and socat. Ubuntu's AppArmor denies the
+      # unprivileged user namespace bubblewrap needs.
+      - name: Install tmux, ripgrep, bubblewrap, socat and zsh
         id: tools
         run: |
-          ./scripts/ci-apt-install.sh tmux ripgrep bubblewrap zsh
+          ./scripts/ci-apt-install.sh tmux ripgrep bubblewrap socat zsh
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       # The contract freeze tests run real pytest contracts and black, and under

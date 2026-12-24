@@ -155,13 +155,13 @@
 
 ## A CI-Only Gate Failed on a Runner and an Index Nobody Provisioned
 
-**What happened:** tests running real `pytest` contracts reached `main` while no workflow installed `pytest`, so `LOOM_TEST_REQUIRE_SANDBOX_FREE=1` failed them in CI while they passed on the developer machine. A markdown lint fix edited a knowledge file by hand and left `doc/loom/knowledge/INDEX.md` stale, failing the knowledge check in the Hook syntax job.
+**What happened:** tests running real `pytest` contracts reached `main` while no workflow installed `pytest`, so `LOOM_TEST_REQUIRE_SANDBOX_FREE=1` failed them in CI while they passed on the developer machine. A markdown lint fix edited a knowledge file by hand and left `doc/loom/knowledge/INDEX.md` stale, failing the knowledge check in the Hook syntax job. The same gap recurred on 2026-12-24: eight knowledge bootstrap tests guarded by `skip_without_capsule` need `bwrap` and `socat`, and the Linux test job installed only `bubblewrap`.
 
 **Why:** the developer machine already had the tool, and the local pre-push hook runs neither the tests nor `loom knowledge check`.
 
 **Prevention:** a test that needs an external runner lands with the step installing it in every workflow that runs that test under `LOOM_TEST_REQUIRE_SANDBOX_FREE`. After any edit to a knowledge file, run `loom knowledge sync` and `loom knowledge check`.
 
-**Fix:** `.github/workflows/ci.yml` and `.github/workflows/nightly.yml` install a pinned `pytest`; the index was regenerated.
+**Fix:** `.github/workflows/ci.yml` and `.github/workflows/nightly.yml` install a pinned `pytest`; the test job of `.github/workflows/ci.yml` installs `socat`; the index was regenerated.
 
 ## A Plan Format Change Dropped a Choice the User Had, and macOS Saw the Program Only After the Push
 

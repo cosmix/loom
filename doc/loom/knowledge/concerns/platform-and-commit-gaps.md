@@ -60,7 +60,7 @@ runs on the host (a local `cargo test`) and in CI.
 
 - Both full-suite steps of `.github/workflows/ci.yml` set `LOOM_TEST_REQUIRE_SANDBOX_FREE=1`, so a skip there is a
   failure; a macOS `loom check` passes those tests by skipping them ([Tests in a Host Job](../conventions/host-job-test-guards.md)).
-  Only the srt probes stay silent when `srt` or `socat` is missing, and CI installs neither.
+  Only the srt probes stay silent when `srt` or `socat` is missing, and CI's test job installs `socat` without `srt`.
 - The two `run_server` tests in `daemon/server/lifecycle/tests.rs` flip the process-wide umask to
   `0o077` around the bind; a concurrent test asserting a created file's mode could see it for
   microseconds. Mark them `#[serial]`.
