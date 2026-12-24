@@ -24,7 +24,7 @@ A stage that is Completed with `merged: true`, or completed by the operator with
 
 ## Prove Reach With `reachable`; `wiring` Is for Seams the Graph Cannot See
 
-A stage proves its new unit is used with `reachable` (a symbol and an entry point, checked on the source graph). `wiring` exists for seams the graph cannot follow: registration by string, configuration, templates, macros and trait objects. A `wiring` pattern never points at a definition (`fn run`, `mod x`, `class Y`): it matches only where the name is declared, so it passes while nothing calls the unit, and `loom plan verify` rejects the shape (`v2_lints/wiring_definition.rs`). A stage whose consumer comes in a later stage or outside the plan declares `consumer_deferred: "<reason>"` and writes no invented wiring check; the reason reaches the stage signal and integration-verify's reviewer brief, and it waives nothing else. Details: [plan-lifecycle-and-fields](../architecture/plan-lifecycle-and-fields.md#wiring-patterns-shaped-like-a-definition-consumer_deferred-and-the-leaf-rule). Run `loom plan verify --strict --dry-run` before handing a plan over.
+A stage proves its new unit is used with `reachable` (a symbol and an entry point, checked on the source graph). `wiring` exists for seams the graph cannot follow: registration by string, configuration, templates, macros and trait objects. A `wiring` pattern never points at a definition (`fn run`, `mod x`, `class Y`): it matches only where the name is declared, so it passes while nothing calls the unit, and `loom plan verify` rejects the shape (`v2_lints/wiring_definition.rs`). A stage whose consumer comes in a later stage or outside the plan declares `consumer_deferred: "<reason>"` and writes no invented wiring check; the reason reaches the stage signal and integration-verify's reviewer brief, and it waives nothing else. Details: [plan-lifecycle-and-fields](../architecture/plan-lifecycle-and-fields.md#wiring-patterns-shaped-like-a-definition-consumer_deferred-and-the-leaf-rule). Take a `reachable` origin from what `loom map --impact <symbol>` lists for a sibling already wired the same way. Run `loom plan verify --strict --dry-run` before handing a plan over.
 
 ## Plans and Fixtures Stay Out of Version Control Without Ignore Rules
 
@@ -44,3 +44,11 @@ An agent ends its work with nothing of its own still running and nothing of its 
 - `loom plan verify` warns on a `standard` stage with more than 16 contracts (`plan/schema/validation/v2_lints/oversized_stage.rs`), and the warning fails `--strict`.
 - No plan prescribes a pass that edits and restores the tree across a stage (a mutation run over the contracts): nothing can run beside it.
 - The contract writer's rules tell it to read the repository's commit hook and keep frozen files inside its formatter, size limits and lints that need no build (`orchestrator/signals/contract/rules.rs`), because a frozen file cannot change afterwards. The freeze does not run the hook.
+
+## Check Every Sign-In Mode When Changing How Loom Starts Claude
+
+A change to how loom starts `claude` is checked against every sign-in mode: a claude.ai login, an API key or token in the environment, and a cloud provider ([the mistake](../mistakes/plan-scope-and-owner-decisions.md)).
+
+## Parsing a TOML Document
+
+Parse a TOML document with `toml::from_str` or as `toml::Table`, never `str::parse::<toml::Value>`, which reads a single value.

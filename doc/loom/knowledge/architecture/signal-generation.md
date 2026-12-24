@@ -269,3 +269,7 @@ unit its failures and the amend command. The stage session staffs from it, one w
 lane, units with an empty `after` together. Plan text is made single-line and stripped of control
 characters; the section is byte-capped and ends with a count of what it left out (held-unit bullets dropped
 by the cap are not counted).
+
+## Plan Overview in Signals
+
+`build_embedded_context_with_stage` (`orchestrator/signals/generate/context.rs`) embeds `## Plan Overview` unless the stage sets `plan_overview: false`. The text comes from the plan that `fs::resolve_source` names (the `[plan]` table of `.loom/work/config.toml`), capped at 4096 bytes (`MAX_PLAN_OVERVIEW_BYTES`). A source that cannot be resolved or read logs a warning and leaves the section out.

@@ -318,3 +318,7 @@ under `clippy -D warnings` (precedent: `knowledge::annotate::annotate` is also `
 
 - `mistakes/visibility-and-reachability.md` — pub(crate) visibility is capped by path.
 - `concerns.md` — pressure and bootstrap follow-ups.
+
+## Bootstrap Runs Under a Capsule
+
+`loom knowledge bootstrap` starts `claude` only under an operator capsule (`commands/knowledge/bootstrap/confine.rs`, `prepare_operator_capsule`) with an environment the launch builds from nothing (`claude::run_foreground_isolated`). A host that cannot supply the capsule is refused and nothing starts; `--structural-only` needs no model. The session signals its end with the marker `bootstrap.done` in its scratch directory. `--dry-run` keeps the capsule and prints an `env -i` command that shows values only for an allowlist of names and writes every other as `NAME="$NAME"`, with a stderr warning naming what pasting it exposes. See [security-and-isolation](security-and-isolation.md#bootstrap-capsule).

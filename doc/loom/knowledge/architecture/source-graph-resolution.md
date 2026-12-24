@@ -99,11 +99,13 @@ so a constructor pairs with a type only when exactly one type in the family has 
 ## Path Conventions
 
 `resolve/paths/` maps a module spec to candidate files and returns only files of the importer's
-family. Rust: anchored `crate::`/`self::`/`super::`; a non-anchored path is internal only when its
-first segment names a module file or directory under the citing file's own crate root. From a file
-outside every crate-root directory (`tests/`, `benches/`, `examples/` beside `src/`) an
-unmatched first segment reads as `crate::<rest>` against the sibling root, because integration
-tests import the own crate by package name. ECMAScript: relative specs against the importer's
+family. Rust: anchored `crate::`/`self::`/`super::`; a module-relative path; and a path that starts with a
+crate name. Cargo manifests are graph entries: their `[package]`, `[lib]` and path-dependency names are indexed
+(`paths/packages.rs`), and such a name, from any Rust file (`main.rs`, `src/bin/`, `tests/` included), reaches
+that crate's library file and binds only what the library exposes (`resolve/crate_exports.rs`), never by
+graph-wide or suffix lookup. An unknown crate stays a gap. A local module, declared in the citing file or
+brought in by a glob visible at the call, wins over a crate of the same name (`crate_exports_globs.rs`). A
+dependency matches a local library only by its directory. A call through an imported module binds in the module. ECMAScript: relative specs against the importer's
 directory then `x`, `x.ts`, `x.tsx`, `x.js`, `x.jsx`, `x.mjs`, `x.cjs`, `x/index.*`; bare specifiers
 are external. Python: dotted `a.b` to `a/b.py` or `a/b/__init__.py` (suffix match; a one-segment
 spec matches anywhere). Go: import path suffix matched against directories. Java: `a.b.C` to
@@ -118,10 +120,10 @@ engine; `resolution_stats` counts (`by_provenance`, `retargeted`, `ambiguous`, `
 an edge depend on its candidate's owner type, which may be declared in another file (a Go `type Widget` in one file, method
 `Widget::run` in another); `Site::bare_reachable` records `name:{family}:{owner}` so relink re-resolves when the type changes.
 Recording returns each edge's consulted keys: `name:{family}:{name}`, `ns:{family}:{namespace}` and
-`pathset:{family}` (touched only when a file is added or removed). One function in
+`pathset:{family}` (touched when a file is added or removed; `pathset:rust` is also recorded by every lookup of a path through a crate name and touched when a `Cargo.toml` changes). One function in
 `resolve/record.rs` computes the keys a node answers to, used by `SymbolIndex::build` and
 `touched_keys`, so relink selects exactly what a cold build would re-resolve. Any change to rules 1
-to 7 or to path conventions bumps `RESOLVER_VERSION` (`context/view/identity.rs`, currently 3); a
+to 7 or to path conventions bumps `RESOLVER_VERSION` (`context/view/identity.rs`); a
 walk change bumps that dialect's `extractor_version`.
 
 ## Source Graph Evaluation

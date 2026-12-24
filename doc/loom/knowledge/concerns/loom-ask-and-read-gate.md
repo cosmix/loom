@@ -67,12 +67,10 @@ the `read:*` cost falls by more than the denied calls cost (see [Read Gate](../a
   tightening anything else. A `cat a b` naming two large files is denied once per file in sequence.
 - **Denial text:** only Markdown outlines are capped at 200 rows; a generated source file with thousands of
   symbols puts every row in the denial's stderr (`_read_discipline.sh:172`, hypothetical at this repository's
-  file sizes). The `rg` advice interpolates the path unquoted, so a path with a space yields a wrong command
-  (`_read_discipline.sh:283`). A column-zero `# comment` inside YAML front matter becomes a heading row in a
+  file sizes). A column-zero `# comment` inside YAML front matter becomes a heading row in a
   Markdown outline (`markdown_outline.rs:143`), harmless noise.
-- **Exemption:** it tests the path as given, so a bare `cat` of a plan file from a cwd inside `doc/plans`, or of a signal file from inside `.loom/work`, costs one denial of a control input; testing the absolute path as
-  well closes it (`_read_discipline.sh:263`). The `$LOOM_WORK_DIR` exemption branch is never reached by a test,
-  because `control_inputs_are_exempt` uses a `.loom/` path (`_read_discipline.sh:265`).
+- **Exemption:** the `$LOOM_WORK_DIR` branch of `_loom_path_is_control_input` is never reached by a test,
+  because `control_inputs_are_exempt` uses a `.loom/` path.
 - **Naming and tests:** `_loom_polls_count` also counts denial rows, and a name such as `_loom_ledger_count`
   would fit both uses (`_read_ledger.sh:119`). `cat_denied_once_then_read_allowed` returns early when the
   process tree is not visible; `bash_cat_and_read_share_one_denial` covers the same behaviour with no skip

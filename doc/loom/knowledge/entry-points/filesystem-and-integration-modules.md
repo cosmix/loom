@@ -95,9 +95,7 @@ Two more subdirectories, resolved by their own modules rather than a `WorkDir` h
 
 ## Sandbox Settings — ANTHROPIC_API_KEY
 
-`ANTHROPIC_API_KEY` never reaches an agent session through the environment: the session wrapper rebuilds the child environment from a minimal host allowlist (`orchestrator/terminal/launch/wrapper/script_text.rs::env_allowlist`), so ambient credentials and token-shaped variables are not inherited. `sandbox/settings.rs` has no env filter.
-
-- This is env hygiene only and has nothing to do with adjudication, which runs as an interactive loom session through the `TerminalBackend` with no API key and no `claude -p` — see conventions/dispute-and-adjudication.md § Adjudicator Transport Convention.
+`claude` gets the sign-in variables, the API key renamed to `LOOM_CLAUDE_API_KEY` with an `apiKeyHelper`, and no other process does ([Sign-In Variables Reach `claude` Only](../architecture/execution-containment.md#sign-in-variables-reach-claude-only)). Entry points: `process/sign_in.rs`, `claude/auth.rs::session_sign_in`.
 
 ## HTTP Client Pattern — self_update/client.rs
 

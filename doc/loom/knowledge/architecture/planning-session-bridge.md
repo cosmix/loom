@@ -380,3 +380,7 @@ Each of these creates an entry or fills the fields it lacks: an `Agent`/`Task` `
 ### Limits
 
 Open items from review: [the follow-ups](../concerns/planning-session-sandbox-limits.md#planner-background-table-open-items). The contracts that pin this table: `bridge/background_contract_tests.rs`, `plan_server/chat/background/contract_tests.rs`, `tokens/planner_contract_tests.rs` and the web `background.contracts.test.tsx`.
+
+## Returned Input Claims
+
+A tab that opens claims the entries its opening frames carry (`plan_server/chat/returned.rs::on_open`); they stay saved until the `opened` hook removes them after the frames are written, and `release` frees an unsent claim for another tab of the same browser when the connection closes.

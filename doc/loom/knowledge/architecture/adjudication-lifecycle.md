@@ -176,3 +176,7 @@ A failed stage write publishes nothing, so the request written for it is withdra
 A filing that reaches the daemon over the socket is applied before the CLI answers; a relayed or queued one is not. Either way the printed step is the same (`commands/stage/dispute_next_step.rs`): file every other dispute, then run `loom stage verdict <stage-id> --wait 540` once. The wait covers the filing and the verdict.
 
 **Contract filings.** `loom stage dispute-contract` expands its contract set to every current contract held by each `--replacement` file, so `--contract` is optional with a replacement. A replacement that loses no assertion statement, in a language with an assertion profile, is judged on the `AssertionEdit` slot with its own prompt (`orchestrator/adjudication/slot.rs::keeps_every_assertion`, `prompt/contract_fast.rs`). The assertion check is a pattern heuristic, and the judge is told to confirm it.
+
+## Disputes Over Several Owner Stages
+
+One `loom stage dispute-criteria` filing can name entries of several owner stages with repeated `--criterion <stage>:<n>`. The request holds the first owner in `owner_stage`/`criterion_indices` and the rest in `more_owners` (`models/dispute_criterion.rs::CriterionTarget`). The verdict answers per owner in its `stages` list, each owner's list is amended once, and the filing spends one unit of the dispute budget.

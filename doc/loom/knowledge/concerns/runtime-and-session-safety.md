@@ -2,10 +2,6 @@
 
 >
 
-## `evaluate_new_session` Fails a Working Spawn on a Benign `~/.tmux.conf` Warning
-
-A tmux spawn succeeds if and only if `new-session` exits 0 and `has-session -t =<name>` on the same socket exits 0 (`loom/src/orchestrator/terminal/tmux/spawn_check.rs`). Stderr never decides: it is logged, and carried into the error only when the probe fails, so a `~/.tmux.conf` deprecation warning costs nothing.
-
 ## `loom attach` Overview Panes Are Live, Writable Agent Terminals
 
 The overview's panes are full interactive attach clients (no `-r`), so a stray keystroke goes into a
@@ -145,8 +141,7 @@ Reviewer suggestions on `loom/src/plan_server/run/` that no stage implemented. E
 - **Defect risk:** `dashboard.rs` holds the state mutex through up to 10 s of child startup, blocking `current_url` callers (the strip poll and every `GET /api/run/state`). The dashboard startup error is logged now; the request still waits.
 - A wildcard bind gives the holder the `127.0.0.1` URL even from another machine; choose the bootstrap line by the requesting Host's interface (`dashboard_parse.rs`).
 - `start.rs` reads the state view before `child::jobs(..).begin()`: admission and the job slot are not atomic against another job (a microsecond window).
-- A workspace with stage or session files but no plan source is offered Start with `--clean`, the branch-deleting path `start.rs` refuses for `Stopped`; consider refusing when stage files exist (`state.rs`).
-- `orphaned.rs::holds_markdown` lists the directory twice and skips a per-entry readdir error, yielding `false`, which offers a destructive `--clean`; `any_entry(dir, is_markdown)` would propagate the error. `state::orphaned` imports `start::relative_work_dir` while `start` imports `state::state_view`; move it into `orphaned.rs`.
+- `state::orphaned` imports `start::relative_work_dir` while `start` imports `state::state_view`; move it into `orphaned.rs`.
 - When tracked changes and the run-state entry both block, the 409 names only the run-state remedy.
 - `commit_doc_changes` and `abandon/route.rs` send every line as `Stdout`: git's stderr (hook errors) loses its stream, and the abandon line step `loom abandon` differs from the `done` frame's step.
 - Cleanups: one newtype for the `Weak<PlanContext>` handles beside `RunJobs` (`start.rs`, `commit.rs`; `commit::install` re-calls `install_jobs`); one doc-path predicate for `changes.rs` and `commit.rs`; `install_dashboard` runs on every request and its group kill duplicates `child.rs`; `validate_start` should use `ctx.runtime()`; reword the `Marker::Remove` doc (after a non-zero `loom clean`, worktrees may already be gone); `confirm_branch_deletion` is 56 lines (baseline row in `maintainability-baseline.txt`) and ignores `listing_error` on the CLI path.

@@ -38,24 +38,6 @@ with no error pointing at an env allowlist. A relocated `CARGO_HOME` hides the s
 **Fix when needed:** add the names to `AGENT_SESSION_ENV_NAMES` (the wrapper follows) and keep the
 subset tests green.
 
-## Confined Commands Still Reach a Live Credential Bus
-
-`process/environment.rs` withholds `SSH_AUTH_SOCK` with an explicit rationale — it
-is a live credential-agent socket, not a location — while forwarding
-`DBUS_SESSION_BUS_ADDRESS` and `XAUTHORITY`. A session bus address
-reaches `org.freedesktop.secrets`, which is a live credential surface by exactly
-the argument used to withhold the SSH socket.
-
-**Root cause worth recording:** one allowlist serves two consumers with different
-needs. The terminal spawner genuinely needs display and session variables to attach
-a window; `spawn_confined` does not need either. **Fix:** split the list into a
-common base plus a terminal-only extension, and let `spawn_confined` take only the
-base. The wrapper's list is already generated from `AGENT_SESSION_ENV_NAMES`, so the split
-only has to separate `STAGE_HOST_ENV_ALLOWLIST`'s two consumers.
-
-See `architecture/execution-containment.md` for the honest statement of what
-confinement does and does not guarantee.
-
 ## Sandbox-Widening Fields Need No Author Acknowledgement
 
 `sandbox::validate_config` (`sandbox/config.rs`) refuses `sandbox.enabled: false` and
@@ -301,11 +283,11 @@ Every capsule's OS `denyRead` list is `sandbox/settings/policy.rs::mandatory_den
 
 How Claude Code applies a `denyRead` entry on Linux: a file is bound from `/dev/null`, a directory is covered by a tmpfs (with `allowRead` and `allowWrite` paths re-mounted inside it), an absent path mounts nothing, and a glob is expanded into one mount per match (a warning above 256). bubblewrap mounts every non-dev bind `nodev`, so opening a read-denied file fails with EACCES (`Permission denied`); it does not read empty (measured with bubblewrap 0.11.1, also nested in a host-job-style `bwrap --unshare-all`; Claude Code 2.1.306 binds with `--ro-bind /dev/null <p>`). `npm config get`, `bun install`, `cargo build --offline` and `git credential-store get` still succeed with the credential files bound this way; the bubblewrap probe asserts a non-zero `cat` status and 0 bytes per file, with an unlisted file as the readable control ([the failed probe that assumed an empty read](../mistakes/sandbox-tooling-and-network.md)).
 
-**Still readable.** A listed file that is absent when the session spawns mounts nothing, so a session can create it and read back only what it wrote. Unlisted and therefore readable wherever they exist: `~/.docker/` and `~/.kube/` files other than the two listed, `~/.claude.json`, shell histories, browser profiles, password-manager stores, and any credential location an environment variable relocates (`DOCKER_CONFIG`, `KUBECONFIG`, `GH_CONFIG_DIR`, ...). The network filter narrows exfiltration to the plan's allowed domains; it does not remove it (a registry publish to an allowed domain is one channel). The file tools of a checkout-rooted session (knowledge, adjudication) are still unchecked against the credential list: `credential-guard.sh` rule (b) reads only an operator-authored `settings.local.json` (see the `Read(...)` section above), and `worktree-file-guard.sh` confines only worktree sessions. Release checklist rows 1, 3 and 10 are the live checks.
+**Still readable.** A listed file that is absent when the session spawns mounts nothing, so a session can create it and read back only what it wrote. Unlisted and therefore readable wherever they exist: `~/.docker/` and `~/.kube/` files other than the two listed, `~/.claude.json`, shell histories, browser profiles, password-manager stores, and any credential location an environment variable relocates (`DOCKER_CONFIG`, `KUBECONFIG`, `GH_CONFIG_DIR`, ...). The network filter narrows exfiltration to the plan's allowed domains; it does not remove it (a registry publish to an allowed domain is one channel). In a loom session `credential-guard.sh` checks the file tools against the session capsule; a manual knowledge session falls back to `settings.local.json`, and `worktree-file-guard.sh` confines only worktree sessions. Release checklist rows 1, 3 and 10 are the live checks.
 
 ## Residuals of the Sibling Administrative Directory Denies
 
-`partition_admin_dirs` denies every sibling worktree administrative directory whole and the session's own `config.worktree`, `gitdir` and `commondir`. The open residuals (only registry entries denied, worktrees registered after spawn, symlinked entries, a rewritten `gitdir`, an unclaimed worktree directory refusing the judge and the merge resolver, `target_is_worktree` matching any `.worktrees` component) and the other open items of the route-closure work (`loom knowledge bootstrap` without a capsule, unquoted manual-mode paths, the `CONTRIBUTING.md` checklist paths) are in [Agent Rule-Bending Hardening](agent-rule-bending-hardening.md#sibling-directory-denies-residuals).
+`partition_admin_dirs` denies every sibling worktree administrative directory whole and the session's own `config.worktree`, `gitdir` and `commondir`. The open residuals (only registry entries denied, worktrees registered after spawn, symlinked entries, a rewritten `gitdir`, an unclaimed worktree directory refusing the judge and the merge resolver, `target_is_worktree` matching any `.worktrees` component) and the other open items of the route-closure work (the `loom pressure` Claude step without a capsule, the `CONTRIBUTING.md` checklist paths) are in [Agent Rule-Bending Hardening](agent-rule-bending-hardening.md#sibling-directory-denies-residuals).
 
 ## Races Left Around Pinned Git
 
@@ -382,3 +364,14 @@ Open items on `loom/src/os_confine/` and the settings emitters:
 - Seatbelt: the subpath allow on `.loom/cache` probably permits removing the cache directory and leaving a symlink there, after which every later run is refused; a literal write deny on the path after the allow would match the Linux mount point. Unmeasured.
 - A tracked symlink inside `.claude` that points to a writable path in the tree lets a confined command change that content through the target.
 - The doc comment in `verify/criteria/confine_protected.rs` says the macOS deny matches the bubblewrap mount point; bubblewrap permits `chmod` and `utimes` on a mount point, so on macOS a command that sets times or mode on the tree root (`rsync -a`, `cp -p` into `.`) is refused while it passes on Linux.
+
+## Session Bus Variables Are Still Forwarded
+
+`process/environment.rs` forwards `DBUS_SESSION_BUS_ADDRESS`, `XAUTHORITY` and `WAYLAND_DISPLAY` to confined commands. On Linux the sockets under `/run` stay hidden (`sandbox/host_sockets.rs`); one allowlist still serves both the terminal spawner and `spawn_confined`.
+
+## Submodule Git Directories That Stay Writable
+
+Capsules deny `<common>/modules` (`sandbox/control_surfaces/session_denies.rs`). Two places stay writable:
+
+- A linked worktree's own submodule configuration, `<common>/worktrees/<own>/modules/<name>/config`, so a `core.fsmonitor` planted there is run by an unsandboxed `git status` in that stage worktree. A checkout-rooted session whose operator checkout is a linked worktree can write `<common>/worktrees/<operator>/modules/<name>/config` the same way.
+- Git directories nested in a checkout.

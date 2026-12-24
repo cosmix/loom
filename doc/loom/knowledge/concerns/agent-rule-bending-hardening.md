@@ -52,9 +52,6 @@ tricks, `base64|sh`, or spawning git from a child interpreter… The DURABLE gua
 architectural."_ Its anti-evasion guard covers two spellings of the gate unset
 (`unsets_gate`, called from `hooks/guard/git/commit_filter/mod.rs::isolation_bypass`) and bare `eval`.
 
-**Observed gap in that guard:** nothing checks `git commit --no-verify`, which skips the installed
-pre-commit hook (`loom-hooks/git-pre-commit-hook.sh`, the staged-path check) outright.
-
 ### Class 3 — trusted host
 
 - `daemon/server/peer_identity.rs::caller_is_inside_session` — `SO_PEERCRED` pid, a pid-file start-time match so a
@@ -119,7 +116,7 @@ the daemon-owned commit is doctrine plus a best-effort hook, not a boundary.
   of every session whose cwd is a linked worktree, denying only `hooks`, `config*`, `commondir`
   and the alternates files ([Execution Containment](../architecture/execution-containment.md),
   "Claude Code Grants a Linked Worktree Its Whole Git Common Directory"). Loom adds
-  `R/.git/hooks`, `R/.git/config`, `R/.git/config.worktree`, `R/.git/logs` whole, `R/.git/packed-refs`,
+  `R/.git/hooks`, `R/.git/modules`, `R/.git/config`, `R/.git/config.worktree`, `R/.git/logs` whole, `R/.git/packed-refs`,
   every sibling worktree's administrative directory `R/.git/worktrees/<name>` whole, and the session's
   own `config.worktree`, `gitdir` and `commondir` with `R/.git/HEAD` and `R/.git/index`, for the worktrees
   registered at spawn (`partition_admin_dirs` in `git/worktree/config_worktree.rs`, applied in
@@ -213,16 +210,7 @@ agent cannot reach, and it scales better than a ninth text matcher.
 
 ### G5 — `spawn_confined`'s allowlist serves two consumers
 
-Already open in [Sandbox and Confinement Gaps](sandbox-and-confinement-gaps.md), restated because
-the review confirmed it: `process/environment.rs` withholds `SSH_AUTH_SOCK` as a live credential
-socket while forwarding `DBUS_SESSION_BUS_ADDRESS` and `XAUTHORITY`, which reach
-`org.freedesktop.secrets` and the X11 session by the same argument. The terminal spawner needs those
-variables; `spawn_confined` does not.
-
-**Fix direction:** a base list for confined commands plus a terminal-only extension, and derive the
-shell loop in `orchestrator/terminal/launch/wrapper/script_text.rs` already renders from the Rust
-`AGENT_SESSION_ENV_NAMES`, and tests pin every session name into the other two lists; the base-list
-split for confined commands remains open.
+`process/environment.rs` forwards the session bus and display variables to confined commands because one allowlist also serves the terminal spawner ([Sandbox and Confinement Gaps](sandbox-and-confinement-gaps.md#session-bus-variables-are-still-forwarded)).
 
 ### G6 — Acceptance commands execute agent-written code on the host
 
@@ -271,7 +259,7 @@ environment scrubbing only.
 
 The doctrine is BLOCK-F (`orchestrator/signals/helpers.rs::STAGE_EXIT_RULES`, byte-identical across the standard, integration-verify and knowledge-distill stable prefixes, pinned by `tests_doctrine_v2.rs`): a wrong criterion, wiring check, contract, review finding or test-integrity event gets a dispute. Each kind is filed with its own command, then the agent runs `loom stage verdict <stage-id> --wait 540` once in the foreground; the wait covers the filing and the verdict. The Stop hook holds a turn end while a dispute is open, and the waiting session is kept through the daemon's completion run ([adjudication-lifecycle](../architecture/adjudication-lifecycle.md#retirement-and-fresh-session-boundary)). A need only a person can meet gets `loom stage block <stage-id> "<reason>"`. A stage agent's block retires the stage's live session and shows the reason in `loom status` (`orchestrator/core/event_handler/blocked.rs`). `loom plan verify` checks the plan's environment (provision entries, registry domains, JS packages without provision, pre-commit hook network needs; see [plan-lifecycle-and-fields](../architecture/plan-lifecycle-and-fields.md)). Open gaps:
 
-- **Subagents are told by text only.** `commit-filter` blocks a subagent's `loom stage complete` and git commands mechanically, but `loom stage block` and `dispute-*` rely on the `_subagent-preamble.txt` line. A subagent block retires the main session, so the hook branch should refuse them too. `agents/loom-software-engineer.md` and the coordinator preamble in `skills/loom-orchestration/SKILL.md` do not repeat the report-instead-of-file rule, so an untyped spawn that pastes only BLOCK-A never receives it.
+- **The report-instead-of-file rule is missing from two texts.** `agents/loom-software-engineer.md` and the coordinator preamble in `skills/loom-orchestration/SKILL.md` do not repeat it, so an untyped spawn that pastes only BLOCK-A never receives it.
 - **A surviving agent on a Blocked stage is never retried.** When retirement leaves survivors, `blocked.rs` warns once; `StageBlocked` is not re-emitted. Only `loom stage reset --kill-session` clears it.
 - **Duplicated block mutation.** The `NotListening` arm of `commands/stage/state_relay.rs` repeats the `try_mark_blocked` / `close_reason` / `failure_info` / `updated_at` writes of `handle_block_stage`; `event_handler/stage_takedown.rs::retirable_agents` repeats the session assembly of `stage_agents`. Each pair can drift.
 
@@ -317,11 +305,9 @@ completion rejects a standard or integration-verify diff that touches it
 ## Route-Closure Open Items
 
 - **`refs/` stays writable by measurement.** Git takes `refs/heads/<branch>.lock` even for a move to the same commit, so a `refs/` deny fails `git merge --abort` and `git reset` on a branch, the merge session's way out (`sandbox/control_surfaces/session_denies.rs`, G2 above). The common directory's reflogs and `packed-refs` are denied. Sessions still write the object store and their own index.
-- **`credential-guard.sh` rule (b) reads only an operator-authored `settings.local.json`**, so a checkout-rooted session's file tools read the credential files ([Sandbox and Confinement Gaps](sandbox-and-confinement-gaps.md#credential-reads-denied-files-plain-paths-and-what-stays-readable)).
 - **Sibling worktree reads stay open**, and the main checkout stays readable by design.
 - **Unmeasured tool routes:** `AppifactRepl`, the self-hosted-runner tools, `EnterWorktree` and `ExitWorktree` (checklist row 15).
-- **`loom knowledge bootstrap` runs unconfined.** `commands/knowledge/bootstrap/mod.rs` starts `claude` through `crate::claude::run_foreground` with no capsule, outside manual mode, so the session it runs carries none of the capsule's denies and no confinement notice.
-- **Manual mode prints unquoted paths.** `orchestrator/core/manual_start.rs` prints the worktree, work-directory, repository-root and signal paths bare: a path with a space breaks the printed `cd`, and `$` or backticks in a path expand in the operator's shell. Ids are validated and cannot inject. The builder's text was pinned byte for byte, so `shell_escape::escape` is a later change.
+- **The Claude step of `loom pressure` starts without a capsule**, so it carries none of the capsule's denies.
 - **Documentation disagrees with the checklist.** `CONTRIBUTING.md` (the release-checklist paragraph) lists trigger paths that differ from `doc/sandbox-release-checklist.md`, which adds `state_root.rs` and `config_worktree.rs`; neither names `launch.rs`, which carries the Workflow licence; the paragraph also separates the tag sentence from its code block. `README.md` and `CONTRIBUTING.md` are outside the route-closure stages' files, so this stays open until a stage that owns them.
 - **Unimplemented reviewer suggestions** are under "Route-Closure Review Suggestions" below.
 

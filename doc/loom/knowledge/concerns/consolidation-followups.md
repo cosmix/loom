@@ -10,9 +10,8 @@ each copy stays are in [canonical-helpers](../patterns/canonical-helpers.md). Pa
 
 ## Symlink, FIFO and size-cap gaps
 
-- `host_verify/store_fs.rs` `append_locked` and `commands/subagents/wait/lease_fs.rs`
-  `validate_target` open without `O_NONBLOCK`, so a FIFO planted at the job file or `lease.json`
-  blocks the wait; `append_locked` also skips `safe_read::single_link_regular_file` after the flock.
+- `commands/subagents/wait/lease_fs.rs` `validate_target` opens without `O_NONBLOCK`, so a FIFO
+  planted at `lease.json` blocks the wait; `host_verify/store_fs.rs` `append_locked` skips `safe_read::single_link_regular_file` after the flock.
 - `hooks/events.rs` and `telemetry/mod.rs` keep unbounded readers that follow a symlink at the log
   name; `fs/jsonl_spool.rs` `read_complete_lines` accepts a multi-link file although the appender
   refuses one.

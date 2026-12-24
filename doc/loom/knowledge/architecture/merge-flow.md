@@ -198,3 +198,9 @@ outputs and checks them clean. Limits: a shallow repository always fails the att
 `clone --shared` there); a tracked output replaced by a link or submodule fails; an operator-configured clean
 filter naming a repository-relative program runs from the checkout root, where confined commands could have
 rewritten it.
+
+## Merges That Wait for the Operator
+
+A block for which `MergeBlock::needs_operator` is true is manual guidance: nothing escalates or resolves it. Uncommitted edits that overlap the merge hold it by design, because loom never stashes or rewrites tracked work. After ten minutes of the same block kind the daemon prints one terminal line and sends one desktop notification (`merge_handler/held_notice.rs`); a change of kind restarts the clock. While the target guard holds the target, a `TargetMoved` block reads as `TargetHeld` (`MergeBlock::under_hold`), because retry is paused.
+
+For an operation in progress in the main checkout that the operator did not start, the message says to drop it with that operation's `--quit` and never to continue it: a rebase todo list can run commands.

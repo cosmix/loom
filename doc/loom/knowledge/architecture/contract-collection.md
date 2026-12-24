@@ -126,3 +126,7 @@ A deleted contract is handed off the same way: with no confined formulation of a
 ## Vitest Titles Match Either Separator
 
 A vitest contract's `test` value is titles joined by single spaces, and some vitest versions join them with ` > `. `testrun/command.rs::exact_title_regex` builds an anchored pattern that matches either join, and treats `a > b` and `a b` alike. On vitest 1.3.1 an anchored `-t` pattern selects nothing, because that version prefixes the full name ([open item](../concerns/stage-throughput-followups.md#testing-and-runner-gaps)).
+
+## Contract Modules Under a Macro
+
+The collector follows a contract's module chain only through plain `mod` items. `testrun/adapters/mod.rs` therefore declares each adapter with `mod`, and its `adapters!` macro only builds `ALL`; a contract file under a macro-declared module fails with "does not declare".

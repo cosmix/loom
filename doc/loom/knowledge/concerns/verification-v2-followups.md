@@ -15,20 +15,13 @@ phpunit, pest, swift-test and mix-test. What would prove each, and the open pars
 
 Open parser and command gaps found while writing the language skills, checked against the tree on 2026-09-25:
 
-- **swift-test** reads only XCTest's `Executed N tests`. Swift Testing (`@Test`) prints `Test run with N tests`, so a
-  filter selecting only Swift Testing tests parses `executed 0` and reads as `NotSelected` at freeze and completion.
-- **maven** runs `mvn -q test -Dtest=...`; quiet mode suppresses Surefire's `Tests run:` line on a passing run, so a
-  passing contract likely parses `Unparsed` (exit 0 passes with a warning) instead of `Passed`.
+- **swift-test**: the single-test filter is unproven for Swift Testing identifiers.
 - **pest** `--filter <name>`: the mechanism by which a multi-word description reaches PHPUnit's name filter was not
   found in Pest's source. Run one through the real runner when Pest is available.
 - **ctest** builds and tests a `build/` directory relative to its package root. `skills/project/scan.rs::resolve_nested_cmake` folds nested CMakeLists directories into their ancestor CMake package. The command does not configure a build tree; the package must provide one.
-- **minitest** runs `ruby -Itest <file>` without `bundle exec`, unlike rspec with a `Gemfile`.
 - **JVM**: `mvn` is taken from `PATH` even when `./mvnw` exists; every Gradle subproject with its own `build.gradle*`
   is a separate package and falls back to `gradle` on `PATH`; Android (`test` aggregate) and Kotlin Multiplatform
   (`jvmTest`) modules have no plain `test` task for `--tests`.
-- **csharp** detection needs a `*.csproj` or `*.sln`; a directory holding only `.slnx` is not detected (project
-  directories beneath it still are).
-- **dart** `--plain-name` is a substring match, so a description contained in another test's name selects both.
 - The test-file globs for swift, dart, csharp, cpp, java, kotlin, scala, ruby, php and elixir were not pinned by the
   design; `testrun/languages.rs` is the authority and the language skills describe conventions only.
 
@@ -223,7 +216,7 @@ Reviewer suggestions nobody implemented; none is required for correctness.
 
 ## Web Contract Runner and Browser Checks Under Confinement
 
-- **`bunx vitest` fails in the confined completion run while `node_modules/.bin/vitest` passes.** The contract runner (`IT-vitest:web`) invokes `bunx vitest -t '^<describe> <it>$'`; confined, it exits 1 with `CouldntReadCurrentDirectory`-style errors (and `EPERM` reading a parent `package.json`, reported as a missing `jsdom`) even when every test passes. A `VITEST_SKIP_INSTALL_CHECKS` guard in `vite.config.ts` changed nothing, so the `bunx` start-up, not the `jsdom` probe, is the unproven cause. Separately, vitest 5.1 joins the describe and test names with ` > `, so a space-joined `^a b$` pattern selects zero tests even unconfined; the runner must join with ` > `. Revisit when a web contract fails only under `loom check`.
+- **`bunx vitest` fails in the confined completion run while `node_modules/.bin/vitest` passes.** The contract runner (`IT-vitest:web`) invokes `bunx vitest -t '^<describe> <it>$'`; confined, it exits 1 with `CouldntReadCurrentDirectory`-style errors (and `EPERM` reading a parent `package.json`, reported as a missing `jsdom`) even when every test passes. A `VITEST_SKIP_INSTALL_CHECKS` guard in `vite.config.ts` changed nothing, so the `bunx` start-up, not the `jsdom` probe, is the unproven cause. Revisit when a web contract fails only under `loom check`.
 - **Browser regressions run only on the hosted CI lane.** The `test:browser` step is at `.github/workflows/ci.yml` lines 499-502 (script `web/package.json:16`); the line numbers an earlier brief quoted (764-766) do not exist, since the file has 508 lines. Locally the scripts fail before Chrome starts: bun 1.2.0 cannot load `playwright-core` 1.65.0 (`Export named 'parseEnv' not found in module 'util'`).
 
 ## Open-Github-Issues Review Suggestions: Impact and Completion Sandbox

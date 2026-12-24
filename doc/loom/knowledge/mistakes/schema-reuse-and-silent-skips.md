@@ -138,3 +138,13 @@ empty, and a repeated lane (which would make the preference ambiguous). See
 **Prevention** Check filenames after a successful login without reading secrets. Exercise both layouts in login and run-home tests.
 
 **Fix** Recognize the unified token and preserve its name when copying it into each private run home. Keep legacy support.
+
+## The Plan Overview Disappeared Behind `.ok()?` After a Dependency Upgrade
+
+**What happened:** stage signals carried no plan overview: `.loom/work/config.toml` was parsed with `str::parse::<toml::Value>()`, which after a `toml` upgrade reads one value, and `.ok()?` turned the error into "no overview".
+
+**Why:** the failure and the legitimate absence returned the same `None` with no log line.
+
+**Prevention:** a reader of loom's own files returns or logs the parse error; only "not configured" is silent. After a dependency upgrade, run the features that parse with it.
+
+**Fix:** the overview resolves through `fs::resolve_source` and warns on errors.

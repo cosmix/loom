@@ -92,13 +92,7 @@ Moving every session-originated write onto a daemon-drained channel is the pendi
 Adjudication runs in a **spawned loom session**, the same way merge conflict resolution does. There
 is no API key, no HTTP call, and no headless subprocess anywhere in the path.
 
-**Corrected twice on 2026-08-31, so read the history before reintroducing either shape.** This
-section first described an `ANTHROPIC_API_KEY` gate: absent key at daemon startup disabled
-adjudication for the whole run and every dispute escalated to `NeedsHumanReview` — which killed the
-feature for anyone on a subscription rather than an API key. It was then briefly a headless
-`claude -p` subprocess driven from a worker thread. Both are gone. The owner's call: a dispute is
-judged by a real session with the full tool surface, because that is what lets it check the tree and
-run things.
+A dispute is judged by a real session with the full tool surface, so it can check the tree and run things. Do not gate adjudication on an API key, and do not replace the session with a headless call.
 
 - **Spawn:** `adjudication::session::start_pending_adjudications` builds a `SessionType::Adjudication`
   session and spawns it through the same `TerminalBackend` every other session goes through. It runs
@@ -126,8 +120,6 @@ run things.
   with start-time verification), so it is correct across a daemon restart with no in-memory state.
   Respawn is bounded by an on-disk `attempts` counter in the dispute directory, spent when a job is
   handed out.
-- `sandbox/settings.rs`'s `SENSITIVE_ENV_KEYS` still filters `ANTHROPIC_API_KEY` from agent sandbox
-  environments. That remains correct hygiene and has nothing to do with adjudication.
 
 ## A Dispute Answers a Wrong Check, Never a Planned Step
 

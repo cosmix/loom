@@ -7,10 +7,7 @@ Anchors are `path:line` at merge time; locate by symbol (`loom map --find-all`).
 
 ## Resolver and Path Conventions
 
-- `resolve/paths/rust.rs` `package_named` refuses an external import whose remaining path is empty. For multi-segment imports from `tests/`, `benches/` or `examples/`, it still drops the first segment without checking the Cargo package name, so an external package prefix can resolve to a local path; pin and narrow that heuristic. `rules.rs::placed()` rejects a package-name first
-  segment, so `mycrate::Widget::new()` without a `use` in those directories is a gap; consider accepting what
-  `package_named` would.
-- `paths/rust.rs::unanchored` searches the citing file’s own crate root and module directory. The anchored `crate::` lookup and multi-segment package-name heuristic need separate scope-confidence review.
+- `paths/rust.rs::unanchored` searches the citing file’s own crate root and module directory. The anchored `crate::` lookup needs a separate scope-confidence review.
 - `paths/python.rs`: a one-segment spec is suffix-matched anywhere (record the trade-off in a test); `from . import
 helper` resolves only to `__init__.py`, so a namespace package refuses instead of falling through to name matching
   (pin the intended behaviour). `paths/go.rs`: a slashed stdlib path can suffix-match a local directory.
@@ -214,10 +211,6 @@ README.md` that already passes at HEAD: a pattern starting with `--` after `-F -
 
 - `loom/src/orchestrator/core/inbox_drain/complete.rs::validate` calls `committed_content` (`loom/src/handoff/completion/content.rs::committed_content`, a git status walk) on the single-threaded tick; `apply_passed` adds snapshot and fingerprint passes there, so a large repository delays every session. Open.
 
-## Startup Scan Covers Current Records Only
-
-- `loom/src/host_verify/apply.rs::unapplied_terminal_records` reads each stage current record only. A terminal unapplied job replaced by a newer submit is applied only while the in-memory retry list survives. Open.
-
 ## Verification Read Grant Is Undocumented
 
 - `loom/src/sandbox/settings.rs::STATE_READ_DIRS` `STATE_READ_DIRS` includes `verification`, so every session reads other stages check logs. The grant is in place; a sentence documenting it is open.
@@ -258,21 +251,9 @@ README.md` that already passes at HEAD: a pattern starting with `--` after `-F -
 
 - `loom/src/host_verify/digest.rs::hash_content`: `symlink_metadata` runs on the joined path, so an intermediate directory swapped for a symlink is followed. Hashed, never returned: low impact. Open.
 
-## Completion Gates Run Before The Sessions Lock
-
-- `loom/src/host_verify/apply.rs::check_outside_lock` `check_outside_lock` calls `crate::daemon::check_completion_gates` before `bind_and_complete` (`host_verify/apply.rs::bind_and_complete`) takes the lock and re-checks only HEAD and policy. Review rounds recorded in between are not re-read. Open.
-
 ## Knowledge-Stage Checkout Rule Repeated
 
 - The rule `repository root, else stage worktree` is still written inline in `loom/src/host_verify/child.rs`; the suggestion also lists `verify_relay.rs`, `complete_relay.rs`, `inbox_drain/check.rs` and `handoff/completion/content.rs`. Open.
-
-## Spawn Observer Warns Only On Group Store Failure
-
-- `loom/src/host_verify/child.rs::record_groups` only warns when `append_group` fails. On macOS the recorded group is the only route by which cancel, deadline and restart reach a criterion. Open.
-
-## kill_led_groups On Restart-Interrupted Records
-
-- `loom/src/host_verify/signals.rs::recover_after_restart` runs for `Interrupted` records whose child is long dead. The leader check cannot tell a recycled pid that leads its own group, so SIGKILL could reach an unrelated process. Open.
 
 ## orchestrator.sock Reachable In Knowledge Criteria
 

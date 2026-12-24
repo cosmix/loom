@@ -160,6 +160,8 @@ Known gaps: [Busy Status Follow-Ups](../concerns/platform-and-commit-gaps.md#bus
 
 `check_merge_state` checks git ancestry first (`completed_commit` against the merge point), falling back to `Stage.merge_conflict` only when ancestry cannot be determined.
 
+A blocked merge that needs the operator is served with `merge_block_needs_operator` true and attention `automatic` false ([merge-flow](merge-flow.md#merges-that-wait-for-the-operator)).
+
 `MergeStatusReport`: merged, pending, conflicts, warnings. `git/merge/status.rs` computes it and `commands/status/render/merge.rs` renders it.
 
 ## Retry and Backoff

@@ -23,8 +23,8 @@ The shared no-verify doctrine is pinned across signals, `loom-hooks/_subagent-pr
 ## Hook responsibility boundaries and file sizes
 
 The Bash command guards are built into the binary
-([Built-in Guards](../architecture/hook-system.md#built-in-guards-loom-hook-run)). `loom-hooks/credential-guard.sh` exceeds 400 lines. Refactor by responsibility while preserving shell sourcing order and hook registration. `loom_hook_deny_or_warn` (`_read_discipline.sh`) has no caller left in `loom-hooks/*.sh`, and in
-`_worktree_policy.sh` neither do `loom_policy_git_tokens`, `loom_policy_git_fallback` and their helpers;
+([Built-in Guards](../architecture/hook-system.md#built-in-guards-loom-hook-run)). `loom-hooks/credential-guard.sh` exceeds 400 lines. Refactor by responsibility while preserving shell sourcing order and hook registration. In
+`_worktree_policy.sh`, `loom_policy_git_tokens`, `loom_policy_git_fallback` and their helpers have no caller;
 two `_parser_scan.sh` helpers are reached only from `tests/common-token-helpers.sh`.
 
 `loom/src/fs/permissions/constants.rs` embeds hook sources and lists `LOOM_HOOKS`; the hook configuration builder registers invoked hooks, and asset tests check installed inventory. `install.sh` invokes the binary asset installer and has no duplicated `all_hooks` arrays. Add a new embedded helper to the inventory, and register it as an event hook only if it is invoked directly.
@@ -180,8 +180,6 @@ State after the hook-guards work; the guard behaviour itself is in [Hook System]
 
 ## Usage Attribution Limits
 
-- `discovery.rs::filter_stages` matches `ends_with("-worktrees-<stage>")`, so `--stage b` also
-  selects the slug of stage `a-b`; reuse `stage_from_project_slug` for one rule.
 - With `--all` or no readable work dir `ParentSpawns` holds no stage set, so `.worktrees/foo/loom`
   yields stage `foo-loom`, marked known (`parent_spawns.rs:52`). Leave the stage null when
   `work_dir` is `None`, or document the limit at `:31-35`; revisit if `--all` gains per-repo stage

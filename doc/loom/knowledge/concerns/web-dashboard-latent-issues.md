@@ -77,12 +77,6 @@ eager vendor chunk (850 kB) in the probe, and manual vendor splits can produce c
 in a browser (gap 2 above), the split could not be verified and was not attempted. Whoever
 closes gap 2 should revisit this probe.
 
-## Merge-Conflict Stages Never Reach the Conflicts Counter
-
-`build_merge_report` (`git/merge/status.rs::build_merge_report`) skips every stage whose status is not `Completed`, so a stage sitting in `MergeConflict` is never counted: `merge.conflicts` (a `string[]` of stage ids in `web/src/api/schema.ts`) stays empty, and the dashboard header's ⚡ conflicts cell reads 0 while the graph shows the stage in Conflict and the attention panel lists a MERGE CONFLICT entry. The cell only counts a `Completed` stage whose `merge_conflict` flag is still set.
-
-The conflicted card prints the word once: `ActivityLine` (the first line of the card's tray in `web/src/components/graph/stage-node.tsx::ActivityLine`) renders `mergeText` only when its text differs from `activityText`'s, and for status merge-conflict both return the fixed text "conflict" (`web/src/lib/format.ts`).
-
 ## Slow Terminal Connect Is Inside Firefox, Not in Loom's Connect Path
 
 `handle_upgrade` (`loom/src/commands/status/web/terminal/upgrade.rs::handle_upgrade`) writes the 101 (`tungstenite::accept_with_config`) before `start_bridge` resolves the stage or runs any tmux command, and the browser shows "live" on `onopen`, so neither tmux (`history-limit` 50000), the daemon token tracker nor the status broadcaster can delay "connected". Paired Firefox messages "can't establish" plus "interrupted while the page was loading" on one URL are `WebSocket::Close()` during CONNECTING: the page closed sockets still waiting for their handshake. Firefox admits one CONNECTING WebSocket per IP across all ports and delays a failing address+path+port 200-400 ms x1.5 up to 60 s, keeping the delayed channel queued, so any failing reconnect loop to `127.0.0.1` (a stale dashboard tab, a stopped dev server) stalls every new terminal socket. Confirm with `about:logging` `nsWebSocket:5` (`CONNECTING_QUEUED`, "delaying websocket") or `network.websocket.delay-failed-reconnects=false`. The 50000-line history only costs a full-history tmux reflow per width change after "viewing" shows (the PTY spawns at 120x36, `upgrade.rs::start_bridge`); spawning it at the browser's fitted size would remove one reflow per connect but needs `web/src/api/terminal.ts`.
