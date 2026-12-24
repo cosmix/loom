@@ -30,6 +30,17 @@ use std::path::Path;
 /// Maximum size of a data file read while holding the directory lock.
 pub(crate) const MAX_LOCKED_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
+/// Whether `file` is still the file at `path`: false once it was removed or
+/// replaced, when an `flock` on it excludes nobody who opens the path later.
+pub(crate) fn is_at_path(file: &File, path: &Path) -> std::io::Result<bool> {
+    let held = file.metadata()?;
+    Ok(match std::fs::symlink_metadata(path) {
+        Ok(current) => current.dev() == held.dev() && current.ino() == held.ino(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(error),
+    })
+}
+
 /// Serialize Loom plan writers across inode-replacing publication.
 ///
 /// The lock file is keyed by canonical parent and basename, so replacing the

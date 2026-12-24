@@ -8,13 +8,16 @@
 //! accounts stay separate and the token itself is never written anywhere.
 
 use super::cache;
+use super::claude::{LoginExpired, RateLimited};
 use super::model::ProviderQuota;
 use super::poller::{next_interval, rate_limit_backoff, POLL_INTERVAL};
 use crate::context::untrusted::inline_safe;
+use crate::fs::locking::is_at_path;
 use anyhow::{Context, Result};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
-use std::fs::{File, OpenOptions};
+use std::fs::{File, Metadata, OpenOptions};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -26,6 +29,8 @@ const STALE_KEY_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 const RATE_LIMITED: &str = "rate limited";
 const MAX_STATE_BYTES: usize = 64 * 1024;
+/// Lock files removed under one poller before it gives up.
+const REPLACED_LOCK_ATTEMPTS: usize = 8;
 
 /// One account's shared poll state.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -97,6 +102,20 @@ pub(super) fn apply_error(state: AccountState, message: &str, now: i64) -> Accou
     )
 }
 
+/// An expired login is retried at the normal interval: signing in again fixes
+/// it, and no request is sent for an expired token.
+pub(super) fn apply_login_expired(state: AccountState, now: i64) -> AccountState {
+    scheduled(
+        AccountState {
+            consecutive_rate_limits: 0,
+            last_error: Some(LoginExpired.to_string()),
+            ..state
+        },
+        POLL_INTERVAL,
+        now,
+    )
+}
+
 fn scheduled(state: AccountState, interval: Duration, now: i64) -> AccountState {
     AccountState {
         interval_secs: interval.as_secs(),
@@ -140,9 +159,7 @@ pub(super) fn poll_shared(
     fetch: impl FnOnce() -> Result<ProviderQuota>,
 ) -> Result<AccountState> {
     crate::fs::cache_io::create_dir(dir)?;
-    let lock = open_lock(&dir.join(format!("claude-{key}.lock")))?;
-    lock.lock_exclusive()
-        .context("failed to lock quota state")?;
+    let _lock = lock_current(&dir.join(format!("claude-{key}.lock")))?;
 
     let path = dir.join(format!("claude-{key}.json"));
     let state = read_state(&path);
@@ -152,16 +169,23 @@ pub(super) fn poll_shared(
 
     let next = match fetch() {
         Ok(quota) => apply_success(state, quota, now),
-        Err(e) => match e.downcast_ref::<super::claude::RateLimited>() {
-            Some(limited) => apply_rate_limited(state, limited.retry_after_secs, now),
-            None => apply_error(state, &e.to_string(), now),
-        },
+        Err(e) => apply_failure(state, &e, now),
     };
     crate::fs::cache_io::reject_symlink(&path)?;
     let body = serde_json::to_string(&next).context("failed to serialize quota state")?;
     crate::fs::cache_io::atomic_write(&path, &body)?;
     prune_stale(dir, key);
     Ok(next)
+}
+
+fn apply_failure(state: AccountState, error: &anyhow::Error, now: i64) -> AccountState {
+    if let Some(limited) = error.downcast_ref::<RateLimited>() {
+        apply_rate_limited(state, limited.retry_after_secs, now)
+    } else if error.is::<LoginExpired>() {
+        apply_login_expired(state, now)
+    } else {
+        apply_error(state, &error.to_string(), now)
+    }
 }
 
 /// Missing, unreadable, symlinked, or unparsable state is the default (poll now).
@@ -201,9 +225,30 @@ fn open_lock(path: &Path) -> Result<File> {
         .with_context(|| format!("failed to open quota lock: {}", path.display()))
 }
 
-/// Best effort: token rotation leaves other keys' state behind, so drop
-/// `claude-*.json` of other keys untouched for a day. Lock files must keep
-/// their inode: a process may still hold or be waiting on an open descriptor.
+/// Open and exclusively lock the file at `path`. Pruning removes lock files, so
+/// a lock counts only while its file is still the one at the path.
+fn lock_current(path: &Path) -> Result<File> {
+    for _ in 0..REPLACED_LOCK_ATTEMPTS {
+        let lock = open_lock(path)?;
+        lock.lock_exclusive()
+            .context("failed to lock quota state")?;
+        if is_at_path(&lock, path).context("failed to check quota lock")? {
+            return Ok(lock);
+        }
+    }
+    anyhow::bail!("quota lock keeps being replaced: {}", path.display())
+}
+
+fn is_stale(metadata: &Metadata) -> bool {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|mtime| SystemTime::now().duration_since(mtime).ok())
+        .is_some_and(|age| age > STALE_KEY_AGE)
+}
+
+/// Best effort: token rotation leaves other keys' files behind, so drop the
+/// `claude-*.json` and `claude-*.lock` of other keys untouched for a day.
 fn prune_stale(dir: &Path, key: &str) {
     let own = format!("claude-{key}.");
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -211,16 +256,34 @@ fn prune_stale(dir: &Path, key: &str) {
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let is_state =
-            name.starts_with("claude-") && name.ends_with(".json") && !name.starts_with(&own);
-        let age = entry
-            .metadata()
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|mtime| SystemTime::now().duration_since(mtime).ok());
-        if is_state && age.is_some_and(|age| age > STALE_KEY_AGE) {
-            let _ = std::fs::remove_file(entry.path());
+        if !name.starts_with("claude-") || name.starts_with(&own) {
+            continue;
         }
+        if !entry.metadata().is_ok_and(|m| is_stale(&m)) {
+            continue;
+        }
+        if name.ends_with(".json") {
+            let _ = std::fs::remove_file(entry.path());
+        } else if name.ends_with(".lock") {
+            prune_lock(&entry.path());
+        }
+    }
+}
+
+/// Remove an old lock file whose state is gone or as old. It is removed only
+/// while locked here and still at the path, so a process that opened it earlier
+/// sees the removal in `lock_current`. Never waits: the caller holds a lock.
+fn prune_lock(path: &Path) {
+    match std::fs::symlink_metadata(path.with_extension("json")) {
+        Ok(state) if !is_stale(&state) => return,
+        Err(e) if e.kind() != ErrorKind::NotFound => return,
+        _ => {}
+    }
+    let Ok(lock) = open_lock(path) else {
+        return;
+    };
+    if FileExt::try_lock_exclusive(&lock).is_ok() && is_at_path(&lock, path).unwrap_or(false) {
+        let _ = std::fs::remove_file(path);
     }
 }
 

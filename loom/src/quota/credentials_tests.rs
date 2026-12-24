@@ -29,7 +29,6 @@ fn renamed_tiers_report_their_current_offering_name() {
     );
 }
 
-#[cfg(not(target_os = "macos"))]
 #[test]
 fn account_reads_token_and_plan_together() {
     let home = tempdir().unwrap();
@@ -37,15 +36,16 @@ fn account_reads_token_and_plan_together() {
         home.path(),
         r#"{"claudeAiOauth":{"accessToken":"test","subscriptionType":"max"}}"#,
     );
-    assert_eq!(
-        account(home.path()).unwrap(),
-        ("test".into(), Some("max".into()))
-    );
+    let account = resolve_account(home.path(), || None).unwrap();
+    assert_eq!(account.token, "test");
+    assert_eq!(account.plan.as_deref(), Some("max"));
+    assert_eq!(account.expires_at, None);
+    assert!(!account.is_expired(i64::MAX));
 }
 
 /// Read an access token from the test credentials file with a stub Keychain lookup.
 fn access_token(home: &Path) -> Result<String> {
-    super::resolve_account(home, || None).map(|(token, _)| token)
+    super::resolve_account(home, || None).map(|account| account.token)
 }
 
 fn write_credentials(home: &Path, body: &str) {
@@ -110,7 +110,7 @@ fn a_keychain_miss_falls_back_to_the_credentials_file() {
     write_credentials(home.path(), FILE_CREDENTIALS);
 
     let token = resolve_account(home.path(), || None)
-        .map(|(token, _)| token)
+        .map(|account| account.token)
         .unwrap();
 
     assert_eq!(token, "sk-file-token");
@@ -124,7 +124,7 @@ fn a_keychain_miss_still_reads_the_plan_from_the_file() {
         r#"{"claudeAiOauth":{"accessToken":"sk-file-token","subscriptionType":"max"}}"#,
     );
 
-    let (_, plan) = resolve_account(home.path(), || None).unwrap();
+    let plan = resolve_account(home.path(), || None).unwrap().plan;
 
     assert_eq!(plan.as_deref(), Some("max"));
 }
@@ -136,7 +136,7 @@ fn a_keychain_token_wins_over_the_credentials_file() {
     write_credentials(home.path(), FILE_CREDENTIALS);
 
     let token = resolve_account(home.path(), || Some(KEYCHAIN_CREDENTIALS.to_owned()))
-        .map(|(token, _)| token)
+        .map(|account| account.token)
         .unwrap();
 
     assert_eq!(token, "sk-keychain-token");
@@ -149,7 +149,7 @@ fn the_keychain_is_not_consulted_off_macos() {
     write_credentials(home.path(), FILE_CREDENTIALS);
 
     let token = resolve_account(home.path(), || Some(KEYCHAIN_CREDENTIALS.to_owned()))
-        .map(|(token, _)| token)
+        .map(|account| account.token)
         .unwrap();
 
     assert_eq!(token, "sk-file-token");
@@ -164,8 +164,44 @@ fn the_error_never_carries_a_token() {
     );
 
     let error = resolve_account(home.path(), || None)
-        .map(|(token, _)| token)
+        .map(|account| account.token)
         .unwrap_err();
 
     assert!(!format!("{error:#}").contains("sk-refresh-secret"));
+}
+
+#[test]
+fn account_normalizes_expiry_and_expires_at_the_boundary() {
+    let home = tempdir().unwrap();
+    write_credentials(
+        home.path(),
+        r#"{"claudeAiOauth":{"accessToken":"invented","expiresAt":1700000000000}}"#,
+    );
+    let account = resolve_account(home.path(), || None).unwrap();
+    assert_eq!(account.expires_at, Some(1_700_000_000));
+    assert!(!account.is_expired(1_699_999_999));
+    assert!(account.is_expired(1_700_000_000));
+}
+
+#[test]
+fn non_numeric_expiry_is_unknown() {
+    let home = tempdir().unwrap();
+    write_credentials(
+        home.path(),
+        r#"{"claudeAiOauth":{"accessToken":"invented","expiresAt":"1700000000"}}"#,
+    );
+    let account = resolve_account(home.path(), || None).unwrap();
+    assert_eq!(account.expires_at, None);
+    assert!(!account.is_expired(i64::MAX));
+}
+
+#[test]
+fn numeric_fractional_expiry_is_read() {
+    let home = tempdir().unwrap();
+    write_credentials(
+        home.path(),
+        r#"{"claudeAiOauth":{"accessToken":"invented","expiresAt":1700000000000.0}}"#,
+    );
+    let account = resolve_account(home.path(), || None).unwrap();
+    assert_eq!(account.expires_at, Some(1_700_000_000));
 }
