@@ -18,7 +18,7 @@ use crate::models::session::SessionType;
 
 #[path = "dispute_criterion.rs"]
 mod criterion;
-pub use criterion::{CriterionField, CriterionTarget};
+pub use criterion::{CriterionField, CriterionTarget, OwnerEntries};
 
 #[path = "dispute_slot.rs"]
 mod dispute_slot;
@@ -63,6 +63,8 @@ pub enum DisputeKind {
         /// re-verification failed; `None` for the filing stage's own lists.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         owner_stage: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        more_owners: Vec<OwnerEntries>,
     },
     /// Open review findings, own or carried: `loom stage dispute-findings`.
     Findings {
@@ -101,16 +103,15 @@ impl DisputeKind {
     pub fn criterion(field: CriterionField, criterion_indices: Vec<usize>) -> Self {
         Self::from_target(CriterionTarget::own(field, criterion_indices))
     }
-
     /// A criterion dispute over `target`'s entries.
     pub fn from_target(target: CriterionTarget) -> Self {
         DisputeKind::Criterion {
             criterion_indices: target.criterion_indices,
             field: target.field,
             owner_stage: target.owner_stage,
+            more_owners: target.more_owners,
         }
     }
-
     /// The stage whose list a verdict on this dispute amends: the owner an
     /// aggregated-wiring dispute names, else `filing_stage`.
     pub fn amended_stage<'a>(&'a self, filing_stage: &'a str) -> &'a str {

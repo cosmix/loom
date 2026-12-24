@@ -17,6 +17,7 @@ fn debug_dispute(request: &Request, formatter: &mut fmt::Formatter<'_>) -> fmt::
         field,
         criterion_indices,
         owner_stage,
+        more_owners,
         evidence_commit,
         ..
     } = request
@@ -30,6 +31,7 @@ fn debug_dispute(request: &Request, formatter: &mut fmt::Formatter<'_>) -> fmt::
         .field("session_id", session_id)
         .field("criterion_indices", criterion_indices)
         .field("owner_stage", owner_stage)
+        .field("more_owners", more_owners)
         .field("field", field)
         .field("reason", &"[REDACTED]")
         .field("evidence_commit", evidence_commit)
@@ -135,6 +137,7 @@ mod tests {
             field: CriterionField::WiringTests,
             criterion_indices: vec![0],
             owner_stage: None,
+            more_owners: Vec::new(),
             reason: "private reason".to_string(),
             evidence_commit: None,
             failure_output: None,

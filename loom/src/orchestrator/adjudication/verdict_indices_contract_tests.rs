@@ -21,6 +21,7 @@ fn accepted(field: CriterionField, list: &str, patches: Value) -> bool {
         criterion_indices: vec![0],
         field,
         owner_stage: None,
+        more_owners: Vec::new(),
     };
     matches!(
         parse_and_validate_for(&raw, &kind),

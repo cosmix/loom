@@ -48,7 +48,7 @@ use crate::verify::review::store::{CarriedFinding, Ruling};
 use crate::verify::review::verdict_records;
 
 use super::apply::{apply_needs_more_evidence, apply_reject};
-use super::apply_accept::apply_accept;
+use super::apply_accept::{apply_accept, apply_accept_owners};
 use super::requeue::{
     hold_for_completion_or_remaining_disputes, requeue_or_hold_for_remaining_disputes,
 };
@@ -120,6 +120,11 @@ fn apply_accept_by_kind(
             apply_freeze_refusal::accept(work_dir, stage, dispute, plan_patch, reasoning)
         }
         _ => {
+            let owners = kind.owners();
+            if owners.len() > 1 {
+                let verdict = (plan_patch, reasoning);
+                return apply_accept_owners(work_dir, stage, verdict, &owners, dispute);
+            }
             let amended = kind.amended_stage(&stage.id).to_string();
             apply_accept(work_dir, stage, &amended, plan_patch, dispute, reasoning)
         }

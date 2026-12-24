@@ -79,6 +79,78 @@ impl CriterionField {
     }
 }
 
+/// The disputed entries of one owner stage: indices into its list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OwnerEntries {
+    pub stage: String,
+    pub criterion_indices: Vec<usize>,
+}
+
+/// The entries one `loom stage dispute-criteria` filing names: indices into
+/// `field`'s list of `owner_stage`, or of the filing stage when that is `None`,
+/// and the entries of any further owners in `more_owners`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CriterionTarget {
+    pub field: CriterionField,
+    pub criterion_indices: Vec<usize>,
+    pub owner_stage: Option<String>,
+    pub more_owners: Vec<OwnerEntries>,
+}
+
+impl CriterionTarget {
+    /// Every owner stage the filing names, `owner_stage` first; empty for a
+    /// dispute over the filing stage's own list.
+    pub fn owners(&self) -> Vec<OwnerEntries> {
+        owner_list(
+            self.owner_stage.as_deref(),
+            &self.criterion_indices,
+            &self.more_owners,
+        )
+    }
+
+    /// Entries of the filing stage's own `field` list.
+    pub fn own(field: CriterionField, criterion_indices: Vec<usize>) -> Self {
+        Self {
+            field,
+            criterion_indices,
+            owner_stage: None,
+            more_owners: Vec::new(),
+        }
+    }
+}
+
+impl super::DisputeKind {
+    /// [`CriterionTarget::owners`] of a criterion dispute; empty for any other
+    /// kind.
+    pub fn owners(&self) -> Vec<OwnerEntries> {
+        match self {
+            Self::Criterion {
+                criterion_indices,
+                owner_stage,
+                more_owners,
+                ..
+            } => owner_list(owner_stage.as_deref(), criterion_indices, more_owners),
+            _ => Vec::new(),
+        }
+    }
+}
+
+fn owner_list(
+    owner_stage: Option<&str>,
+    criterion_indices: &[usize],
+    more_owners: &[OwnerEntries],
+) -> Vec<OwnerEntries> {
+    let first = owner_stage.map(|stage| OwnerEntries {
+        stage: stage.to_string(),
+        criterion_indices: criterion_indices.to_vec(),
+    });
+    first
+        .into_iter()
+        .chain(more_owners.iter().cloned())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,37 +175,5 @@ mod tests {
             ..Stage::default()
         };
         assert_eq!(CriterionField::Reachable.entries_in(&stage), 2);
-    }
-}
-
-/// The entries one `loom stage dispute-criteria` filing names: indices into
-/// `field`'s list of `owner_stage`, or of the filing stage when that is `None`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CriterionTarget {
-    pub field: CriterionField,
-    pub criterion_indices: Vec<usize>,
-    pub owner_stage: Option<String>,
-}
-
-impl CriterionTarget {
-    pub fn new(
-        field: CriterionField,
-        criterion_indices: Vec<usize>,
-        owner_stage: Option<String>,
-    ) -> Self {
-        Self {
-            field,
-            criterion_indices,
-            owner_stage,
-        }
-    }
-
-    /// Entries of the filing stage's own `field` list.
-    pub fn own(field: CriterionField, criterion_indices: Vec<usize>) -> Self {
-        Self {
-            field,
-            criterion_indices,
-            owner_stage: None,
-        }
     }
 }

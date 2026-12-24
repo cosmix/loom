@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::models::dispute::{CriterionField, DisputeKind};
+use crate::models::dispute::{CriterionField, DisputeKind, OwnerEntries};
 use crate::plan::schema::ContractChoices;
 
 /// One queued stage-control request, mirroring the `Request::BlockStage`,
@@ -29,6 +29,8 @@ pub enum StageRequest {
         /// See `Request::DisputeCriteria::owner_stage`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         owner_stage: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        more_owners: Vec<OwnerEntries>,
         reason: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         evidence_commit: Option<String>,

@@ -11,7 +11,7 @@
 use anyhow::Result;
 use std::path::Path;
 
-use crate::models::dispute::{strip_control, truncate_to_byte_limit, PlanPatch};
+use crate::models::dispute::{strip_control, truncate_to_byte_limit, OwnerEntries, PlanPatch};
 use crate::models::stage::Stage;
 use crate::plan::amendment::{read_audit_rows, AmendmentField, AmendmentPatch, AmendmentRequest};
 
@@ -22,6 +22,7 @@ use super::plan_patch::build_amendment_requests;
 use super::verdict_narrowing::{
     acceptance_json, at_current_base, check_narrowing, narrows_acceptance, NARROWED_FIELD,
 };
+use super::verdict_owners;
 use crate::verify::review::handoffs::{
     forget_handoffs, load_base_evidence, load_handoffs, record_handoffs, Handoff,
 };
@@ -58,6 +59,47 @@ pub(super) fn apply_accept(
     notify_and_requeue(work_dir, stage, &notice)
 }
 
+/// [`apply_accept`] for a dispute over several completed stages' lists: amend
+/// each owner the verdict patches, then re-queue the disputing stage with a
+/// notice naming the amended owners and those left out. A replay after a
+/// failure part-way applies only the amendments the audit log does not hold.
+pub(super) fn apply_accept_owners(
+    work_dir: &Path,
+    stage: &mut Stage,
+    (plan_patch, reasoning): (&PlanPatch, &str),
+    owners: &[OwnerEntries],
+    dispute_id: u32,
+) -> Result<()> {
+    let parts = verdict_owners::split(&plan_patch.inner).map_err(anyhow::Error::msg)?;
+    let mut requests = Vec::new();
+    for (owner, inner) in parts {
+        let key = audit_key(&stage.id, &owner, dispute_id);
+        requests.extend(build_amendment_requests(
+            &owner,
+            &PlanPatch { inner },
+            &key,
+        )?);
+    }
+    let left_out: Vec<String> = owners
+        .iter()
+        .filter(|owner| requests.iter().all(|r| r.stage_id != owner.stage))
+        .map(|owner| format!("'{}'", owner.stage))
+        .collect();
+    let mut notice = accept_notice(&stage.id, dispute_id, &requests, reasoning);
+    if !left_out.is_empty() {
+        notice.push_str(&format!(
+            "\nNot amended: stage {}. The disputed entries there stand.\n",
+            left_out.join(", ")
+        ));
+    }
+    // Owners' wiring and reachable lists are never narrowed: no hand-offs.
+    let filing = stage.id.clone();
+    if !amend_with_handoffs(work_dir, stage, &filing, requests, &[])? {
+        return Ok(());
+    }
+    notify_and_requeue(work_dir, stage, &notice)
+}
+
 /// Record `handoffs` under `amended_stage`, then apply `requests`; `false`
 /// when the amendment cap escalated the stage instead.
 ///
@@ -76,13 +118,36 @@ pub(super) fn amend_with_handoffs(
     handoffs: &[Handoff],
 ) -> Result<bool> {
     record_handoffs(work_dir, amended_stage, handoffs)?;
+    let mut amended: Vec<String> = Vec::new();
     for request in requests {
-        if !amend_plan(work_dir, stage, request)? {
+        let owner = request.stage_id.clone();
+        let applied = amend_plan(work_dir, stage, request)
+            .map_err(|error| naming_amended(error, &amended, &owner))?;
+        if !applied {
             forget_handoffs(work_dir, amended_stage, handoffs)?;
             return Ok(false);
         }
+        amended.push(owner);
     }
     Ok(true)
+}
+
+/// `error`, naming the stages other than `failed` that this verdict had already
+/// amended: those amendments stay applied.
+fn naming_amended(error: anyhow::Error, amended: &[String], failed: &str) -> anyhow::Error {
+    let mut others: Vec<String> = amended
+        .iter()
+        .filter(|stage| *stage != failed)
+        .map(|stage| format!("'{stage}'"))
+        .collect();
+    others.dedup();
+    if others.is_empty() {
+        return error;
+    }
+    error.context(format!(
+        "stage '{failed}' not amended; already amended: stage {}",
+        others.join(", ")
+    ))
 }
 
 /// Whether an amendment of the verdict keyed `key` (`"<key>.<k>"` per patch)
@@ -175,29 +240,40 @@ fn accept_notice(
     requests: &[AmendmentRequest],
     reasoning: &str,
 ) -> String {
-    let field = match requests.first() {
-        Some(request) if request.stage_id != stage_id => {
-            format!("stage '{}' {}", request.stage_id, field_name(request.field))
-        }
-        Some(request) => field_name(request.field).to_string(),
-        None => "acceptance".to_string(),
-    };
-    let changes = requests
-        .iter()
-        .rev()
-        .map(|request| change(&request.patch))
+    let amended = requests
+        .chunk_by(|a, b| a.stage_id == b.stage_id)
+        .map(|list| amended_list(stage_id, list))
         .collect::<Vec<_>>()
-        .join(", ");
+        .join("; ");
     let mut reasoning = strip_control(reasoning, &['\n', '\t']);
     if reasoning.len() > REASONING_MAX_BYTES {
         reasoning = truncate_to_byte_limit(&reasoning, REASONING_MAX_BYTES) + " [truncated]";
     }
     format!(
-        "Dispute {dispute_id} accepted: {field} {changes} (indices as the dispute filed them).\n\n\
+        "Dispute {dispute_id} accepted: {amended} (indices as the dispute filed them).\n\n\
          Adjudicator reasoning: {reasoning}\n\n\
          Your committed work stands; run `loom stage complete {stage_id}` before anything \
          else. A criterion still failing is disputed, never blocked.\n"
     )
+}
+
+/// `wiring 0 replaced` for one stage's amendments, naming the stage when it is
+/// not the disputing one.
+fn amended_list(stage_id: &str, list: &[AmendmentRequest]) -> String {
+    let field = match list.first() {
+        Some(request) if request.stage_id != stage_id => {
+            format!("stage '{}' {}", request.stage_id, field_name(request.field))
+        }
+        Some(request) => field_name(request.field).to_string(),
+        None => String::new(),
+    };
+    let changes = list
+        .iter()
+        .rev()
+        .map(|request| change(&request.patch))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("{field} {changes}")
 }
 
 pub(super) fn field_name(field: AmendmentField) -> &'static str {

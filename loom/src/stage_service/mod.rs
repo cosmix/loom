@@ -6,6 +6,9 @@ mod dispute;
 #[cfg(test)]
 mod dispute_filing_tests;
 mod dispute_kinds;
+mod dispute_owners;
+#[cfg(test)]
+mod dispute_owners_contract_tests;
 #[cfg(test)]
 mod dispute_race_tests;
 mod dispute_store;

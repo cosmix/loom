@@ -234,6 +234,7 @@ fn oversized_credential_and_frames_are_rejected_on_write() {
         field: crate::models::dispute::CriterionField::Acceptance,
         criterion_indices: vec![0],
         owner_stage: None,
+        more_owners: Vec::new(),
         reason: "x".repeat(MAX_REQUEST_BYTES),
         evidence_commit: None,
         failure_output: None,
@@ -255,6 +256,7 @@ fn request_debug_output_redacts_credentials_and_evidence() {
         field: crate::models::dispute::CriterionField::Acceptance,
         criterion_indices: vec![0],
         owner_stage: None,
+        more_owners: Vec::new(),
         reason: "private reason".to_string(),
         evidence_commit: None,
         failure_output: Some("private output".to_string()),
@@ -353,4 +355,45 @@ fn orchestration_complete_round_trip() {
         }
         _ => panic!("expected orchestration complete"),
     }
+}
+
+#[test]
+fn criterion_request_round_trips_multiple_owners() {
+    use crate::models::dispute::{CriterionField, OwnerEntries};
+    let request = Request::DisputeCriteria {
+        auth_token: "token".into(),
+        stage_id: "integration".into(),
+        session_id: "session".into(),
+        field: CriterionField::Wiring,
+        criterion_indices: vec![0],
+        owner_stage: Some("up".into()),
+        more_owners: vec![OwnerEntries {
+            stage: "b".into(),
+            criterion_indices: vec![1],
+        }],
+        reason: "reason".into(),
+        evidence_commit: None,
+        failure_output: None,
+    };
+    let mut bytes = Vec::new();
+    write_message(&mut bytes, &request).unwrap();
+    let decoded: Request = read_message(&mut bytes.as_slice()).unwrap();
+    let Request::DisputeCriteria {
+        owner_stage,
+        criterion_indices,
+        more_owners,
+        ..
+    } = decoded
+    else {
+        panic!("wrong request")
+    };
+    assert_eq!(owner_stage.as_deref(), Some("up"));
+    assert_eq!(criterion_indices, vec![0]);
+    assert_eq!(
+        more_owners,
+        vec![OwnerEntries {
+            stage: "b".into(),
+            criterion_indices: vec![1]
+        }]
+    );
 }

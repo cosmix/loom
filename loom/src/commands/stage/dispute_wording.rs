@@ -1,6 +1,6 @@
 //! Wording and shell quoting for `loom stage dispute-*` commands.
 
-use crate::models::dispute::{CriterionField, DisputeKind, FileReplacement};
+use crate::models::dispute::{CriterionField, DisputeKind, FileReplacement, OwnerEntries};
 use crate::relay::RequestKind;
 
 use super::Dispute;
@@ -40,14 +40,19 @@ impl Dispute {
     }
 
     /// What the dispute names, the refusal's `stands` phrase, and its command.
-    pub(super) fn subject(&self) -> (String, &'static str, &'static str) {
+    fn subject(&self) -> (String, &'static str, &'static str) {
         match &self.kind {
             DisputeKind::Criterion {
                 criterion_indices,
                 field,
                 owner_stage,
+                more_owners,
             } => (
-                criterion_subject(*field, criterion_indices, owner_stage.as_deref()),
+                criteria_subject(
+                    *field,
+                    (criterion_indices, owner_stage.as_deref()),
+                    more_owners,
+                ),
                 "The criterion stands",
                 "stage dispute-criteria",
             ),
@@ -83,6 +88,21 @@ impl Dispute {
             ),
         }
     }
+}
+
+/// The named entries of the first list, then those of each further owner.
+fn criteria_subject(
+    field: CriterionField,
+    (indices, owner_stage): (&[usize], Option<&str>),
+    more_owners: &[OwnerEntries],
+) -> String {
+    let more = more_owners
+        .iter()
+        .map(|owner| criterion_subject(field, &owner.criterion_indices, Some(&owner.stage)));
+    std::iter::once(criterion_subject(field, indices, owner_stage))
+        .chain(more)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// `contract a`, `contracts a, b`, and `with replacements for <file>, ...`
@@ -147,7 +167,32 @@ pub(super) fn invoked_command(args: impl IntoIterator<Item = String>) -> String 
 
 #[cfg(test)]
 mod tests {
-    use super::invoked_command;
+    use super::{invoked_command, CriterionField, Dispute};
+    use crate::models::dispute::{CriterionTarget, OwnerEntries};
+
+    #[test]
+    fn wording_names_each_owner_and_its_indices() {
+        let dispute = Dispute::criterion(
+            "integration".into(),
+            CriterionTarget {
+                field: CriterionField::Wiring,
+                criterion_indices: vec![0, 1],
+                owner_stage: Some("up".into()),
+                more_owners: vec![OwnerEntries {
+                    stage: "b".into(),
+                    criterion_indices: vec![2],
+                }],
+            },
+            "same cause".into(),
+            None,
+            None,
+        );
+
+        assert_eq!(
+            dispute.wording().subject,
+            "stage 'up' wiring 0, 1, stage 'b' wiring 2"
+        );
+    }
 
     #[test]
     fn invoked_command_drops_the_binary_and_quotes_each_argument() {

@@ -6,6 +6,7 @@
 //! daemon socket, and writes only in the session's scratch directory: the
 //! verdict-wait lease the daemon probes, and the round file.
 
+mod amended;
 mod disputes;
 mod filings;
 #[cfg(test)]

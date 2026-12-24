@@ -340,6 +340,11 @@ fn disputed_entry(kind: &DisputeKind) -> String {
         CriterionField::Artifacts => "artifacts entry",
         CriterionField::Reachable => "reachable entry",
     };
+    let owners = kind.owners();
+    if owners.len() > 1 {
+        let names: Vec<String> = owners.iter().map(|o| format!("'{}'", o.stage)).collect();
+        return format!("{entry} of each of stages {}", names.join(", "));
+    }
     match owner_stage {
         Some(owner) => format!("{entry} of stage '{owner}'"),
         None => entry.to_string(),

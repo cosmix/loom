@@ -88,10 +88,12 @@ impl Dispute {
                 criterion_indices,
                 field,
                 owner_stage,
+                more_owners,
             } => StageRequest::Dispute {
                 field: *field,
                 criterion_indices: criterion_indices.clone(),
                 owner_stage: owner_stage.clone(),
+                more_owners: more_owners.clone(),
                 reason,
                 evidence_commit,
                 failure_output: self.failure_output.clone(),
@@ -140,6 +142,7 @@ impl Dispute {
                 criterion_indices,
                 field,
                 owner_stage,
+                more_owners,
             } => Request::DisputeCriteria {
                 auth_token,
                 stage_id,
@@ -147,6 +150,7 @@ impl Dispute {
                 field: *field,
                 criterion_indices: criterion_indices.clone(),
                 owner_stage: owner_stage.clone(),
+                more_owners: more_owners.clone(),
                 reason,
                 evidence_commit,
                 failure_output: self.failure_output.clone(),

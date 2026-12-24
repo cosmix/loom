@@ -221,7 +221,7 @@ fn own_run_note(input: &KindPromptInput<'_>, noun: &str) -> String {
 /// re-verifies: `loom check` never runs that re-verification, so its green
 /// result decides nothing about these entries, and the failing entries to
 /// judge are the ones the re-verification reports.
-fn owner_run_note(stage_id: &str, owner: &str) -> String {
+pub(super) fn owner_run_note(stage_id: &str, owner: &str) -> String {
     format!(
         "These entries belong to completed stage '{owner}'. Integration-verify stage\n\
          '{stage_id}' re-verifies them on its merged tree only inside `loom stage complete`\n\
@@ -240,7 +240,7 @@ fn owner_run_note(stage_id: &str, owner: &str) -> String {
 
 /// Step 1's body for a wiring check: the entry, the search that does what the
 /// check does, and the rules the stage's plan version applies.
-fn observe_check(input: &KindPromptInput<'_>, check: &WiringCheck) -> String {
+pub(super) fn observe_check(input: &KindPromptInput<'_>, check: &WiringCheck) -> String {
     let v2 = input.stage.plan_version == 2;
     let glob = v2 && check.source.contains(['*', '?', '[']);
     let mut s = String::new();
@@ -348,7 +348,7 @@ fn build_evidence(input: &KindPromptInput<'_>, plan_path: &Path, entry: &Entry) 
 }
 
 /// A wiring check as one line of the evidence's list.
-fn check_line(check: &WiringCheck) -> String {
+pub(super) fn check_line(check: &WiringCheck) -> String {
     let literal = if check.literal { " (literal)" } else { "" };
     format!(
         "{}{literal} in {} — {}",

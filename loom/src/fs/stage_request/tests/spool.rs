@@ -17,6 +17,7 @@ fn dispute(criterion_index: usize) -> StageRequest {
         field: crate::models::dispute::CriterionField::Acceptance,
         criterion_indices: vec![criterion_index],
         owner_stage: None,
+        more_owners: Vec::new(),
         reason: "the criterion names a binary this stage never builds".to_string(),
         evidence_commit: Some("abc1234".to_string()),
         failure_output: Some("command not found".to_string()),
@@ -229,4 +230,36 @@ fn drain_refuses_a_spool_under_a_symlinked_loom_directory() {
         "{error:#}"
     );
     assert_eq!(fs::read_to_string(&victim).unwrap(), VICTIM);
+}
+
+#[test]
+fn multiple_owners_round_trip_and_one_owner_omits_more_owners() {
+    use crate::models::dispute::{CriterionField, OwnerEntries};
+
+    let mut request = StageRequest::Dispute {
+        field: CriterionField::Wiring,
+        criterion_indices: vec![0],
+        owner_stage: Some("up".into()),
+        more_owners: Vec::new(),
+        reason: "same cause".into(),
+        evidence_commit: None,
+        failure_output: None,
+    };
+    let dir = TempDir::new().unwrap();
+    let single_owner = serde_json::to_value(&request).unwrap();
+    assert!(single_owner.get("more_owners").is_none());
+    append_to_spool(dir.path(), &request).unwrap();
+    assert_eq!(read_pending(dir.path()).unwrap(), vec![request.clone()]);
+
+    let StageRequest::Dispute { more_owners, .. } = &mut request else {
+        unreachable!("dispute request")
+    };
+    more_owners.push(OwnerEntries {
+        stage: "b".into(),
+        criterion_indices: vec![1],
+    });
+    append_to_spool(dir.path(), &request).unwrap();
+    let pending = read_pending(dir.path()).unwrap();
+    assert_eq!(pending.len(), 2);
+    assert_eq!(pending[1], request);
 }

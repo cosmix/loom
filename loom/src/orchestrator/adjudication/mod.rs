@@ -55,6 +55,7 @@ mod verdict_freeze_refusal;
 mod verdict_indices;
 mod verdict_kinds;
 mod verdict_narrowing;
+mod verdict_owners;
 
 #[cfg(test)]
 mod apply_contract_tests;
@@ -74,6 +75,8 @@ mod escalation_tests;
 mod narrowing_contract_tests;
 #[cfg(test)]
 mod notice_contract_tests;
+#[cfg(test)]
+mod owners_contract_tests;
 #[cfg(test)]
 mod reachable_verdict_contract_tests;
 #[cfg(test)]
@@ -120,6 +123,7 @@ pub use session::{
     attempt_count, persist_verdict, read_request, scratch_verdict_draft, scratch_verdict_file_name,
     AdjudicationJob, MAX_ADJUDICATION_ATTEMPTS,
 };
+pub(crate) use verdict_owners::split as split_owner_patches;
 
 /// Maximum evidence-loop rounds. After this, the stage escalates to
 /// `NeedsHumanReview` instead of looping forever.

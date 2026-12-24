@@ -102,6 +102,7 @@ fn dispute_request(stage_id: &str, session_id: &str) -> Request {
         field: crate::models::dispute::CriterionField::Acceptance,
         criterion_indices: vec![0],
         owner_stage: None,
+        more_owners: Vec::new(),
         reason: "criterion 41 contradicts its own data source".to_string(),
         evidence_commit: None,
         failure_output: None,
