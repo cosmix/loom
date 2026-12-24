@@ -365,10 +365,13 @@ jobs:
           # The repository has no go.sum to key a module cache on.
           cache: false
 
+      # Corretto on the macOS jobs: Temurin lookups need api.adoptium.net, which was
+      # taken offline during a security incident on 2026-12-24. Temurin can return
+      # once that API is back.
       - name: Set up Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "21"
 
       - name: Set up Gradle
@@ -585,10 +588,11 @@ jobs:
           # The repository has no go.sum to key a module cache on.
           cache: false
 
+      # Corretto for the reason given at this step in test-macos.
       - name: Set up Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "21"
 
       - name: Set up Gradle
