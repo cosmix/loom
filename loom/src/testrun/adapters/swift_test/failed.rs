@@ -33,14 +33,19 @@ fn all_finished(text: &str) -> bool {
     open.values().all(|&unended| unended <= 0)
 }
 
+/// Whether the output reports a crash or leaves an XCTest case or suite unended.
+pub(super) fn died(text: &str) -> bool {
+    CRASH.is_match(text) || !all_finished(text)
+}
+
 pub(super) fn failed_tests(out: &RunOutput<'_>, failed_count: Option<u64>) -> Option<Vec<String>> {
     let text = combined_output(out);
-    // The XCTest total does not count failures from Swift Testing.
+    // Only XCTest failure lines are extracted; Swift Testing failures cannot be named here.
     if SWIFT_TESTING_FAILURE.is_match(&text) {
         return None;
     }
     // Under `--parallel` a crashed process may leave only the error line.
-    if CRASH.is_match(&text) || !all_finished(&text) {
+    if died(&text) {
         return None;
     }
 
