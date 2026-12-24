@@ -13,7 +13,7 @@ use crate::git::runner::{run_git, run_git_checked, run_git_checked_bytes};
 use crate::models::worktree::Worktree;
 use crate::validation::validate_id;
 
-use super::checks::{is_valid_git_worktree, real_worktree_path};
+use super::checks::{ensure_denied_dir, is_valid_git_worktree, real_worktree_path};
 use super::parser::{parse_worktree_list, WorktreeInfo};
 use super::settings::{
     cleanup_worktree_settings, ensure_work_symlink, setup_claude_directory, setup_root_claude_md,
@@ -47,12 +47,9 @@ pub fn create_worktree(
     // Validate stage_id before using in paths
     validate_id(stage_id).context("Invalid stage ID for worktree")?;
 
+    ensure_denied_dir(&repo_root.join(".worktrees"))?;
     let worktree_path = real_worktree_path(stage_id, repo_root)?;
     let branch_name = branch_name_for_stage(stage_id);
-
-    // Ensure .worktrees directory exists
-    std::fs::create_dir_all(repo_root.join(".worktrees"))
-        .context("Failed to create .worktrees directory")?;
 
     // Check if worktree already exists
     if worktree_path.exists() {
@@ -269,8 +266,9 @@ pub fn list_worktrees(repo_root: &Path) -> Result<Vec<WorktreeInfo>> {
 ///
 /// If a valid worktree exists at .worktrees/{stage_id}/, reuses it.
 /// An unregistered directory is preserved unless it is empty.
-/// Otherwise, creates a new worktree. A `.worktrees` or stage entry that is
-/// not a real directory is refused ([`real_worktree_path`]).
+/// Otherwise, creates a new worktree. An empty `.worktrees` file is replaced
+/// by the directory (`ensure_denied_dir`); any other `.worktrees` or stage
+/// entry that is not a real directory is refused ([`real_worktree_path`]).
 ///
 /// A new worktree branches from `start_point` when given, else from
 /// `base_branch`, else from HEAD (see [`create_worktree`]).
@@ -285,6 +283,7 @@ pub fn get_or_create_worktree(
     // Validate stage_id before using in paths
     validate_id(stage_id).context("Invalid stage ID for worktree")?;
 
+    ensure_denied_dir(&repo_root.join(".worktrees"))?;
     let worktree_path = real_worktree_path(stage_id, repo_root)?;
     let branch_name = branch_name_for_stage(stage_id);
 

@@ -168,6 +168,7 @@ pub(super) fn clean_worktrees(repo_root: &Path) -> Result<(usize, usize)> {
     let worktrees_dir = repo_root.join(".worktrees");
 
     prune_stale_worktrees(repo_root);
+    crate::git::worktree::remove_sandbox_placeholder(&worktrees_dir)?;
 
     if !worktrees_dir.exists() {
         println!("  {} No {} directory", "─".dimmed(), ".worktrees/".dimmed());

@@ -269,6 +269,47 @@ fn an_absent_modules_directory_is_created_then_denied() {
     assert!(denies_dir(&denies, &modules), "{denies:?}");
 }
 
+/// The sandbox leaves an empty file on the host for a denied path that is
+/// absent, and no stage worktree can be created beneath a `.worktrees` file.
+#[test]
+fn a_checkout_session_finds_every_directory_it_is_denied() {
+    for placeholder in [false, true] {
+        let repo = crate::test_git::TestRepo::builder().create();
+        let dirs = [".worktrees", ".claude"].map(|name| repo.path().join(name));
+        for dir in &dirs {
+            assert!(!dir.exists());
+            if placeholder {
+                std::fs::write(dir, "").unwrap();
+            }
+        }
+
+        let denies = repo_denies(repo.path(), None).unwrap();
+
+        for dir in &dirs {
+            assert!(
+                dir.is_dir(),
+                "{} (placeholder: {placeholder})",
+                dir.display()
+            );
+            assert!(denies_dir(&denies, dir), "{denies:?}");
+        }
+    }
+}
+
+#[test]
+fn a_checkout_session_keeps_a_file_with_content_and_a_linked_directory() {
+    let repo = crate::test_git::TestRepo::builder().create();
+    let target = TempDir::new().unwrap();
+    let (worktrees, claude) = (repo.path().join(".worktrees"), repo.path().join(".claude"));
+    std::fs::write(&worktrees, "a file").unwrap();
+    std::os::unix::fs::symlink(target.path(), &claude).unwrap();
+
+    repo_denies(repo.path(), None).unwrap();
+
+    assert_eq!(std::fs::read_to_string(&worktrees).unwrap(), "a file");
+    assert_eq!(std::fs::read_link(&claude).unwrap(), target.path());
+}
+
 #[test]
 fn a_symlinked_modules_directory_refuses_the_spawn() {
     let (_tmp, repo) = repo_with_two_worktrees();

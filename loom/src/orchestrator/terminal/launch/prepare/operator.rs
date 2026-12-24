@@ -163,7 +163,8 @@ fn prepare_confined(
     sign_in: &SignInEnv,
 ) -> Result<OperatorCapsule> {
     let work_dir = state_root(repo_root);
-    create_denied_dirs(repo_root, &work_dir)?;
+    std::fs::create_dir_all(&work_dir)
+        .with_context(|| format!("failed to create {}", work_dir.display()))?;
     let provider = provider_environment(&source);
     let session_id = Session::new_knowledge(STAGE_ID).id;
     let scratch_dir = host.prepare_scratch(&session_id)?;
@@ -198,17 +199,6 @@ fn prepare_confined(
             Err(error)
         }
     }
-}
-
-/// Create the directories the capsule denies writing: a deny on an absent path
-/// leaves a placeholder on the host.
-fn create_denied_dirs(repo_root: &Path, work_dir: &Path) -> Result<()> {
-    let (worktrees, claude) = (repo_root.join(".worktrees"), repo_root.join(".claude"));
-    for dir in [work_dir, &worktrees, &claude] {
-        std::fs::create_dir_all(dir)
-            .with_context(|| format!("failed to create {}", dir.display()))?;
-    }
-    Ok(())
 }
 
 fn knowledge_stage() -> Stage {

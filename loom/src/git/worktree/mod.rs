@@ -39,6 +39,7 @@ pub use checks::{
     check_git_available, check_worktree_support, get_worktree_path, is_valid_git_worktree,
     real_worktree_path, stage_worktree_path, worktree_exists,
 };
+pub(crate) use checks::{ensure_denied_dir, remove_sandbox_placeholder};
 pub use config_worktree::{partition_admin_dirs, worktree_admin_dirs, AdminDirs};
 pub use discovery::{
     extract_stage_id_from_path, extract_worktree_stage_id, find_worktree_by_prefix,

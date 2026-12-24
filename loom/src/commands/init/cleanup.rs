@@ -119,6 +119,7 @@ pub fn remove_work_directory_on_failure(repo_root: &Path) {
 /// Remove existing loom worktrees and the .worktrees/ directory
 pub fn cleanup_worktrees_directory(repo_root: &Path) -> Result<()> {
     let worktrees_dir = repo_root.join(".worktrees");
+    crate::git::worktree::remove_sandbox_placeholder(&worktrees_dir)?;
 
     if !worktrees_dir.exists() {
         return Ok(());
@@ -186,6 +187,17 @@ mod archive_tests {
             fs::read_to_string(archive.path().join("memory/stage.md")).unwrap(),
             "journal"
         );
+    }
+
+    #[test]
+    fn cleanup_worktrees_directory_removes_an_empty_file() {
+        let temp = TempDir::new().unwrap();
+        let worktrees = temp.path().join(".worktrees");
+        fs::write(&worktrees, "").unwrap();
+
+        cleanup_worktrees_directory(temp.path()).unwrap();
+
+        assert!(worktrees.symlink_metadata().is_err());
     }
 
     #[test]

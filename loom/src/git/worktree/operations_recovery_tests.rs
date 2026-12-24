@@ -142,6 +142,22 @@ fn a_worktrees_entry_that_is_not_a_real_directory_is_refused() {
     }
 }
 
+/// An empty `.worktrees` file is what a session's sandbox leaves for a denied
+/// path that was absent. It holds nothing, so the stage starts over it.
+#[test]
+#[serial]
+fn an_empty_worktrees_file_is_replaced_by_the_directory() {
+    let _home = ScratchHome::set();
+    for create in [get_or_create_worktree, create_worktree] {
+        let repo = repo();
+        std::fs::write(repo.path().join(".worktrees"), "").unwrap();
+
+        let created = create("s", repo.path(), None, None).unwrap();
+
+        assert!(created.path.join(".git").is_file());
+    }
+}
+
 /// The main checkout is itself a listed git worktree, so a link to it at the
 /// stage's own path would pass for a registered one.
 #[test]

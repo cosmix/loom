@@ -99,6 +99,39 @@ pub fn real_worktree_path(stage_id: &str, repo_root: &Path) -> Result<std::path:
     Ok(get_worktree_path(stage_id, repo_root))
 }
 
+/// Create the directory `path` when nothing is there, replacing a sandbox
+/// placeholder ([`remove_sandbox_placeholder`]). Any other entry is left as it
+/// is, a link included, for the caller to judge.
+///
+/// A path a session is denied to write has to exist when the session starts:
+/// the sandbox leaves an empty file on the host where a denied path was absent.
+pub(crate) fn ensure_denied_dir(path: &Path) -> Result<()> {
+    remove_sandbox_placeholder(path)?;
+    match std::fs::create_dir(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+            Err(error).with_context(|| format!("cannot create {}", path.display()))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Remove `path` when it is an empty regular file, which is what a session's
+/// sandbox leaves where loom needs a directory. A file with content is kept.
+pub(crate) fn remove_sandbox_placeholder(path: &Path) -> Result<()> {
+    let empty_file = path
+        .symlink_metadata()
+        .is_ok_and(|meta| meta.is_file() && meta.len() == 0);
+    if !empty_file {
+        return Ok(());
+    }
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            Err(error).with_context(|| format!("cannot remove the empty file {}", path.display()))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Refuse `<parent>/<name>` when it exists and is not a real directory of
 /// exactly that name. The canonical comparison also refuses another spelling
 /// on a file system that ignores case (`.Worktrees`).

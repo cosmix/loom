@@ -17,7 +17,7 @@ mod ref_store;
 use ref_store::deny_reflogs_and_packed_refs;
 
 use super::{home_surfaces, push_unique, surface_path, GLOB_CHARS};
-use crate::git::worktree::partition_admin_dirs;
+use crate::git::worktree::{ensure_denied_dir, partition_admin_dirs};
 
 /// Where a session runs, and what else its capsule denies.
 pub(crate) struct DenyInputs<'a> {
@@ -54,7 +54,7 @@ pub(crate) struct SessionDenies {
 /// directories of the worktrees that exist now
 /// ([`deny_worktree_admin_dirs`]), and by location the worktree's own
 /// `.loom` and `.claude`, or from the checkout its `.worktrees` and
-/// `.claude`.
+/// `.claude`, each created first when absent.
 ///
 /// An `executable_dirs` entry that is an ancestor of, or equal to, the
 /// repository root, the stage worktree, or any other session-writable root
@@ -91,7 +91,11 @@ pub(crate) fn session_denies(inputs: &DenyInputs<'_>) -> Result<SessionDenies> {
         }
         None => {
             for dir in [".worktrees", ".claude"] {
-                denies.absolute(&repo.join(dir), true)?;
+                let path = repo.join(dir);
+                if repo.is_dir() {
+                    ensure_denied_dir(&path)?;
+                }
+                denies.absolute(&path, true)?;
                 denies.relative(dir);
             }
         }

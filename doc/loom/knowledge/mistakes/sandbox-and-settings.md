@@ -388,3 +388,13 @@ commands (e.g. `loom map`'s overlay). See `concerns/sandbox-and-confinement-gaps
 **Why:** the metaplan is untracked prose written at an earlier commit; each claim was a reading of code that later changed.
 
 **Prevention:** a stage keeps a "Deviations from the metaplan (the tree wins)" list and re-verifies each code-grounded claim at run time. The ref-denies reason that survives is "nobody measured a `refs/` deny under the current grant" ([Agent Rule-Bending Hardening](../concerns/agent-rule-bending-hardening.md), G2). **Fix:** `mandatory_deny_read(codex_licensed)` replaced the alias.
+
+## A Denied Absent .worktrees Became a File and Blocked Every Worktree Stage
+
+**What happened:** in a project running loom 2.0.3, a session in the main checkout (reported as knowledge-bootstrap) left an empty `.worktrees` file on the host. The first standard stage could not start, because loom needs a directory there.
+
+**Why:** `session_denies` denies a checkout session `.worktrees` and `.claude` whether or not they exist, and the sandbox puts an empty file on the host for a denied path that is absent. The same trap was already handled for `.git/modules` and `.git/logs`, and for `loom knowledge bootstrap` in its own launcher, but the shared function was left as it was. A repository on its first plan has no `.worktrees` yet, which loom's own checkout always has.
+
+**Prevention:** a deny on a directory loom needs later goes with creating it, in the function that emits the deny. When one launcher needs such a guard, check every other caller of the same deny list. Test capsules on a repository that has never run a plan.
+
+**Fix:** `ensure_denied_dir` (`git/worktree/checks.rs`) creates the directory and replaces an empty file; `session_denies`, `create_worktree` and `get_or_create_worktree` call it, and `loom clean` and `loom init --clean` remove an empty file. A file with content or a link is still refused.
