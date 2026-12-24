@@ -227,3 +227,75 @@ pub(super) fn repo_with_two_worktrees() -> (TempDir, PathBuf) {
     assert!(added.status.success(), "{added:?}");
     (tmp, repo)
 }
+
+/// The capsule denies of a session in `repo`, at `worktree` when given.
+fn repo_denies(repo: &Path, worktree: Option<&Path>) -> Result<SessionDenies> {
+    session_denies(&DenyInputs {
+        repo_root: repo,
+        state_root: &repo.join(".loom").join("work"),
+        worktree,
+        executable_dirs: &[],
+        writable_roots: &[],
+    })
+}
+
+/// Both layers deny the directory `path`.
+fn denies_dir(denies: &SessionDenies, path: &Path) -> bool {
+    let text = path.to_str().unwrap();
+    has(&denies.deny_write, text) && has(&denies.edit, &format!("Edit(/{text}/**)"))
+}
+
+#[test]
+fn worktree_and_checkout_sessions_cannot_write_submodule_configuration() {
+    let (_tmp, repo) = repo_with_two_worktrees();
+    let modules = repo.join(".git").join("modules");
+    let own = repo.join(".worktrees").join("s1");
+
+    for worktree in [Some(own.as_path()), None] {
+        let denies = repo_denies(&repo, worktree).unwrap();
+        assert!(denies_dir(&denies, &modules), "{worktree:?}: {denies:?}");
+    }
+}
+
+#[test]
+fn an_absent_modules_directory_is_created_then_denied() {
+    let (_tmp, repo) = repo_with_two_worktrees();
+    let modules = repo.join(".git").join("modules");
+    assert!(!modules.exists());
+
+    let denies = repo_denies(&repo, None).unwrap();
+
+    assert!(modules.is_dir(), "a deny must not name an absent path");
+    assert!(denies_dir(&denies, &modules), "{denies:?}");
+}
+
+#[test]
+fn a_symlinked_modules_directory_refuses_the_spawn() {
+    let (_tmp, repo) = repo_with_two_worktrees();
+    let target = TempDir::new().unwrap();
+    std::os::unix::fs::symlink(target.path(), repo.join(".git").join("modules")).unwrap();
+
+    let error = repo_denies(&repo, None).unwrap_err();
+
+    let message = format!("{error:#}");
+    assert!(message.contains("modules is a symbolic link"), "{message}");
+}
+
+#[test]
+fn a_worktree_session_keeps_its_own_submodule_directory_writable() {
+    let (_tmp, repo) = repo_with_two_worktrees();
+    let admin = repo.join(".git").join("worktrees").join("s1");
+    let own = admin.join("modules");
+    std::fs::create_dir(&own).unwrap();
+
+    let denies = repo_denies(&repo, Some(&repo.join(".worktrees").join("s1"))).unwrap();
+
+    for covering in [&admin, &own] {
+        let path = covering.to_str().unwrap();
+        assert!(!has(&denies.deny_write, path), "{denies:?}");
+        assert!(
+            !has(&denies.edit, &format!("Edit(/{path}/**)")),
+            "{denies:?}"
+        );
+    }
+}

@@ -12,8 +12,9 @@ use tempfile::TempDir;
 use super::helpers::init_test_repo;
 use super::helpers::test_support::git_repo::git;
 use super::knowledge_bootstrap_support::{
-    combined, core_util_files, leftover_briefs, numbered, receipt_ids, success, table_ids,
-    table_rows, Sandbox, COMPLETING_FAKE, EXIT_1, LOG_AND_EXIT, MARKER_THEN_EXIT,
+    combined, core_util_files, leftover_briefs, numbered, receipt_ids, skip_without_capsule,
+    success, table_ids, table_rows, Sandbox, COMPLETING_FAKE, EXIT_1, KEY_RECORDING_FAKE,
+    LOG_AND_EXIT, MARKER_THEN_EXIT,
 };
 
 const CORE_UTIL_IDS: [&str; 4] = [".", "src", "src/core", "src/util"];
@@ -39,6 +40,9 @@ fn structural_only_scaffolds_and_reports() {
 
 #[test]
 fn dry_run_prints_command_without_spawning() {
+    if skip_without_capsule("dry_run_prints_command_without_spawning") {
+        return;
+    }
     let sandbox = Sandbox::new(LOG_AND_EXIT);
     let repo = sandbox.fixture(&core_util_files());
     let stdout = success(&sandbox.bootstrap(repo.path(), &["--dry-run"]));
@@ -63,6 +67,9 @@ fn dry_run_prints_command_without_spawning() {
 
 #[test]
 fn session_completion_writes_receipt_and_refresh_is_idempotent() {
+    if skip_without_capsule("session_completion_writes_receipt_and_refresh_is_idempotent") {
+        return;
+    }
     let sandbox = Sandbox::new(COMPLETING_FAKE);
     let repo = sandbox.fixture(&core_util_files());
     success(&sandbox.bootstrap(repo.path(), &["--model", "sonnet", "--effort", "low"]));
@@ -108,6 +115,9 @@ fn session_completion_writes_receipt_and_refresh_is_idempotent() {
 
 #[test]
 fn exit_without_marker_writes_no_receipt() {
+    if skip_without_capsule("exit_without_marker_writes_no_receipt") {
+        return;
+    }
     let sandbox = Sandbox::new(LOG_AND_EXIT);
     let repo = init_test_repo();
     let text = success(&sandbox.bootstrap(repo.path(), &[]));
@@ -169,6 +179,9 @@ fn refuses_without_commits() {
 
 #[test]
 fn removal_only_refresh_briefs_removed_cluster() {
+    if skip_without_capsule("removal_only_refresh_briefs_removed_cluster") {
+        return;
+    }
     let sandbox = Sandbox::new(COMPLETING_FAKE);
     let mut files = numbered("a", "a", 0..20);
     files.extend(numbered("b", "b", 0..21));
@@ -195,6 +208,9 @@ fn removal_only_refresh_briefs_removed_cluster() {
 
 #[test]
 fn marker_then_exit_writes_receipt() {
+    if skip_without_capsule("marker_then_exit_writes_receipt") {
+        return;
+    }
     let sandbox = Sandbox::new(MARKER_THEN_EXIT);
     let repo = init_test_repo();
     success(&sandbox.bootstrap(repo.path(), &[]));
@@ -203,6 +219,9 @@ fn marker_then_exit_writes_receipt() {
 
 #[test]
 fn refresh_is_current_after_commit_and_in_clone() {
+    if skip_without_capsule("refresh_is_current_after_commit_and_in_clone") {
+        return;
+    }
     let sandbox = Sandbox::new(COMPLETING_FAKE);
     let repo = sandbox.fixture(&core_util_files());
     success(&sandbox.bootstrap(repo.path(), &[]));
@@ -219,4 +238,44 @@ fn refresh_is_current_after_commit_and_in_clone() {
     let stdout = success(&sandbox.bootstrap(&clone, &["--refresh"]));
     assert!(stdout.contains("knowledge is current"), "{stdout}");
     assert_eq!(sandbox.invocations(), 1);
+}
+
+#[test]
+fn an_unconfinable_claude_is_refused_and_leaves_no_brief() {
+    let sandbox = Sandbox::without_confinement_flags();
+    let repo = init_test_repo();
+    let output = sandbox.bootstrap(repo.path(), &[]);
+    let text = combined(&output);
+
+    assert!(!output.status.success(), "{text}");
+    let refusal = "bootstrap runs Claude only under a loom capsule; this host cannot supply one; \
+                   nothing was started (--structural-only runs without a model)";
+    assert!(text.contains(refusal), "{text}");
+    assert!(text.contains("required session isolation flags"), "{text}");
+    assert!(!sandbox.log_exists());
+    assert_eq!(leftover_briefs(repo.path()), 0);
+    assert!(receipt_ids(repo.path()).is_none());
+}
+
+#[test]
+fn an_api_key_alone_reaches_claude_and_stays_out_of_its_settings_and_argv() {
+    if skip_without_capsule(
+        "an_api_key_alone_reaches_claude_and_stays_out_of_its_settings_and_argv",
+    ) {
+        return;
+    }
+    let sandbox = Sandbox::new(KEY_RECORDING_FAKE);
+    let repo = init_test_repo();
+    let key = "invented-bootstrap-key";
+    let mut command = sandbox.command(repo.path(), &[]);
+    command.env("ANTHROPIC_API_KEY", key);
+    success(&sandbox.run(repo.path(), &mut command));
+
+    assert_eq!(sandbox.invocations(), 1);
+    assert_eq!(sandbox.recorded("key"), format!("{key}\nunset\n"));
+    let settings = sandbox.recorded("settings");
+    assert!(settings.contains("apiKeyHelper"), "{settings}");
+    assert!(!settings.contains(key), "{settings}");
+    let args = sandbox.recorded_args();
+    assert!(!args.iter().any(|arg| arg.contains(key)), "{args:?}");
 }

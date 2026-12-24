@@ -2,10 +2,14 @@
 //! `loom knowledge bootstrap` integration tests.
 //!
 //! Every command built here runs with git's global config and the XDG config
-//! home isolated, and with `PATH` limited to the fake's directory, the real
-//! git's directory, `/usr/bin` and `/bin`: `find_claude_path` falls back to
-//! `~/.claude/local/claude`, so a fake that is not found must never let a
-//! real, billed session start.
+//! home isolated, with a scratch `HOME` holding this build's hooks, without
+//! the test process's Anthropic and Claude Code variables, and with `PATH`
+//! limited to the fake's directory, the real git's directory, `/usr/bin` and
+//! `/bin`: `find_claude_path` falls back to `~/.claude/local/claude`, so a fake
+//! that is not found must never let a real, billed session start.
+//!
+//! A session starts with a cleared environment, so the paths a fake writes are
+//! part of its script.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -18,31 +22,63 @@ use super::helpers::test_support::git_repo::git;
 use super::helpers::{init_test_repo, loom_bin_path, loom_cmd};
 
 /// Logs its invocation and exits 0 without touching the marker.
-pub const LOG_AND_EXIT: &str = "#!/bin/sh\nprintf 'invoked\\n' >> \"$FAKE_LOG\"\nexit 0\n";
+pub const LOG_AND_EXIT: &str = "printf 'invoked\\n' >> \"$FAKE_LOG\"\nexit 0\n";
 
 /// Exits 1 without touching the marker.
-pub const EXIT_1: &str = "#!/bin/sh\nexit 1\n";
+pub const EXIT_1: &str = "exit 1\n";
 
 /// Touches the marker and exits at once: the marker-then-exit race.
-pub const MARKER_THEN_EXIT: &str =
-    "#!/bin/sh\ntouch \".loom/work/bootstrap/claude-$PPID.done\"\nexit 0\n";
+pub const MARKER_THEN_EXIT: &str = "touch_marker \"$@\"\nexit 0\n";
 
 /// Logs, records its argv, writes one entry into every tier-1 file, copies
-/// the brief when `FAKE_BRIEF` is set, touches the marker, then waits for
-/// loom's SIGTERM. `$PPID` is the loom process, so the marker path is exact
-/// and each run's headings are unique.
-pub const COMPLETING_FAKE: &str = r###"#!/bin/sh
-printf 'invoked\n' >> "$FAKE_LOG"
+/// the brief, touches the marker, then waits for loom's SIGTERM. `$PPID` is
+/// the loom process, so each run's headings are unique.
+pub const COMPLETING_FAKE: &str = r###"printf 'invoked\n' >> "$FAKE_LOG"
 printf '%s\n' "$@" > "$FAKE_ARGS"
 for f in architecture entry-points patterns conventions mistakes stack concerns; do
   "$LOOM_BIN" knowledge update "$f" "## Fake $f Entry $PPID" || exit 1
 done
-if [ -n "$FAKE_BRIEF" ]; then
-  cat ".loom/work/bootstrap/brief-$PPID.md" >> "$FAKE_BRIEF"
-fi
-touch ".loom/work/bootstrap/claude-$PPID.done"
+cat ".loom/work/bootstrap/brief-$PPID.md" >> "$FAKE_BRIEF"
+touch_marker "$@"
 exec sleep 30
 "###;
+
+/// Records its argv, the settings file named after `--settings` and the API key
+/// variables it was given, then touches the marker.
+pub const KEY_RECORDING_FAKE: &str = r###"printf 'invoked\n' >> "$FAKE_LOG"
+printf '%s\n' "$@" > "$FAKE_ARGS"
+cp "$2" "$FAKE_SETTINGS"
+printf '%s\n%s\n' "$LOOM_CLAUDE_API_KEY" "${ANTHROPIC_API_KEY-unset}" > "$FAKE_KEY"
+touch_marker "$@"
+exit 0
+"###;
+
+/// The flags the capsule probe looks for.
+const CONFINEMENT_HELP: &str = "--settings --setting-sources --strict-mcp-config";
+
+/// What every fake runs first. It answers the capability probe and the login
+/// probe, neither of which is a session, and defines `touch_marker`, which runs
+/// the marker command quoted in the appended system prompt.
+fn preamble(help: &str, aux: &Path) -> String {
+    let mut script = format!(
+        r###"#!/bin/sh
+case "$1" in
+  --help) printf '%s\n' '{help}'; exit 0 ;;
+  auth) printf '{{"loggedIn":false}}\n'; exit 1 ;;
+esac
+touch_marker() {{
+  marker_cmd=$(printf '%s\n' "$@" | sed -n 's/.*nothing after it: \(touch -- .*\)\. Do not run it earlier\..*/\1/p')
+  [ -n "$marker_cmd" ] || {{ echo "fake claude: no marker command in argv" >&2; exit 3; }}
+  eval "$marker_cmd"
+}}
+"###
+    );
+    for name in ["log", "args", "brief", "settings", "key"] {
+        let variable = format!("FAKE_{}", name.to_uppercase());
+        script.push_str(&format!("{variable}='{}'\n", aux.join(name).display()));
+    }
+    script
+}
 
 /// A fake `claude` plus the files it writes, all outside any fixture repo.
 pub struct Sandbox {
@@ -50,14 +86,31 @@ pub struct Sandbox {
 }
 
 impl Sandbox {
-    /// Install `script` as `claude` in a private bin directory.
-    pub fn new(script: &str) -> Self {
-        let aux = TempDir::new().expect("create sandbox dir");
-        fs::create_dir_all(aux.path().join("bin")).expect("create fake bin dir");
-        fs::create_dir_all(aux.path().join("xdg")).expect("create XDG config home");
-        let fake = aux.path().join("bin").join("claude");
-        fs::write(&fake, script).expect("write fake claude");
-        fs::set_permissions(fake, fs::Permissions::from_mode(0o755)).expect("chmod fake");
+    /// Install `body` as `claude` in a private bin directory.
+    pub fn new(body: &str) -> Self {
+        Self::install(CONFINEMENT_HELP, body)
+    }
+
+    /// A `claude` that lacks the flags loom confines a session with.
+    pub fn without_confinement_flags() -> Self {
+        Self::install("--model", LOG_AND_EXIT)
+    }
+
+    /// The directory is under the build's scratch directory: loom refuses a
+    /// session scratch root under `/tmp`, and `HOME` holds that root here.
+    fn install(help: &str, body: &str) -> Self {
+        let aux = tempfile::Builder::new()
+            .prefix("knowledge-bootstrap")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("create sandbox dir");
+        for dir in ["bin", "xdg", "home"] {
+            fs::create_dir(aux.path().join(dir)).expect("create sandbox subdir");
+        }
+        loom::fs::permissions::install_loom_hooks_to(&aux.path().join("home/.claude/hooks/loom"))
+            .expect("install hooks into the scratch home");
+        close_loom_binary_to_group();
+        let script = format!("{}{body}", preamble(help, aux.path()));
+        super::helpers::test_support::write_executable(&aux.path().join("bin/claude"), &script);
         Sandbox { aux }
     }
 
@@ -71,13 +124,19 @@ impl Sandbox {
             self.file("bin").display(),
             real_git_dir().display()
         );
+        for (name, _) in std::env::vars_os() {
+            let text = name.to_string_lossy();
+            if text.starts_with("ANTHROPIC_") || text.starts_with("CLAUDE_CODE_") {
+                command.env_remove(&name);
+            }
+        }
         command
             .env("PATH", path)
+            .env("HOME", self.file("home"))
+            .env_remove("CLAUDE_CONFIG_DIR")
+            .env_remove("XDG_RUNTIME_DIR")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("XDG_CONFIG_HOME", self.file("xdg"))
-            .env("FAKE_LOG", self.file("log"))
-            .env("FAKE_ARGS", self.file("args"))
-            .env("FAKE_BRIEF", self.file("brief"))
     }
 
     /// `loom knowledge bootstrap <args>` in `repo`, not yet run.
@@ -93,14 +152,17 @@ impl Sandbox {
     }
 
     pub fn bootstrap(&self, repo: &Path, args: &[&str]) -> Output {
+        self.run(repo, &mut self.command(repo, args))
+    }
+
+    /// Run `command`, built by [`Sandbox::command`], as `bootstrap` does.
+    pub fn run(&self, repo: &Path, command: &mut Command) -> Output {
         if repo.join(".git").exists()
             && !repo.join(".loom/work/main-checkout-identity.json").exists()
         {
             super::helpers::write_main_checkout_identity(repo, &repo.join(".loom/work"));
         }
-        self.command(repo, args)
-            .output()
-            .expect("run loom knowledge bootstrap")
+        command.output().expect("run loom knowledge bootstrap")
     }
 
     /// `init_test_repo()` plus `files`, each holding one small function,
@@ -130,15 +192,50 @@ impl Sandbox {
         self.file("log").exists()
     }
 
-    /// The argv the completing fake recorded, one line per `printf` line.
+    /// The argv a fake recorded, one line per `printf` line.
     pub fn recorded_args(&self) -> Vec<String> {
-        let args = fs::read_to_string(self.file("args")).expect("fake recorded its argv");
+        let args = self.recorded("args");
         args.lines().map(str::to_string).collect()
     }
 
     /// Every brief the completing fake copied.
     pub fn briefs(&self) -> String {
-        fs::read_to_string(self.file("brief")).expect("fake copied the brief")
+        self.recorded("brief")
+    }
+
+    /// The file a fake wrote under `name`.
+    pub fn recorded(&self, name: &str) -> String {
+        fs::read_to_string(self.file(name))
+            .unwrap_or_else(|error| panic!("the fake recorded no {name}: {error}"))
+    }
+}
+
+/// Skip on a host without the sandbox tools a capsule needs, looked up where
+/// the isolated `PATH` looks for them.
+pub fn skip_without_capsule(test: &str) -> bool {
+    let present = |tool: &str| {
+        ["/usr/bin", "/bin"]
+            .iter()
+            .any(|dir| Path::new(dir).join(tool).exists())
+    };
+    loom::process::sandbox_probe::skip_unless(
+        !cfg!(target_os = "linux") || (present("bwrap") && present("socat")),
+        test,
+        "bwrap or socat is missing, so no session capsule can be made",
+    )
+}
+
+/// Drop group and world write from the built binary, which a umask of 002
+/// leaves on it: loom refuses to confine a session with such a binary.
+fn close_loom_binary_to_group() {
+    let binary = loom_bin_path();
+    let mode = fs::metadata(binary)
+        .expect("stat the loom binary")
+        .permissions()
+        .mode();
+    if mode & 0o022 != 0 {
+        fs::set_permissions(binary, fs::Permissions::from_mode(mode & !0o022))
+            .expect("drop group and world write from the loom binary");
     }
 }
 

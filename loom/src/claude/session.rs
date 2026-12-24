@@ -7,6 +7,7 @@ mod bound;
 mod stall_tests;
 
 use anyhow::{Context, Result};
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
@@ -86,34 +87,36 @@ pub(crate) fn remove_if_exists(path: &Path) -> Result<()> {
     }
 }
 
-/// [`super::run_foreground`] once the configured `limit` has been read.
+/// [`super::run_foreground`], or with an `env` [`super::run_foreground_isolated`],
+/// once the configured `limit` has been read.
 pub(super) fn run_foreground_within(
     claude_path: &Path,
     cwd: &Path,
     args: &[String],
     marker: &Path,
+    env: Option<&[(OsString, OsString)]>,
     limit: Duration,
 ) -> Result<ClaudeOutcome> {
     let bound = StepBound::for_claude_session(limit, cwd);
-    run_foreground_with(claude_path, cwd, args, marker, &bound)
+    run_foreground_with(claude_path, cwd, args, marker, env, &bound)
 }
 
-/// [`super::run_foreground`] under an explicit `bound`.
+/// [`run_foreground_within`] under an explicit `bound`.
 fn run_foreground_with(
     claude_path: &Path,
     cwd: &Path,
     args: &[String],
     marker: &Path,
+    env: Option<&[(OsString, OsString)]>,
     bound: &StepBound,
 ) -> Result<ClaudeOutcome> {
-    // Clear any stale marker from a previous step before spawning. The
-    // marker's parent dir may not exist yet; this driver runs unsandboxed,
-    // so it can create it.
+    // Clear any stale marker from a previous step before spawning. Its parent
+    // may not exist yet; this driver runs unsandboxed, so it can create it.
     ensure_marker_dir(marker)?;
     remove_if_exists(marker)?;
 
     let spawned_at = SystemTime::now();
-    let mut child = spawn_foreground(claude_path, cwd, args)?;
+    let mut child = spawn_foreground(claude_path, cwd, args, env)?;
     let mut probe = bound.start(Instant::now(), spawned_at);
 
     let outcome = loop {
@@ -151,15 +154,28 @@ fn run_foreground_with(
 }
 
 /// Spawn the session with inherited stdio, `AGENT_TEAMS_ENV=1` and cwd `cwd`.
-fn spawn_foreground(claude_path: &Path, cwd: &Path, args: &[String]) -> Result<Child> {
+/// `env` replaces the whole environment; without one the session inherits
+/// loom's, plus the sign-in variables.
+fn spawn_foreground(
+    claude_path: &Path,
+    cwd: &Path,
+    args: &[String],
+    env: Option<&[(OsString, OsString)]>,
+) -> Result<Child> {
     let mut cmd = Command::new(claude_path);
     cmd.args(args);
+    match env {
+        Some(env) => {
+            cmd.env_clear()
+                .envs(env.iter().map(|(name, value)| (name, value)));
+        }
+        None => crate::process::sign_in::apply(&mut cmd),
+    }
     cmd.env(AGENT_TEAMS_ENV, "1");
     cmd.current_dir(cwd);
     cmd.stdin(Stdio::inherit());
     cmd.stdout(Stdio::inherit());
     cmd.stderr(Stdio::inherit());
-    crate::process::sign_in::apply(&mut cmd);
     crate::process::spawn_retrying_text_busy(&mut cmd).context("failed to spawn claude")
 }
 

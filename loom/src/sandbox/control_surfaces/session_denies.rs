@@ -136,8 +136,38 @@ fn deny_git_controls(denies: &mut SessionDenies, inputs: &DenyInputs<'_>) -> Res
     denies.absolute(&git_control.join("hooks"), true)?;
     denies.absolute(&git_control.join("config"), false)?;
     denies.absolute(&git_control.join("config.worktree"), false)?;
+    deny_modules_dir(denies, git_control)?;
     deny_reflogs_and_packed_refs(denies, git_control, inputs.worktree)?;
     deny_worktree_admin_dirs(denies, repo, git_control, inputs.worktree, linked_checkout)
+}
+
+/// Deny `<common dir>/modules`, where git keeps each submodule's configuration:
+/// a command named there runs at the operator's next `git status`.
+///
+/// An absent directory is created first. Denying an absent path leaves a
+/// placeholder file where git needs a directory, and skipping it lets the
+/// session create `modules/<name>/config` for a later submodule init to use.
+/// A linked worktree's own submodules live under `worktrees/<name>/modules`
+/// and stay writable.
+fn deny_modules_dir(denies: &mut SessionDenies, common: &Path) -> Result<()> {
+    if !common.is_dir() {
+        return Ok(());
+    }
+    let modules = common.join("modules");
+    if let Err(error) = std::fs::create_dir(&modules) {
+        if error.kind() != std::io::ErrorKind::AlreadyExists {
+            return Err(error).with_context(|| format!("cannot create {}", modules.display()));
+        }
+    }
+    let metadata = std::fs::symlink_metadata(&modules)
+        .with_context(|| format!("cannot inspect {}", modules.display()))?;
+    if metadata.is_symlink() {
+        bail!(
+            "cannot confine a session: {} is a symbolic link",
+            modules.display()
+        );
+    }
+    denies.absolute(&modules, true)
 }
 
 /// Deny the administrative directories `<common dir>/worktrees/<name>` by

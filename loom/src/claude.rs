@@ -1,6 +1,8 @@
 //! Shared Claude binary resolution and foreground-session driving.
 
+use crate::process::sign_in::{SESSION_KEY_ENV, SIGN_IN_ENV_NAMES};
 use anyhow::{bail, Result};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 pub mod auth;
@@ -31,7 +33,106 @@ pub(crate) fn run_foreground(
     marker: &Path,
 ) -> Result<ClaudeOutcome> {
     let limit = crate::pressure::models::step_timeout_for(cwd);
-    session::run_foreground_within(claude_path, cwd, args, marker, limit)
+    session::run_foreground_within(claude_path, cwd, args, marker, None, limit)
+}
+
+/// [`run_foreground`] with an environment of `env` and `AGENT_TEAMS_ENV=1`
+/// alone: nothing is inherited, and no sign-in variable is added, so `env`
+/// carries the ones the session signs in with.
+pub(crate) fn run_foreground_isolated(
+    claude_path: &Path,
+    cwd: &Path,
+    args: &[String],
+    marker: &Path,
+    env: &[(OsString, OsString)],
+) -> Result<ClaudeOutcome> {
+    let limit = crate::pressure::models::step_timeout_for(cwd);
+    session::run_foreground_within(claude_path, cwd, args, marker, Some(env), limit)
+}
+
+/// Prefixes of the variables that configure how `claude` signs in and reaches
+/// its provider: the Anthropic endpoint and models, the cloud providers, their
+/// proxies' authentication (`CLAUDE_CODE_SKIP_*_AUTH`) and client certificates.
+const PROVIDER_PREFIXES: [&str; 8] = [
+    "ANTHROPIC_",
+    "CLAUDE_CODE_USE_",
+    "CLAUDE_CODE_SKIP_",
+    "CLAUDE_CODE_CLIENT_",
+    "AWS_",
+    "GOOGLE_",
+    "AZURE_",
+    "VERTEX_REGION_",
+];
+
+/// Further variables of the same purpose, by exact name.
+const PROVIDER_NAMES: [&str; 19] = [
+    "CLOUD_ML_REGION",
+    "CLOUDSDK_CONFIG",
+    "GCLOUD_PROJECT",
+    CONFIG_DIR_ENV,
+    "NODE_EXTRA_CA_CERTS",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "NODE_TLS_REJECT_UNAUTHORIZED",
+    "NODE_USE_SYSTEM_CA",
+    "CLAUDE_CODE_CERT_STORE",
+    "CLAUDE_CODE_CUSTOM_OAUTH_URL",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "ALL_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "all_proxy",
+];
+
+/// The provider variables the agent's commands may read as well: locations,
+/// regions and TLS settings, besides `VERTEX_REGION_*`. Every other one is denied
+/// to them, a proxy included, since its URL can hold a password.
+const LOCATION_NAMES: [&str; 11] = [
+    "CLOUD_ML_REGION",
+    "CLOUDSDK_CONFIG",
+    CONFIG_DIR_ENV,
+    "NODE_EXTRA_CA_CERTS",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "NODE_TLS_REJECT_UNAUTHORIZED",
+    "NODE_USE_SYSTEM_CA",
+    "CLAUDE_CODE_CERT_STORE",
+    "AWS_REGION",
+    "AWS_DEFAULT_REGION",
+];
+
+/// Moves the `~/.claude` directory `claude` keeps its login and settings in.
+pub(crate) const CONFIG_DIR_ENV: &str = "CLAUDE_CONFIG_DIR";
+
+/// The non-empty provider variables in `source`, without the sign-in ones:
+/// `SignInEnv::session_pairs` decides which of those a session gets, and under
+/// which name.
+pub(crate) fn provider_environment(source: &[(OsString, OsString)]) -> Vec<(OsString, OsString)> {
+    source
+        .iter()
+        .filter(|(name, value)| !value.is_empty() && name.to_str().is_some_and(is_provider))
+        .cloned()
+        .collect()
+}
+
+/// A name that is no plain identifier, such as an exported shell function's,
+/// is never a provider variable: the deny list could not name it.
+fn is_provider(name: &str) -> bool {
+    let identifier = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let signs_in = name == SESSION_KEY_ENV || SIGN_IN_ENV_NAMES.contains(&name);
+    let listed = PROVIDER_NAMES.contains(&name)
+        || PROVIDER_PREFIXES
+            .iter()
+            .any(|prefix| name.starts_with(prefix));
+    identifier && !signs_in && listed
+}
+
+/// Whether the commands an agent runs may read the provider variable `name`.
+pub(crate) fn commands_may_read(name: &str) -> bool {
+    LOCATION_NAMES.contains(&name) || name.starts_with("VERTEX_REGION_")
 }
 
 /// Claude model aliases `loom pressure` accepts for its foreground steps,

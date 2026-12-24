@@ -1,5 +1,5 @@
 //! The no-progress bound of `run_foreground_with`, driven by `/bin/sh` as a
-//! fake Claude with short limits.
+//! fake Claude with short limits, and the environment of an isolated session.
 
 use super::bound::StepBound;
 use super::*;
@@ -70,6 +70,7 @@ impl Scratch {
             self.temp.path(),
             &args,
             &self.marker(),
+            None,
             bound,
         )
     }
@@ -243,4 +244,38 @@ fn a_transcript_older_than_the_spawn_is_not_progress() {
         .unwrap();
     let bound = scratch.bound(Some(scratch.tty()), PROBE);
     assert_stalled(scratch.run(SILENT, &bound));
+}
+
+#[test]
+#[serial_test::serial]
+fn an_isolated_session_sees_only_the_environment_it_is_given() {
+    let scratch = Scratch::new();
+    let seen = scratch.temp.path().join("env");
+    let args = [
+        "-c".to_owned(),
+        "/usr/bin/env > \"$0\"".to_owned(),
+        seen.to_string_lossy().into_owned(),
+    ];
+    let env = [(OsString::from("GIVEN"), OsString::from("yes"))];
+    let (shell, cwd) = (Path::new("/bin/sh"), scratch.temp.path());
+    let planted = std::env::var_os("GITHUB_TOKEN");
+    std::env::set_var("GITHUB_TOKEN", "planted-canary");
+    let isolated =
+        crate::claude::run_foreground_isolated(shell, cwd, &args, &scratch.marker(), &env);
+    let isolated_env = std::fs::read_to_string(&seen);
+    let inheriting = crate::claude::run_foreground(shell, cwd, &args, &scratch.marker());
+    match planted {
+        Some(value) => std::env::set_var("GITHUB_TOKEN", value),
+        None => std::env::remove_var("GITHUB_TOKEN"),
+    }
+
+    assert_exited_zero(isolated);
+    let isolated_env = isolated_env.unwrap();
+    assert!(!isolated_env.contains("GITHUB_TOKEN"), "{isolated_env}");
+    assert!(isolated_env.contains("GIVEN=yes"), "{isolated_env}");
+    let teams = format!("{AGENT_TEAMS_ENV}=1");
+    assert!(isolated_env.contains(&teams), "{isolated_env}");
+    assert_exited_zero(inheriting);
+    let inherited = std::fs::read_to_string(&seen).unwrap();
+    assert!(inherited.contains("GITHUB_TOKEN=planted-canary"));
 }

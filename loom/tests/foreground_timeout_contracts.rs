@@ -112,15 +112,20 @@ eval "$marker_cmd"
 exec sleep 60
 "#;
 
-/// Scratch directories outside the repository: the fake's bin, an empty HOME, an empty
-/// CODEX_HOME, a LOOM_HOME with the update check off, and the run's output files.
+/// Scratch directories outside the repository: the fake's bin, a HOME holding this build's
+/// hooks, an empty CODEX_HOME, a LOOM_HOME with the update check off, and the run's output
+/// files. They live under the build's scratch directory because loom refuses a session
+/// scratch root under `/tmp`.
 struct Host {
     aux: TempDir,
 }
 
 impl Host {
     fn new(claude_script: &str) -> Host {
-        let aux = TempDir::new().expect("create aux dir");
+        let aux = tempfile::Builder::new()
+            .prefix("foreground-timeout")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("create aux dir");
         for dir in ["bin", "home", "codex-home", "loom-home", "out"] {
             fs::create_dir_all(aux.path().join(dir)).expect("create aux subdir");
         }
@@ -129,8 +134,27 @@ impl Host {
             "[update]\ncheck = false\n",
         )
         .expect("write scratch user config");
-        test_support::write_executable(&aux.path().join("bin/claude"), claude_script);
-        Host { aux }
+        loom::fs::permissions::install_loom_hooks_to(&aux.path().join("home/.claude/hooks/loom"))
+            .expect("install hooks into the scratch home");
+        close_loom_binary_to_group();
+        let host = Host { aux };
+        let script = host.fake_claude(claude_script);
+        test_support::write_executable(&host.path("bin/claude"), &script);
+        host
+    }
+
+    /// `body` behind an answer to the capability probe, which names the flags loom confines
+    /// a session with. The pid path is part of the script: a confined launch clears the
+    /// environment.
+    fn fake_claude(&self, body: &str) -> String {
+        let preamble = format!(
+            "#!/bin/sh\n\
+             if [ \"$1\" = \"--help\" ]; then\n  \
+             echo '--settings --setting-sources --strict-mcp-config'\n  exit 0\nfi\n\
+             FAKE_PID='{}'\n",
+            self.pid_file().display()
+        );
+        body.replacen("#!/bin/sh\n", &preamble, 1)
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -149,6 +173,12 @@ impl Host {
     fn loom(&self, root: &Path, args: &[&str]) -> Command {
         let mut command = test_support::loom_command();
         isolate(&mut command);
+        for (name, _) in std::env::vars_os() {
+            let text = name.to_string_lossy();
+            if text.starts_with("ANTHROPIC_") || text.starts_with("CLAUDE_CODE_") {
+                command.env_remove(&name);
+            }
+        }
         let path = format!(
             "{}:{}:/usr/bin:/bin",
             self.path("bin").display(),
@@ -161,8 +191,8 @@ impl Host {
             .env("HOME", self.home())
             .env("CODEX_HOME", self.path("codex-home"))
             .env("LOOM_HOME", self.path("loom-home"))
-            .env("FAKE_PID", self.pid_file())
             .env_remove("CLAUDE_CONFIG_DIR")
+            .env_remove("XDG_RUNTIME_DIR")
             .stdin(Stdio::null());
         command
     }
@@ -210,6 +240,35 @@ fn run_bounded(mut command: Command, out: &Path, deadline: Duration) -> Finished
         stdout: fs::read_to_string(&stdout).unwrap_or_default(),
         stderr: fs::read_to_string(&stderr).unwrap_or_default(),
     }
+}
+
+/// Drop group and world write from the built binary, which a umask of 002 leaves on it: loom
+/// refuses to confine a session with such a binary.
+fn close_loom_binary_to_group() {
+    let command = test_support::loom_command();
+    let binary = Path::new(command.get_program());
+    let mode = fs::metadata(binary)
+        .expect("stat the loom binary")
+        .permissions()
+        .mode();
+    if mode & 0o022 != 0 {
+        fs::set_permissions(binary, fs::Permissions::from_mode(mode & !0o022))
+            .expect("drop group and world write from the loom binary");
+    }
+}
+
+/// Skip on a host without the sandbox tools a session capsule needs.
+fn skip_without_capsule(test_name: &str) -> bool {
+    let present = |tool: &str| {
+        ["/usr/bin", "/bin"]
+            .iter()
+            .any(|dir| Path::new(dir).join(tool).exists())
+    };
+    loom::process::sandbox_probe::skip_unless(
+        !cfg!(target_os = "linux") || (present("bwrap") && present("socat")),
+        test_name,
+        "bwrap or socat is missing, so no session capsule can be made",
+    )
 }
 
 /// The directory of the first executable `git` on the test process's PATH.
@@ -392,6 +451,9 @@ fn files_named(dir: &Path, wanted: &dyn Fn(&str) -> bool) -> Vec<PathBuf> {
 
 #[test]
 fn a_silent_bootstrap_session_is_stopped_without_a_receipt() {
+    if skip_without_capsule("a_silent_bootstrap_session_is_stopped_without_a_receipt") {
+        return;
+    }
     let host = Host::new(SILENT_CLAUDE);
     let reaper = Reaper(host.pid_file());
     let repo = bootstrap_repo();

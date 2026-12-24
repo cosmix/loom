@@ -140,20 +140,42 @@ where
 pub fn session_sign_in() -> SignInEnv {
     static SESSION: OnceLock<SignInEnv> = OnceLock::new();
     SESSION
-        .get_or_init(|| session_sign_in_from(sign_in::current(), probe_without_sign_in))
+        .get_or_init(|| session_sign_in_from(sign_in::current(), || probe_without_sign_in(None)))
         .clone()
 }
 
+/// [`session_sign_in`] for a session whose CLI keeps its login in `config_dir`.
+/// `None` is the default directory.
+pub(crate) fn sign_in_for_config_dir(config_dir: Option<&Path>) -> SignInEnv {
+    match config_dir {
+        None => session_sign_in(),
+        Some(dir) => session_sign_in_from(sign_in::current(), || probe_without_sign_in(Some(dir))),
+    }
+}
+
 /// The login verdict under the stage environment without any sign-in variable.
-fn probe_without_sign_in() -> AuthProbe {
+fn probe_without_sign_in(config_dir: Option<&Path>) -> AuthProbe {
     match super::find_claude_path() {
         Ok(path) => run_auth_status(
             &path,
-            Some(agent_session_environment_from(std::env::vars_os())),
+            Some(probe_environment(std::env::vars_os(), config_dir)),
             &SignInEnv::default(),
         ),
         Err(_) => AuthProbe::Unknown("claude binary not found".to_string()),
     }
+}
+
+/// The stage environment over `source`, plus `CLAUDE_CONFIG_DIR` for a
+/// `config_dir`: the login is looked for where the session will look.
+fn probe_environment(
+    source: impl IntoIterator<Item = (OsString, OsString)>,
+    config_dir: Option<&Path>,
+) -> Vec<(OsString, OsString)> {
+    let mut env = agent_session_environment_from(source);
+    if let Some(dir) = config_dir {
+        env.push((super::CONFIG_DIR_ENV.into(), dir.into()));
+    }
+    env
 }
 
 /// [`session_sign_in`] for the variables `held`, with `probe` telling whether
