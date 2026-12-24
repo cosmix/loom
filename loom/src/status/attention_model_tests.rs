@@ -185,7 +185,7 @@ fn skipped_cleanup_warning_requires_inspection_and_explicit_confirmation() {
 #[test]
 fn a_typed_merge_block_is_automatic_and_names_no_resolver() {
     let mut stage = make_stage_summary("blocked-stage", StageStatus::MergeBlocked);
-    stage.merge_block = Some("the target moved".to_string());
+    stage.merge_block = Some(crate::git::MergeBlock::TargetMoved.to_string());
 
     let entries = attention_entries(&[stage]);
 
@@ -194,10 +194,30 @@ fn a_typed_merge_block_is_automatic_and_names_no_resolver() {
         guidance(&entries[0]),
         (
             None,
-            Some("the target moved; loom retries the merge automatically once that changes"),
+            Some("the target branch moved while the merge was being prepared; it will be retried; loom retries the merge automatically once that changes"),
             true
         )
     );
+}
+
+#[test]
+fn overlap_block_requires_operator_and_names_the_path() {
+    let mut stage = make_stage_summary("blocked-stage", StageStatus::MergeBlocked);
+    stage.merge_block = Some(
+        crate::git::MergeBlock::UncommittedOverlap {
+            paths: vec!["a.rs".into()],
+        }
+        .to_string(),
+    );
+    stage.merge_block_needs_operator = true;
+
+    let entry = entry_for(stage);
+    let (_, note, automatic) = guidance(&entry);
+    assert!(!automatic);
+    assert!(note.unwrap().contains("a.rs"));
+    assert!(note
+        .unwrap()
+        .contains("clear that cause, and loom then retries the merge on its own"));
 }
 
 #[test]

@@ -173,6 +173,7 @@ impl Orchestrator {
             .blocked_merge_inputs
             .keys()
             .chain(self.refused_merge_attempts.keys())
+            .chain(self.held_merges.keys())
             .cloned()
             .collect();
         for stage_id in remembered {
@@ -182,6 +183,7 @@ impl Orchestrator {
             if left_blocked {
                 self.blocked_merge_inputs.remove(&stage_id);
                 self.refused_merge_attempts.remove(&stage_id);
+                self.held_merges.remove(&stage_id);
             }
         }
     }
@@ -274,3 +276,7 @@ mod tests;
 #[cfg(test)]
 #[path = "blocked_retry_failure_tests.rs"]
 mod failure_tests;
+
+#[cfg(test)]
+#[path = "held_notice_tests.rs"]
+mod held_notice_tests;

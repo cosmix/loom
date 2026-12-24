@@ -311,7 +311,10 @@ fn status_guidance(stage: &StageSummary) -> Option<(&'static str, Guidance)> {
         StageStatus::MergeConflict => ("MERGE CONFLICT", merge_guidance(stage)),
         StageStatus::CompletedWithFailures => ("ACCEPTANCE FAILED", retry_guidance(stage)),
         StageStatus::MergeBlocked => match stage.merge_block.as_deref() {
-            Some(sentence) => ("MERGE BLOCKED", merge_block_guidance(sentence)),
+            Some(sentence) => (
+                "MERGE BLOCKED",
+                merge_block_guidance(sentence, stage.merge_block_needs_operator),
+            ),
             None => ("MERGE ERROR", merge_guidance(stage)),
         },
         StageStatus::NeedsHumanReview => ("NEEDS REVIEW", Guidance::default()),

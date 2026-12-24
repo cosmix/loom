@@ -388,6 +388,20 @@ describe("snapshot schema", () => {
     expect(parse("scrollback").success).toBe(false);
   });
 
+  it("accepts a stage flagged as needing the operator and rejects a non-boolean flag", () => {
+    const withFlag = (value: unknown) => {
+      const raw = structuredClone(fixtureJson) as {
+        status: { stages: Array<Record<string, unknown>> };
+      };
+      raw.status.stages[0].merge_block_needs_operator = value;
+      return snapshotSchema.safeParse(raw);
+    };
+
+    const parsed = withFlag(true);
+    expect(parsed.success && parsed.data.status.stages[0].merge_block_needs_operator).toBe(true);
+    expect(withFlag("yes").success).toBe(false);
+  });
+
   it("requires every attention entry to carry its introduction and alternatives", () => {
     const withoutAlternatives = structuredClone(fixtureJson) as {
       attention: Array<Record<string, unknown>>;

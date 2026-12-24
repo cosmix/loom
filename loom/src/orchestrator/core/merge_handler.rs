@@ -11,6 +11,7 @@ use super::{clear_status_line, Orchestrator};
 mod auto_merge_dispatch;
 mod auto_merge_outcome;
 mod blocked_retry;
+mod held_notice;
 mod landing;
 mod leftover_sweep;
 mod merge_gate;
@@ -26,6 +27,7 @@ mod resolver_stop;
 mod review_route;
 mod spawn_failure;
 
+pub(super) use held_notice::HeldMerge;
 pub(super) use landing::Landing;
 use leftover_sweep::report_deferred_cleanup;
 use resolver_attempts::attempts_file;
@@ -230,6 +232,7 @@ impl Orchestrator {
             // A typed merge block needs no resolver: retry the merge itself.
             if stage.status == StageStatus::MergeBlocked && stage.merge.block.is_some() {
                 self.retry_blocked_merge(&stage);
+                self.notice_held_merge(&stage_id, std::time::Instant::now());
             } else if self.spawn_resolver_if_due(&stage) {
                 spawned += 1;
             }

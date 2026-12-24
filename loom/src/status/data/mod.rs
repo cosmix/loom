@@ -195,6 +195,9 @@ pub struct StageSummary {
     /// stage is `MergeBlocked`; the daemon retries it every tick
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merge_block: Option<String>,
+    /// Whether clearing the typed merge block requires operator action.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub merge_block_needs_operator: bool,
     /// Whether the stage is held
     pub held: bool,
     /// Current retry count

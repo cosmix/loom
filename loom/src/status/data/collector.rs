@@ -5,6 +5,7 @@ use std::fs;
 use crate::fs::stage_store::list_all_stages;
 use crate::fs::work_dir::{load_config, resolve_context_ceiling_tokens, WorkDir};
 use crate::git::merge::build_merge_report;
+use crate::git::MergeBlock;
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus, StageType, StatusBucket};
 use crate::orchestrator::coherence::{contract_writer_runs, executing_stage_incoherence};
@@ -17,7 +18,7 @@ use super::completion_view::collect_completion_view;
 use super::criteria_results::failing_criteria;
 use super::execution_models::execution_models_in;
 use super::heartbeat_facts::{heartbeat_facts, HeartbeatFacts};
-use super::merge_note::merge_block_text;
+use super::merge_note::shown_merge_block;
 use super::resolver::{merge_resolver_facts, speaking_for};
 use super::sanitize::{flow_is_fresh, neutralize, sanitize_stage_summary, sanitize_token_flow};
 use super::stopped::{blocked_acceptance, blocked_close_reason, terminal_history};
@@ -215,6 +216,7 @@ fn build_stage_summary(stage: &Stage, sessions: &[Session], work_dir: &WorkDir) 
     let (facts, now) = (session_facts(stage, sessions, work_dir), Utc::now());
     let (model, effort, execution_models, codex_jobs) = native_fields(stage, work_dir);
     let (history_session, history_kind) = terminal_history(stage, sessions, work_dir).unzip();
+    let block = shown_merge_block(stage, work_dir);
     StageSummary {
         id: stage.id.clone(),
         name: stage.name.clone(),
@@ -237,7 +239,8 @@ fn build_stage_summary(stage: &Stage, sessions: &[Session], work_dir: &WorkDir) 
         merged: stage.merged,
         merge_assumed: stage.merge_assumed,
         cleanup_warning: stage.cleanup_warning.clone(),
-        merge_block: merge_block_text(stage),
+        merge_block: block.as_ref().map(ToString::to_string),
+        merge_block_needs_operator: block.as_ref().is_some_and(MergeBlock::needs_operator),
         held: stage.held,
         retry_count: stage.retry_count,
         max_retries: stage.max_retries,
