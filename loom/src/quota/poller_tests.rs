@@ -390,3 +390,20 @@ fn recheck_is_throttled_and_an_unchanged_token_keeps_the_schedule() {
         panic!("lookup was not throttled")
     });
 }
+
+#[test]
+fn a_login_that_disappears_after_a_failed_poll_is_not_looked_up_again() {
+    let work = tempfile::tempdir().unwrap();
+    let now = Instant::now();
+    let mut state = ProviderState::new();
+    state.last_error = Some("login expired".into());
+    state.interval = MAX_BACKOFF;
+
+    forget_login(work.path(), &mut state);
+
+    let mut recheck_at = now;
+    recheck_token(&mut state, now, &mut recheck_at, || {
+        panic!("no failure is left to recover from")
+    });
+    assert_eq!(state.interval, POLL_INTERVAL);
+}
