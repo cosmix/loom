@@ -148,10 +148,6 @@ completion evidence, and both sides use the same constant.
   `PROBE_TIMEOUT`, 30 s, in `claude/auth.rs`) on the orchestrator poll thread. Several stages parked in
   one tick during a hung or offline `claude` could freeze it for N x 30 s. Probe once per tick, cache a
   failed probe, or use a shorter bound at that call site.
-- **`apiProvider` is ignored.** `parse_auth_status` reads `loggedIn` and `authMethod` only. If the CLI
-  reports `loggedIn: false` for Bedrock or Vertex users whose credentials come from settings, `loom run`
-  would refuse a working setup; `Unknown` when `apiProvider` is not first-party is the candidate
-  (CLI behaviour unverified).
 - **Routing is untested.** No test proves `announce_needs_human_review` routes the reason through
   `review_headline`: replacing `review_reason.map(review_headline)` with the raw reason passes every
   test and puts pane text back in `orchestrator.log` and the notification. Extracting a pure function
@@ -221,3 +217,11 @@ Open items left by the scheduler busy-status plan (`busy::while_busy`, the tick'
 ### Web Clock
 
 `web/src/lib/format.ts` computes busy elapsed time from the browser clock against the daemon's `started_at`, so a remote browser with clock skew misreports the ceiling tone; anchoring on the snapshot's `generated_at` would fix it. It truncates with `Math.floor`, matching Rust's `num_seconds`.
+
+## Bedrock, Vertex and Foundry Sign-In Through Environment Variables Does Not Reach Sessions
+
+Claude Code can sign in through a cloud provider chosen by environment variables: `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or `CLAUDE_CODE_USE_FOUNDRY`, with that provider's own region, project, resource and credential variables (`AWS_*`, `CLOUD_ML_REGION`, `ANTHROPIC_VERTEX_PROJECT_ID`, `ANTHROPIC_FOUNDRY_*`). `process/environment.rs::AGENT_SESSION_ENV_NAMES` lists none of them, and stage sessions, planner sessions and the login probe all run under that list. Someone whose only sign-in is through these variables gets a refusal from `loom run` (`commands/run/auth_preflight.rs`) and a read-only planner (`plan_server/prereq.rs`).
+
+Measured on Claude Code 2.1.357 with invented values: `claude auth status --json` reports `loggedIn: true` and `authMethod: third_party` for each of the three when it sees the variables, and also for Bedrock selected in the `env` block of a settings file. Sessions load the user's settings, so the `env` block of `~/.claude/settings.json` is the likely workaround. No stage has been run that way.
+
+A fix has to pass the variables to `claude` alone, keep the secret ones from the agent's commands with `sandbox.credentials.envVars`, and leave out names an ordinary build also reads (`AWS_PROFILE`, `GOOGLE_APPLICATION_CREDENTIALS`) unless a provider is selected. Credentials the provider's tools keep in files (`~/.aws`, `~/.config/gcloud`) are denied to the agent's commands and need a check that `claude` itself still reads them.

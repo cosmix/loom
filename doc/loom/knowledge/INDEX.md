@@ -286,7 +286,7 @@
 | [planner-ui-repair-followups](concerns/planner-ui-repair-followups.md) | UI | 215 |
 | [planning-document-model-followups](concerns/planning-document-model-followups.md) |  | 166 |
 | [planning-session-sandbox-limits](concerns/planning-session-sandbox-limits.md) |  | 242 |
-| [platform-and-commit-gaps](concerns/platform-and-commit-gaps.md) |  | 223 |
+| [platform-and-commit-gaps](concerns/platform-and-commit-gaps.md) |  | 227 |
 | [priority-fixes-review-suggestions](concerns/priority-fixes-review-suggestions.md) | Priority-fixes: open suggestions | 77 |
 | [rebuild-cleanup-followups](concerns/rebuild-cleanup-followups.md) | Cleanup leftovers | 50 |
 | [review-remediation-followups](concerns/review-remediation-followups.md) | Remediation: open findings | 111 |
