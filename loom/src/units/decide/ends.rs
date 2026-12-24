@@ -1,7 +1,8 @@
-use super::fill::{set_lane, EXCEPTION_AGENT, EXCEPTION_EFFORT, LEAD_AGENT};
+use super::fill::{set_lane, EXCEPTION_AGENT, LEAD_AGENT};
 use crate::models::stage::units::Lane;
 use crate::native_worker::model::{CancelRequest, NativeUnitState, Outcome, Ownership, Phase};
 use crate::units::bind::ClaudeEnd;
+use crate::units::efforts::LaneEfforts;
 use crate::units::lane;
 use crate::units::queue::{AttemptEnd, AttemptRecord, QueueEntry, UnitKind, UnitState, Verdict};
 use chrono::{DateTime, Utc};
@@ -199,6 +200,7 @@ pub fn escalate(
     escalation: Escalation,
     evidence: Option<String>,
     now: DateTime<Utc>,
+    efforts: &LaneEfforts,
 ) {
     entry
         .attempts
@@ -209,10 +211,10 @@ pub fn escalate(
             entry.verdict = Some(Verdict::Exhausted);
             return;
         }
-        Escalation::RungUp(lane) => set_lane(entry, lane),
-        Escalation::Exception => lead(entry, EXCEPTION_AGENT, EXCEPTION_EFFORT),
+        Escalation::RungUp(lane) => set_lane(entry, lane, efforts),
+        Escalation::Exception => lead(entry, EXCEPTION_AGENT, efforts.exception()),
         Escalation::Conflict { other_owns, .. } => {
-            lead(entry, LEAD_AGENT, lane::spec(Lane::Opus).effort);
+            lead(entry, LEAD_AGENT, efforts.lane(Lane::Opus, false));
             for path in other_owns {
                 if !entry.owns.contains(&path) {
                     entry.owns.push(path);

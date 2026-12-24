@@ -27,6 +27,7 @@ fn orders_stage() -> Stage {
         brief: BRIEF.into(),
         after: Vec::new(),
         lane: Lane::CodexSol,
+        effort: None,
         facts: Default::default(),
         check: Vec::new(),
         why: String::new(),

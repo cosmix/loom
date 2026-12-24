@@ -124,6 +124,7 @@ fn v2_stage(status: StageStatus, flavour: &Flavour) -> Stage {
         brief: "doc/plans/briefs/store.md".to_string(),
         after: Vec::new(),
         lane: Lane::Haiku,
+        effort: None,
         facts: UnitFacts::default(),
         check: vec![AcceptanceCriterion::Simple(flavour.check.to_string())],
         why: String::new(),

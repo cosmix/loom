@@ -22,7 +22,7 @@ const fixture = configResponseSchema.parse(fixtureJson);
 describe("sectionRows", () => {
   const sections = sectionRows(fixture.entries);
 
-  it("groups the fixture into eight sections in registry order", () => {
+  it("groups the fixture into ten sections in registry order", () => {
     expect(sections.map((s) => s.section)).toEqual([
       "update",
       "context",
@@ -31,6 +31,8 @@ describe("sectionRows", () => {
       "plan",
       "docs",
       "native",
+      "lanes",
+      "ask",
       "ceilings",
     ]);
   });
@@ -58,7 +60,7 @@ describe("sectionRows", () => {
     expect(pressure?.caption).toBe("who runs each step of loom pressure");
   });
 
-  it("pairs models into nine rows plus a single follow-up model row and a single standard reviewer row", () => {
+  it("pairs models into eleven rows, the follow-up and standard reviewers included", () => {
     const models = sections[3];
     expect(models?.rows).toHaveLength(11);
     expect(models?.rows.map((row) => rowLabel(row))).toEqual([
@@ -67,15 +69,14 @@ describe("sectionRows", () => {
       "knowledge_distill",
       "integration_verify",
       "code_reviewer",
-      "code_reviewer_followup_model",
+      "code_reviewer_followup",
       "contract_writer",
       "adjudication",
       "adjudication_edit",
       "merge",
-      "standard_code_reviewer_model",
+      "standard_code_reviewer",
     ]);
-    expect(models?.rows[5]?.kind).toBe("single");
-    expect(models?.rows[10]?.kind).toBe("single");
+    expect(models?.rows.every((row) => row.kind === "pair")).toBe(true);
     expect(models?.caption).toBe("model and effort for each kind of session a stage runs");
   });
 

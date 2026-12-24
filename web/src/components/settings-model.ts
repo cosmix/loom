@@ -160,6 +160,8 @@ export const SECTION_TITLES: Readonly<Record<string, string>> = {
   models: "stage sessions",
   plan: "planning sessions",
   ceilings: "run ceilings",
+  lanes: "unit workers",
+  ask: "loom ask",
 };
 
 export const SECTION_CAPTIONS: Readonly<Record<string, string>> = {
@@ -167,6 +169,8 @@ export const SECTION_CAPTIONS: Readonly<Record<string, string>> = {
   models: "model and effort for each kind of session a stage runs",
   plan: "model, effort and OS sandbox for loom plan's sessions",
   ceilings: "limits on what runs at once, and how long jobs waited for a slot",
+  lanes: "reasoning effort of each unit worker lane",
+  ask: "reasoning effort of each loom ask backend",
 };
 
 export const ROW_CAPTIONS: Readonly<Record<string, string>> = {
@@ -179,6 +183,8 @@ export const ROW_CAPTIONS: Readonly<Record<string, string>> = {
   "models.adjudication": "dispute adjudication",
   "models.adjudication_edit": "assertion-edit adjudication",
   "models.merge": "merge resolver",
+  "models.code_reviewer_followup": "loom-code-reviewer, after a well-formed round",
+  "models.standard_code_reviewer": "first review round of a standard stage",
   "plan.summary_backend": "summary and overview agent",
   "plan.summary_codex": "summaries and overviews, Codex",
   "plan.summary_codex_model": "summary and overview model, Codex",

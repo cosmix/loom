@@ -5,6 +5,7 @@ pub mod admission;
 pub mod attempt;
 pub mod bind;
 pub mod decide;
+pub mod efforts;
 pub mod lane;
 pub mod place;
 pub mod queue;

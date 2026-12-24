@@ -207,6 +207,7 @@ fn make_unit(id: &str, owns: &[&str]) -> UnitSpec {
         brief: format!("doc/plans/briefs/store/{id}.md"),
         after: Vec::new(),
         lane: Lane::Haiku,
+        effort: None,
         facts: UnitFacts::default(),
         check: Vec::new(),
         why: String::new(),
@@ -592,6 +593,27 @@ fn unit_ids_must_be_well_formed_and_unique_in_the_plan() {
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert_eq!(errors[0].stage_id.as_deref(), Some("second"));
         assert!(errors[0].message.contains("is also used by stage 'store'"));
+    }
+}
+
+#[test]
+fn a_unit_effort_must_be_one_its_lane_accepts() {
+    for (lane, good, bad) in [
+        (Lane::Opus, "max", "none"),
+        (Lane::CodexAstra, "xhigh", "max"),
+        (Lane::AgyCarbon, "high", "xhigh"),
+    ] {
+        let with = |effort: &str| {
+            plan_with(Flavour::Python, |m| {
+                m.loom.stages[1].implementers = Implementers::new(vec![lane.provider()]);
+                m.loom.stages[1].units[0].lane = lane;
+                m.loom.stages[1].units[0].effort = Some(effort.to_string());
+            })
+        };
+        assert!(errors_of(&with(good)).is_empty(), "{lane:?} {good}");
+        let errors = errors_of(&with(bad));
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].message.contains("accepts"), "{errors:?}");
     }
 }
 
@@ -992,4 +1014,27 @@ fn a_regenerated_directory_entry_in_owns_names_the_remedy() {
             "{message}"
         );
     }
+}
+
+#[test]
+fn a_unit_effort_that_queue_fill_would_drop_is_warned() {
+    let open_design = UnitFacts {
+        settled: false,
+        risk: RiskClass::OpenDesign,
+        ..UnitFacts::default()
+    };
+    let warnings = |lane: Lane, facts: UnitFacts| {
+        let plan = plan_with(ALL_FLAVOURS[0], |m| {
+            let unit = &mut m.loom.stages[1].units[0];
+            (unit.lane, unit.facts) = (lane, facts);
+            unit.why = "open design".to_string();
+            unit.effort = Some("low".to_string());
+        });
+        let all = lane_fact_warnings(&plan.loom.stages);
+        all.iter().filter(|w| w.contains("effort 'low'")).count()
+    };
+    assert_eq!(warnings(Lane::Sonnet, open_design), 1);
+    assert_eq!(warnings(Lane::CodexLuna, UnitFacts::default()), 1);
+    assert_eq!(warnings(Lane::Opus, open_design), 0);
+    assert_eq!(warnings(Lane::Sonnet, UnitFacts::default()), 0);
 }

@@ -8,6 +8,7 @@ fn an_unknown_codex_model_is_refused() {
         question: "q".into(),
         backend: Backend::Codex,
         model: Some("gpt-9-nova".into()),
+        effort: "low".into(),
         timeout: Duration::from_secs(1),
     };
 

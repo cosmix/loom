@@ -216,25 +216,28 @@ fn the_refusal_kinds_map_by_kind() {
     }
 }
 
+fn held_unit(id: &str) -> UnitSpec {
+    UnitSpec {
+        id: id.into(),
+        owns: vec![format!("{id}.rs")],
+        creates: Vec::new(),
+        changes: Vec::new(),
+        brief: "brief.md".into(),
+        after: Vec::new(),
+        lane: Lane::CodexTerra,
+        effort: None,
+        facts: Default::default(),
+        check: Vec::new(),
+        why: String::new(),
+    }
+}
+
 #[test]
 fn a_held_unit_is_named_and_an_absent_record_holds_nothing() {
     let fixture = Fixture::new(StageType::Standard, 2);
     let ports = LivePorts::new(&fixture.work_dir);
     let mut stage = fixture.load_stage();
-    stage.unit_record.units = ["held", "unrecorded"]
-        .map(|id| UnitSpec {
-            id: id.into(),
-            owns: vec![format!("{id}.rs")],
-            creates: Vec::new(),
-            changes: Vec::new(),
-            brief: "brief.md".into(),
-            after: Vec::new(),
-            lane: Lane::CodexTerra,
-            facts: Default::default(),
-            check: Vec::new(),
-            why: String::new(),
-        })
-        .into();
+    stage.unit_record.units = ["held", "unrecorded"].map(held_unit).into();
     update_stage(&stage.id, &fixture.work_dir, |record| {
         record.unit_record.units = stage.unit_record.units.clone();
         Ok(())

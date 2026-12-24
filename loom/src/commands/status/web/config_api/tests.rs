@@ -169,7 +169,7 @@ fn only_the_workspace_backed_keys_carry_a_project_scope() {
         let key = dashboard_keys().find(|key| key.name == entry.name).unwrap();
         let project = matches!(
             key.section,
-            "pressure" | "models" | "plan" | "docs" | "ceilings"
+            "pressure" | "models" | "plan" | "docs" | "ceilings" | "lanes" | "ask"
         ) || entry.name == "context.ceiling_tokens";
         let expected = if project {
             vec!["user".to_owned(), "project".to_owned()]
@@ -321,7 +321,7 @@ fn every_entry_reports_the_registrys_own_default() {
 }
 
 /// The project scope covers `context.ceiling_tokens`, plus every
-/// `[pressure]`/`[models]`/`[plan]`/`[docs]`/`[ceilings]` key.
+/// `[pressure]`/`[models]`/`[plan]`/`[docs]`/`[ceilings]`/`[lanes]`/`[ask]` key.
 /// The `[native]` keys have user scope only. The key-level set is derived from [`KEYS`]
 /// rather than typed out by hand, so this test keeps testing the right
 /// thing when another key is added.
@@ -331,7 +331,7 @@ fn project_scoped_covers_the_workspace_backed_keys() {
         .filter(|key| {
             matches!(
                 key.section,
-                "pressure" | "models" | "plan" | "docs" | "ceilings"
+                "pressure" | "models" | "plan" | "docs" | "ceilings" | "lanes" | "ask"
             )
         })
         .map(|key| key.name)

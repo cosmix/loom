@@ -95,18 +95,22 @@ fn writers(work: &Path) -> TreeWriters {
 }
 
 fn queued_writer(id: &str) -> QueueEntry {
-    entry_for(&UnitSpec {
-        id: id.into(),
-        owns: Vec::new(),
-        creates: Vec::new(),
-        changes: Vec::new(),
-        brief: "brief.md".into(),
-        after: Vec::new(),
-        lane: Lane::Haiku,
-        facts: Default::default(),
-        check: Vec::new(),
-        why: String::new(),
-    })
+    entry_for(
+        &UnitSpec {
+            id: id.into(),
+            owns: Vec::new(),
+            creates: Vec::new(),
+            changes: Vec::new(),
+            brief: "brief.md".into(),
+            after: Vec::new(),
+            lane: Lane::Haiku,
+            effort: None,
+            facts: Default::default(),
+            check: Vec::new(),
+            why: String::new(),
+        },
+        &Default::default(),
+    )
 }
 
 fn write_queue(work: &Path, units: Vec<QueueEntry>, drained: bool) {

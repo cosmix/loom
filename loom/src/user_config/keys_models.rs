@@ -72,6 +72,13 @@ pub const MODELS_KEYS: &[KeySpec] = &[
         help: "Model the loom-code-reviewer subagent runs on after a well-formed round",
     },
     KeySpec {
+        name: "models.code_reviewer_followup_effort",
+        section: "models",
+        field: "code_reviewer_followup_effort",
+        kind: ValueKind::Enum(crate::models::stage::ALLOWED_REASONING_EFFORTS),
+        help: "Reasoning effort of the loom-code-reviewer after a well-formed round; unset uses models.code_reviewer_effort",
+    },
+    KeySpec {
         name: "models.code_reviewer_effort",
         section: "models",
         field: "code_reviewer_effort",
@@ -140,5 +147,12 @@ pub const MODELS_KEYS: &[KeySpec] = &[
         field: "standard_code_reviewer_model",
         kind: ValueKind::Enum(crate::claude::CLAUDE_MODELS),
         help: "Model of the first review round in a standard stage; unset uses models.code_reviewer_model",
+    },
+    KeySpec {
+        name: "models.standard_code_reviewer_effort",
+        section: "models",
+        field: "standard_code_reviewer_effort",
+        kind: ValueKind::Enum(crate::models::stage::ALLOWED_REASONING_EFFORTS),
+        help: "Reasoning effort of the first review round in a standard stage; unset uses models.code_reviewer_effort",
     },
 ];

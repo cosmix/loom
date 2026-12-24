@@ -33,6 +33,7 @@ fn with_units(mut stage: StageDefinition, lanes: &[Lane]) -> StageDefinition {
         .enumerate()
         .map(|(index, &lane)| UnitSpec {
             lane,
+            effort: None,
             ..fixture_unit(&format!("{}-{index}", stage.id))
         })
         .collect();

@@ -34,7 +34,7 @@ loom_reviewer_model_override() {
 		if [[ "$have_model" != "$cfg_model" || (-n "$cfg_effort" && "$have_effort" != "$cfg_effort") ]]; then
 			fix="model: ${cfg_model}"
 			if [[ -n "$cfg_effort" ]]; then fix="${fix} and effort: ${cfg_effort}"; fi
-			LOOM_SPAWN_DENY="loom-code-reviewer runs on model ${cfg_model}${cfg_effort:+ at effort ${cfg_effort}} for this round (models.code_reviewer_* config); re-issue the spawn with ${fix}."
+			LOOM_SPAWN_DENY="loom-code-reviewer runs on model ${cfg_model}${cfg_effort:+ at effort ${cfg_effort}} for this round (models.code_reviewer_* config; the first round of a standard stage also reads models.standard_code_reviewer_model and models.standard_code_reviewer_effort); re-issue the spawn with ${fix}."
 			return 0
 		fi
 		LOOM_SPAWN_MODEL="$cfg_model"
@@ -46,7 +46,7 @@ loom_reviewer_model_override() {
 		loom_debug "spawn-guard: reviewer-model malformed output"
 	fi
 	[[ "$errfile" == /dev/null ]] || rm -f "$errfile"
-	LOOM_SPAWN_WARN_REVIEWER="loom hook reviewer-model failed${reason}; loom-code-reviewer runs the model the call names, else its frontmatter model. Check models.code_reviewer_model in ~/.loom/config.toml / .loom/work/config.toml"
+	LOOM_SPAWN_WARN_REVIEWER="loom hook reviewer-model failed${reason}; loom-code-reviewer runs the model the call names, else its frontmatter model. Check models.code_reviewer_model and, for a standard stage, models.standard_code_reviewer_model in ~/.loom/config.toml / .loom/work/config.toml"
 }
 
 # _loom_brief_json ENVELOPE MARKER - validates a `loom hook worker-brief` or

@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 use crate::models::stage::units::Lane;
 use crate::models::stage::Implementer;
 use crate::units::decide::fill::set_lane;
+use crate::units::efforts::LaneEfforts;
 use crate::units::queue::{QueueEntry, StartRefusal, UnitKind, UnitQueue, UnitState, Worker};
 use crate::units::waits::ShiftReason;
 
@@ -33,6 +34,7 @@ pub(super) fn record(
     queue: &mut UnitQueue,
     decisions: Vec<(String, Decision)>,
     now: DateTime<Utc>,
+    efforts: &LaneEfforts,
 ) -> Vec<Start> {
     let mut starts = Vec::new();
     for (unit_id, decision) in decisions {
@@ -49,7 +51,11 @@ pub(super) fn record(
             Decision::Admit { lane, shift } => {
                 let before = entry.clone();
                 if lane != entry.lane && entry.kind == UnitKind::Implement {
-                    set_lane(entry, lane);
+                    set_lane(entry, lane, efforts);
+                }
+                // The lane efforts may have changed since the entry was queued.
+                if let Some(effort) = efforts.for_entry(entry) {
+                    entry.effort = Some(effort.to_owned());
                 }
                 entry.refused = None;
                 entry.state = UnitState::Admitted;
@@ -66,6 +72,10 @@ pub(super) fn record(
     }
     starts
 }
+
+#[cfg(test)]
+#[path = "record_tests.rs"]
+mod tests;
 
 /// The start of an entry an earlier tick left `Admitted`.
 pub(super) fn unfinished(entry: &QueueEntry) -> Start {

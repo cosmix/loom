@@ -134,6 +134,7 @@ fn unit(id: &str, owns: &str, changes: &str, brief: &str, lane: Lane) -> UnitSpe
         brief: brief.to_string(),
         after: Vec::new(),
         lane,
+        effort: None,
         facts: UnitFacts::default(),
         check: Vec::new(),
         why: String::new(),

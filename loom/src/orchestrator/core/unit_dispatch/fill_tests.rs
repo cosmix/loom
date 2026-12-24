@@ -15,6 +15,7 @@ fn unit(id: &str, owns: &str) -> UnitSpec {
         brief: "brief.md".into(),
         after: Vec::new(),
         lane: Lane::CodexTerra,
+        effort: None,
         facts: Default::default(),
         check: Vec::new(),
         why: String::new(),

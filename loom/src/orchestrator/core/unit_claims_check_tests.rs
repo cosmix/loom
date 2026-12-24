@@ -48,6 +48,7 @@ fn unit(id: &str, owns: &str, changes: &str, brief: &str) -> UnitSpec {
         brief: brief.into(),
         after: Vec::new(),
         lane: Lane::CodexSol,
+        effort: None,
         facts: Default::default(),
         check: Vec::new(),
         why: String::new(),

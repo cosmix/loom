@@ -53,6 +53,7 @@ fn unit(id: &str, brief: &str, owns: &[&str]) -> UnitSpec {
         brief: brief.into(),
         after: vec![],
         lane: Lane::Haiku,
+        effort: None,
         facts: UnitFacts::default(),
         check: vec![],
         why: String::new(),

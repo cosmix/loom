@@ -15,9 +15,6 @@ use crate::agy::AGY_NOT_SIGNED_IN;
 use crate::pressure::agy_env;
 use crate::pressure::agy_review::AgySpawn;
 
-/// Reasoning effort of every agy answer; `loom ask` has no configuration key for it.
-pub(super) const ASK_AGY_EFFORT: &str = "low";
-
 /// How long a Ctrl-C waits for the boundary to be torn down.
 const STOP_WAIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
@@ -52,12 +49,18 @@ pub(super) fn reply(outcome: &PrintOutcome) -> Result<WorkerReply> {
     })
 }
 
-pub(super) fn ask(payload: String, model: &str, timeout: Duration) -> Result<WorkerReply> {
+pub(super) fn ask(
+    payload: String,
+    model: &str,
+    effort: &str,
+    timeout: Duration,
+) -> Result<WorkerReply> {
     ask_with(
         agy_env::agy_spawn(),
         &run::interrupted,
         payload,
         model,
+        effort,
         timeout,
     )
 }
@@ -79,6 +82,7 @@ pub(super) fn ask_with(
     interrupted: &dyn Fn() -> bool,
     payload: String,
     model: &str,
+    effort: &str,
     timeout: Duration,
 ) -> Result<WorkerReply> {
     if payload.len() > AGY_PROMPT_MAX_BYTES {
@@ -96,7 +100,7 @@ pub(super) fn ask_with(
     let request = PrintRequest {
         prompt: payload,
         model: model.to_owned(),
-        effort: ASK_AGY_EFFORT.to_owned(),
+        effort: effort.to_owned(),
         cwd,
         writable: false,
         extra_env: Vec::new(),

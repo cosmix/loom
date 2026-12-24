@@ -8,7 +8,9 @@ use crate::native_worker::admission::read_worktree_brief;
 
 use super::attempt::write_fix_brief;
 use super::decide::fill::set_lane;
+use super::efforts::LaneEfforts;
 use super::queue::{self, QueueEntry, UnitKind, UnitState, Verdict};
+use crate::fs::work_dir::load_lane_efforts;
 
 /// Most `--check` commands one fix request carries.
 pub const MAX_FIX_CHECKS: usize = 8;
@@ -90,7 +92,6 @@ pub fn request_unit(
     }
     let (_, bytes) =
         read_worktree_brief(work_dir, stage, &request.brief_path, &request.brief_sha256)?;
-
     queue::update(work_dir, stage_id, |queue| {
         let existing = queue.units.iter_mut().find(|entry| &entry.id == unit_id);
         let attempt = match existing.as_deref() {
@@ -98,7 +99,8 @@ pub fn request_unit(
             None => 1,
         };
         let brief = write_fix_brief(work_dir, stage_id, unit_id, &bytes)?;
-        let mut fix = fix_entry(request, brief.display().to_string(), attempt);
+        let efforts = load_lane_efforts(work_dir);
+        let mut fix = fix_entry(request, brief.display().to_string(), attempt, &efforts);
         if let Some(entry) = existing {
             fix.owns = std::mem::take(&mut entry.owns);
             fix.after = std::mem::take(&mut entry.after);
@@ -132,7 +134,12 @@ fn takeover_attempt(stage_id: &str, entry: &QueueEntry) -> anyhow::Result<u32> {
         .context("unit attempt overflow")
 }
 
-fn fix_entry(request: &FixRequest, brief: String, attempt: u32) -> QueueEntry {
+fn fix_entry(
+    request: &FixRequest,
+    brief: String,
+    attempt: u32,
+    efforts: &LaneEfforts,
+) -> QueueEntry {
     let lane = if request.mechanical {
         Lane::Haiku
     } else {
@@ -169,7 +176,7 @@ fn fix_entry(request: &FixRequest, brief: String, attempt: u32) -> QueueEntry {
         verdict: None,
         attempts: Vec::new(),
     };
-    set_lane(&mut entry, lane);
+    set_lane(&mut entry, lane, efforts);
     entry
 }
 

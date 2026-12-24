@@ -295,7 +295,7 @@ fn a_queued_unit_is_named_and_force_still_passes_the_refusal() {
     }))
     .unwrap();
     queue::update(work.path(), STAGE, |queue| {
-        queue.units.push(entry_for(&unit));
+        queue.units.push(entry_for(&unit, &Default::default()));
         Ok(())
     })
     .unwrap();

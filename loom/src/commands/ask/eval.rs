@@ -9,7 +9,7 @@ use std::time::Duration;
 use anyhow::{anyhow, ensure, Context, Result};
 use serde::Deserialize;
 
-use super::{ask_documents, payload, run, AskArgs, AskRequest, WorkerReply};
+use super::{ask_documents, configured_ask_effort, payload, run, AskArgs, AskRequest, WorkerReply};
 use crate::context::untrusted::inline_safe;
 use crate::fs::safe_read::read_to_string_bounded;
 
@@ -73,6 +73,7 @@ pub(crate) fn run(project_root: &Path, args: &AskArgs) -> Result<i32> {
         question: String::new(),
         backend: args.backend,
         model: args.model.clone(),
+        effort: configured_ask_effort(project_root, args.backend),
         timeout: Duration::from_secs(args.timeout_secs),
     }
     .model()?;
@@ -115,6 +116,7 @@ fn run_case(
         question: case.question.clone(),
         backend: args.backend,
         model: args.model.clone(),
+        effort: configured_ask_effort(root, args.backend),
         timeout: Duration::from_secs(args.timeout_secs),
     };
     tally.record(case, ask_documents(&documents, &request), chars)

@@ -113,15 +113,11 @@ impl Workspace {
     fn project_value(&self, spec: &KeySpec) -> Option<Result<Option<ConfigValue>>> {
         let section = self.raw_section(spec.section);
         let value = resolve(spec, section);
-        if matches!(value, Some(Ok(None)))
-            && spec.name == "models.standard_code_reviewer_model"
-            && UserConfig::load()
-                .configured_standard_code_reviewer_model()
-                .is_none()
-        {
-            let parent =
-                super::keys::spec("models.code_reviewer_model").expect("registered model key");
-            return resolve(parent, section);
+        if matches!(value, Some(Ok(None))) {
+            if let Some(parent) = UserConfig::load().inherited_reviewer_key(spec.name) {
+                let parent = super::keys::spec(parent).expect("registered model key");
+                return resolve(parent, section);
+            }
         }
         value
     }
@@ -233,7 +229,9 @@ fn resolve(spec: &KeySpec, section: Option<&toml::Value>) -> Option<Result<Optio
         ),
         _ => match spec.section {
             "pressure" => Some(Ok(pressure_key(section, spec.field))),
-            "models" | "plan" | "docs" | "ceilings" => Some(Ok(section_key(section, spec))),
+            "models" | "plan" | "docs" | "ceilings" | "lanes" | "ask" => {
+                Some(Ok(section_key(section, spec)))
+            }
             _ => None,
         },
     }
@@ -291,9 +289,9 @@ fn section_readable(section: &toml::Value, name: &str) -> bool {
     match name {
         "models" => section.clone().try_into::<ModelsConfig>().is_ok(),
         "plan" => section.clone().try_into::<PlanConfig>().is_ok(),
-        // `[docs]` and `[ceilings]` have no runtime section type: their
-        // readers inspect individual keys directly, so any table is readable.
-        "docs" | "ceilings" => section.is_table(),
+        // `[docs]`, `[ceilings]`, `[lanes]` and `[ask]` have no runtime section
+        // type: their readers inspect individual keys, so any table is readable.
+        "docs" | "ceilings" | "lanes" | "ask" => section.is_table(),
         _ => false,
     }
 }

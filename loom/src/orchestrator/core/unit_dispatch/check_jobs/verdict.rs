@@ -4,6 +4,7 @@ use anyhow::{Error, Result};
 
 use super::super::stage_pass::{next_brief, refuse};
 use super::CheckPass;
+use crate::fs::work_dir::load_lane_efforts;
 use crate::units::attempt::{
     self, CheckRun, CommandResult, Evidence, MAX_LOST_RUNS, MAX_VOID_CONFIRMATIONS,
 };
@@ -111,7 +112,8 @@ impl CheckPass<'_> {
         let entry = &mut queue.units[index];
         let evidence = self.evidence(entry, AttemptEnd::OwnFailure, summary, Some(output))?;
         let next = escalation(entry, conflict);
-        escalate(entry, next, Some(evidence), run.worker_ended_at);
+        let efforts = load_lane_efforts(self.work_dir);
+        escalate(entry, next, Some(evidence), run.worker_ended_at, &efforts);
         if entry.state == UnitState::Waiting {
             next_brief(
                 self.work_dir,

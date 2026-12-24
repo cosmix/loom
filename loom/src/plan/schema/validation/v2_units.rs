@@ -302,9 +302,25 @@ fn check_entry_overlaps(
     }
 }
 
+/// A unit's `effort` must be one its lane accepts.
+fn effort_problem(unit: &UnitSpec, messages: &mut Vec<String>) {
+    let Some(effort) = unit.effort.as_deref() else {
+        return;
+    };
+    let allowed = crate::units::lane::allowed_efforts(unit.lane);
+    if !allowed.contains(&effort) {
+        let (u, l, e) = (strip(&unit.id), unit.lane.as_str(), strip(effort));
+        messages.push(format!(
+            "unit '{u}' effort '{e}' is not one lane '{l}' accepts ({})",
+            allowed.join(", ")
+        ));
+    }
+}
+
 /// Check that every unit's lane provider is listed in the stage's `implementers`.
 fn lane_problems(stage: &StageDefinition, messages: &mut Vec<String>) {
     for unit in &stage.units {
+        effort_problem(unit, messages);
         let provider = unit.lane.provider();
         let listed = match provider {
             Implementer::Claude => stage.implementers.includes_claude(),

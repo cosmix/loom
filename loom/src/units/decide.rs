@@ -7,4 +7,6 @@ pub mod ready;
 pub mod reviews;
 
 #[cfg(test)]
+mod effort_tests;
+#[cfg(test)]
 mod ladder_contract_tests;

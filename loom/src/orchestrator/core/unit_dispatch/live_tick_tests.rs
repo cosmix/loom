@@ -206,6 +206,7 @@ fn unit(id: &str, lane: Lane, owns: &str) -> UnitSpec {
         brief: format!("{id}.md"),
         after: Vec::new(),
         lane,
+        effort: None,
         facts: Default::default(),
         check: Vec::new(),
         why: String::new(),

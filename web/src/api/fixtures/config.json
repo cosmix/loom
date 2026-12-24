@@ -501,6 +501,28 @@
       }
     },
     {
+      "name": "models.code_reviewer_followup_effort",
+      "help": "Reasoning effort of the loom-code-reviewer after a well-formed round; unset uses models.code_reviewer_effort",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "scopes": ["user", "project"],
+      "default": "high",
+      "user": {
+        "value": "high",
+        "set": false
+      },
+      "project": {
+        "value": "high",
+        "set": false
+      },
+      "effective": {
+        "value": "high",
+        "source": "default"
+      }
+    },
+    {
       "name": "models.code_reviewer_effort",
       "help": "Reasoning effort the loom-code-reviewer subagent runs at",
       "kind": {
@@ -717,6 +739,28 @@
       },
       "effective": {
         "value": "opus",
+        "source": "default"
+      }
+    },
+    {
+      "name": "models.standard_code_reviewer_effort",
+      "help": "Reasoning effort of the first review round in a standard stage; unset uses models.code_reviewer_effort",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "scopes": ["user", "project"],
+      "default": "high",
+      "user": {
+        "value": "high",
+        "set": false
+      },
+      "project": {
+        "value": "high",
+        "set": false
+      },
+      "effective": {
+        "value": "high",
         "source": "default"
       }
     },
@@ -1059,6 +1103,314 @@
       "project": null,
       "effective": {
         "value": true,
+        "source": "default"
+      }
+    },
+    {
+      "name": "lanes.haiku_effort",
+      "help": "Reasoning effort of a unit worker on the haiku lane; unset runs mechanical units at medium",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "scopes": ["user", "project"],
+      "default": "high",
+      "user": {
+        "value": "high",
+        "set": false
+      },
+      "project": {
+        "value": "high",
+        "set": false
+      },
+      "effective": {
+        "value": "high",
+        "source": "default"
+      }
+    },
+    {
+      "name": "lanes.sonnet_effort",
+      "help": "Reasoning effort of a unit worker on the sonnet lane",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "scopes": ["user", "project"],
+      "default": "medium",
+      "user": {
+        "value": "medium",
+        "set": false
+      },
+      "project": {
+        "value": "medium",
+        "set": false
+      },
+      "effective": {
+        "value": "medium",
+        "source": "default"
+      }
+    },
+    {
+      "name": "lanes.opus_effort",
+      "help": "Reasoning effort of a unit worker on the opus lane",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "scopes": ["user", "project"],
+      "default": "medium",
+      "user": {
+        "value": "medium",
+        "set": false
+      },
+      "project": {
+        "value": "medium",
+        "set": false
+      },
+      "effective": {
+        "value": "medium",
+        "source": "default"
+      }
+    },
+    {
+      "name": "lanes.codex_luna_effort",
+      "help": "Reasoning effort of a unit worker on the codex luna lane",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh"]
+      },
+      "scopes": ["user", "project"],
+      "default": "medium",
+      "user": {
+        "value": "medium",
+        "set": false
+      },
+      "project": {
+        "value": "medium",
+        "set": false
+      },
+      "effective": {
+        "value": "medium",
+        "source": "default"
+      }
+    },
+    {
+      "name": "lanes.codex_terra_effort",
+      "help": "Reasoning effort of a unit worker on the codex terra lane; unset runs mechanical units at medium",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh"]
+      },
+      "scopes": ["user", "project"],
+      "default": "high",
+      "user": {
+        "value": "high",
+        "set": false
+      },
+      "project": {
+        "value": "high",
+        "set": false
+      },
+      "effective": {
+        "value": "high",
+        "source": "default"
+      }
+    },
+    {
+      "name": "lanes.codex_sol_effort",
+      "help": "Reasoning effort of a unit worker on the codex sol lane",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh"]
+      },
+      "scopes": ["user", "project"],
+      "default": "high",
+      "user": {
+        "value": "high",
+        "set": false
+      },
+      "project": {
+        "value": "high",
+        "set": false
+      },
+      "effective": {
+        "value": "high",
+        "source": "default"
+      }
+    },
+    {
+      "name": "lanes.codex_astra_effort",
+      "help": "Reasoning effort of a unit worker on the codex astra lane",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh"]
+      },
+      "scopes": ["user", "project"],
+      "default": "high",
+      "user": {
+        "value": "high",
+        "set": false
+      },
+      "project": {
+        "value": "high",
+        "set": false
+      },
+      "effective": {
+        "value": "high",
+        "source": "default"
+      }
+    },
+    {
+      "name": "lanes.agy_helium_effort",
+      "help": "Reasoning effort of a unit worker on the agy helium lane; unset runs mechanical units at medium",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh"]
+      },
+      "scopes": ["user", "project"],
+      "default": "high",
+      "user": {
+        "value": "high",
+        "set": false
+      },
+      "project": {
+        "value": "high",
+        "set": false
+      },
+      "effective": {
+        "value": "high",
+        "source": "default"
+      }
+    },
+    {
+      "name": "lanes.agy_neon_effort",
+      "help": "Reasoning effort of a unit worker on the agy neon lane",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh"]
+      },
+      "scopes": ["user", "project"],
+      "default": "medium",
+      "user": {
+        "value": "medium",
+        "set": false
+      },
+      "project": {
+        "value": "medium",
+        "set": false
+      },
+      "effective": {
+        "value": "medium",
+        "source": "default"
+      }
+    },
+    {
+      "name": "lanes.agy_carbon_effort",
+      "help": "Reasoning effort of a unit worker on the agy carbon lane",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high"]
+      },
+      "scopes": ["user", "project"],
+      "default": "high",
+      "user": {
+        "value": "high",
+        "set": false
+      },
+      "project": {
+        "value": "high",
+        "set": false
+      },
+      "effective": {
+        "value": "high",
+        "source": "default"
+      }
+    },
+    {
+      "name": "lanes.exception_effort",
+      "help": "Reasoning effort of the exception agent that takes over a unit at the top of its ladder",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "scopes": ["user", "project"],
+      "default": "high",
+      "user": {
+        "value": "high",
+        "set": false
+      },
+      "project": {
+        "value": "high",
+        "set": false
+      },
+      "effective": {
+        "value": "high",
+        "source": "default"
+      }
+    },
+    {
+      "name": "ask.claude_effort",
+      "help": "Reasoning effort of loom ask on the claude backend; default passes no --effort",
+      "kind": {
+        "type": "enum",
+        "variants": ["default", "low", "medium", "high", "xhigh", "max"]
+      },
+      "scopes": ["user", "project"],
+      "default": "default",
+      "user": {
+        "value": "default",
+        "set": false
+      },
+      "project": {
+        "value": "default",
+        "set": false
+      },
+      "effective": {
+        "value": "default",
+        "source": "default"
+      }
+    },
+    {
+      "name": "ask.codex_effort",
+      "help": "Reasoning effort of loom ask on the codex backend",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh"]
+      },
+      "scopes": ["user", "project"],
+      "default": "low",
+      "user": {
+        "value": "low",
+        "set": false
+      },
+      "project": {
+        "value": "low",
+        "set": false
+      },
+      "effective": {
+        "value": "low",
+        "source": "default"
+      }
+    },
+    {
+      "name": "ask.agy_effort",
+      "help": "Reasoning effort of loom ask on the agy backend",
+      "kind": {
+        "type": "enum",
+        "variants": ["low", "medium", "high", "xhigh"]
+      },
+      "scopes": ["user", "project"],
+      "default": "low",
+      "user": {
+        "value": "low",
+        "set": false
+      },
+      "project": {
+        "value": "low",
+        "set": false
+      },
+      "effective": {
+        "value": "low",
         "source": "default"
       }
     },

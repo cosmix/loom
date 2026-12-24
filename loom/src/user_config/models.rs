@@ -4,9 +4,11 @@
 //! `[pressure]`; split out of `mod.rs` to keep that file under Rule 17's
 //! 400-line limit.
 
+use std::fmt::Write as _;
+
 use crate::models::stage::StageType;
 
-use super::{parse, ConfigValue, KeySpec, Origin, UserConfig};
+use super::{keys::KEYS, parse, ConfigValue, KeySpec, Origin, UserConfig};
 
 /// The `[models]` section as the file set it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -21,6 +23,7 @@ pub(super) struct ModelsSection {
     integration_verify_effort: Option<String>,
     code_reviewer_model: Option<String>,
     code_reviewer_followup_model: Option<String>,
+    code_reviewer_followup_effort: Option<String>,
     code_reviewer_effort: Option<String>,
     contract_writer_model: Option<String>,
     contract_writer_effort: Option<String>,
@@ -31,6 +34,7 @@ pub(super) struct ModelsSection {
     merge_model: Option<String>,
     merge_effort: Option<String>,
     standard_code_reviewer_model: Option<String>,
+    standard_code_reviewer_effort: Option<String>,
 }
 
 impl ModelsSection {
@@ -52,6 +56,7 @@ impl ModelsSection {
             integration_verify_effort: effort("integration_verify_effort"),
             code_reviewer_model: model("code_reviewer_model"),
             code_reviewer_followup_model: model("code_reviewer_followup_model"),
+            code_reviewer_followup_effort: effort("code_reviewer_followup_effort"),
             code_reviewer_effort: effort("code_reviewer_effort"),
             contract_writer_model: model("contract_writer_model"),
             contract_writer_effort: effort("contract_writer_effort"),
@@ -62,6 +67,7 @@ impl ModelsSection {
             merge_model: model("merge_model"),
             merge_effort: effort("merge_effort"),
             standard_code_reviewer_model: model("standard_code_reviewer_model"),
+            standard_code_reviewer_effort: effort("standard_code_reviewer_effort"),
         }
     }
 
@@ -128,6 +134,17 @@ impl UserConfig {
             .code_reviewer_effort
             .as_deref()
             .unwrap_or(crate::claude::DEFAULT_CODE_REVIEWER_EFFORT)
+    }
+
+    /// The follow-up reviewer effort the user file sets.
+    pub fn configured_code_reviewer_followup_effort(&self) -> Option<&str> {
+        self.models.code_reviewer_followup_effort.as_deref()
+    }
+
+    /// The follow-up reviewer effort; unset uses the reviewer effort.
+    pub fn code_reviewer_followup_effort(&self) -> &str {
+        self.configured_code_reviewer_followup_effort()
+            .unwrap_or_else(|| self.code_reviewer_effort())
     }
 
     /// The model the contract writer session runs on absent a project
@@ -200,6 +217,36 @@ impl UserConfig {
         self.models.standard_code_reviewer_model.as_deref()
     }
 
+    pub fn configured_standard_code_reviewer_effort(&self) -> Option<&str> {
+        self.models.standard_code_reviewer_effort.as_deref()
+    }
+
+    /// The first-round effort of a standard stage; unset uses the reviewer effort.
+    pub fn standard_code_reviewer_effort(&self) -> &str {
+        self.configured_standard_code_reviewer_effort()
+            .unwrap_or_else(|| self.code_reviewer_effort())
+    }
+
+    /// The key `name` inherits from while the user file leaves it unset.
+    pub(super) fn inherited_reviewer_key(&self, name: &str) -> Option<&'static str> {
+        let (set, parent) = match name {
+            "models.standard_code_reviewer_model" => (
+                self.configured_standard_code_reviewer_model(),
+                "models.code_reviewer_model",
+            ),
+            "models.standard_code_reviewer_effort" => (
+                self.configured_standard_code_reviewer_effort(),
+                "models.code_reviewer_effort",
+            ),
+            "models.code_reviewer_followup_effort" => (
+                self.configured_code_reviewer_followup_effort(),
+                "models.code_reviewer_effort",
+            ),
+            _ => return None,
+        };
+        set.is_none().then_some(parent)
+    }
+
     /// The typed value and origin for a `models.*` key, or `None` when
     /// `spec` is not one — the arm `UserConfig::value_of` delegates to.
     pub(super) fn models_value_of(&self, spec: &KeySpec) -> Option<(ConfigValue, Origin)> {
@@ -208,6 +255,9 @@ impl UserConfig {
                 ConfigValue::Text(value.to_string()),
                 self.origin_of(set.as_ref()),
             ));
+        }
+        if let Some(resolved) = self.reviewer_effort_value_of(spec.name) {
+            return Some(resolved);
         }
         let (stage_type, is_effort) = match spec.name {
             "models.standard_model" => (StageType::Standard, false),
@@ -232,6 +282,22 @@ impl UserConfig {
             )
         };
         Some((value, self.origin_of(set)))
+    }
+
+    /// The two reviewer efforts that inherit `models.code_reviewer_effort`.
+    fn reviewer_effort_value_of(&self, name: &str) -> Option<(ConfigValue, Origin)> {
+        let (value, set) = match name {
+            "models.code_reviewer_followup_effort" => (
+                self.code_reviewer_followup_effort(),
+                self.configured_code_reviewer_followup_effort(),
+            ),
+            "models.standard_code_reviewer_effort" => (
+                self.standard_code_reviewer_effort(),
+                self.configured_standard_code_reviewer_effort(),
+            ),
+            _ => return None,
+        };
+        Some((ConfigValue::Text(value.to_owned()), self.origin_of(set)))
     }
 
     fn session_slot(&self, name: &str) -> Option<(&str, &Option<String>)> {
@@ -277,40 +343,11 @@ impl UserConfig {
     /// Ends with a single newline — [`UserConfig::to_toml_string`] supplies
     /// the blank line separating sections.
     pub(super) fn models_toml(&self) -> String {
-        format!(
-            "[models]\nstandard_model = {}\nstandard_effort = {}\nknowledge_model = {}\nknowledge_effort = {}\nknowledge_distill_model = {}\nknowledge_distill_effort = {}\nintegration_verify_model = {}\nintegration_verify_effort = {}\ncode_reviewer_model = {}\ncode_reviewer_followup_model = {}\ncode_reviewer_effort = {}\ncontract_writer_model = {}\ncontract_writer_effort = {}\nadjudication_model = {}\nadjudication_effort = {}\nadjudication_edit_model = {}\nadjudication_edit_effort = {}\nmerge_model = {}\nmerge_effort = {}\nstandard_code_reviewer_model = {}\n",
-            ConfigValue::Text(self.stage_model(StageType::Standard).to_string()).to_toml_literal(),
-            ConfigValue::Text(self.stage_reasoning_effort(StageType::Standard).to_string())
-                .to_toml_literal(),
-            ConfigValue::Text(self.stage_model(StageType::Knowledge).to_string()).to_toml_literal(),
-            ConfigValue::Text(self.stage_reasoning_effort(StageType::Knowledge).to_string())
-                .to_toml_literal(),
-            ConfigValue::Text(self.stage_model(StageType::KnowledgeDistill).to_string())
-                .to_toml_literal(),
-            ConfigValue::Text(
-                self.stage_reasoning_effort(StageType::KnowledgeDistill)
-                    .to_string()
-            )
-            .to_toml_literal(),
-            ConfigValue::Text(self.stage_model(StageType::IntegrationVerify).to_string())
-                .to_toml_literal(),
-            ConfigValue::Text(
-                self.stage_reasoning_effort(StageType::IntegrationVerify)
-                    .to_string()
-            )
-            .to_toml_literal(),
-            ConfigValue::Text(self.code_reviewer_model().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.code_reviewer_followup_model().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.code_reviewer_effort().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.contract_writer_model().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.contract_writer_effort().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.adjudication_model().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.adjudication_effort().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.adjudication_edit_model().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.adjudication_edit_effort().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.merge_model().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.merge_effort().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.standard_code_reviewer_model().to_string()).to_toml_literal(),
-        )
+        let mut output = String::from("[models]\n");
+        for spec in KEYS.iter().filter(|key| key.section == "models") {
+            let (value, _) = self.value_of(spec);
+            let _ = writeln!(output, "{} = {}", spec.field, value.to_toml_literal());
+        }
+        output
     }
 }

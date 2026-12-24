@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use super::{next_brief, refuse, NativeRead, Pass};
+use crate::fs::work_dir::load_lane_efforts;
 use crate::native_worker::model::{Ownership, Phase};
 use crate::native_worker::subagent_probe;
 use crate::units::attempt::{self, CheckRun, Evidence};
@@ -90,7 +91,8 @@ impl Pass<'_> {
             Settled::Requeued => self.brief_again(entry),
             Settled::OwnFailure(_) => {
                 let escalation = ends::escalation(entry, None);
-                ends::escalate(entry, escalation, evidence, self.now);
+                let efforts = load_lane_efforts(self.work_dir);
+                ends::escalate(entry, escalation, evidence, self.now, &efforts);
                 self.brief_again(entry);
             }
             Settled::Passed if entry.is_writer() => self.passed.push(entry.id.clone()),

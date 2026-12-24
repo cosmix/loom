@@ -298,18 +298,22 @@ fn names_path_matches_whole_paths_only() {
 }
 
 fn writer(id: &str, owns: &[&str]) -> QueueEntry {
-    let mut entry = crate::units::decide::fill::entry_for(&crate::models::stage::units::UnitSpec {
-        id: id.into(),
-        owns: vec![],
-        creates: vec![],
-        changes: vec![],
-        brief: "brief".into(),
-        after: vec![],
-        lane: crate::models::stage::units::Lane::Haiku,
-        facts: Default::default(),
-        check: vec![],
-        why: String::new(),
-    });
+    let mut entry = crate::units::decide::fill::entry_for(
+        &crate::models::stage::units::UnitSpec {
+            id: id.into(),
+            owns: vec![],
+            creates: vec![],
+            changes: vec![],
+            brief: "brief".into(),
+            after: vec![],
+            lane: crate::models::stage::units::Lane::Haiku,
+            effort: None,
+            facts: Default::default(),
+            check: vec![],
+            why: String::new(),
+        },
+        &Default::default(),
+    );
     entry.kind = UnitKind::Implement;
     entry.owns = owns.iter().map(|path| (*path).into()).collect();
     entry

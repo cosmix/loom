@@ -12,6 +12,7 @@ fn unit(id: &str, owns: &[&str]) -> UnitSpec {
         brief: "brief".into(),
         after: Vec::new(),
         lane: Lane::Haiku,
+        effort: None,
         facts: UnitFacts::default(),
         check: Vec::new(),
         why: String::new(),
@@ -19,7 +20,7 @@ fn unit(id: &str, owns: &[&str]) -> UnitSpec {
 }
 
 fn entry(id: &str) -> QueueEntry {
-    entry_for(&unit(id, &["a"]))
+    entry_for(&unit(id, &["a"]), &Default::default())
 }
 
 fn queue(units: Vec<QueueEntry>) -> UnitQueue {
@@ -123,7 +124,13 @@ fn a_throttled_retry_waits_60_then_120_seconds() {
     assert_eq!(retry_not_before(&lost), None);
 
     let mut failed = entry("c");
-    escalate(&mut failed, Escalation::RungUp(Lane::Sonnet), None, t);
+    escalate(
+        &mut failed,
+        Escalation::RungUp(Lane::Sonnet),
+        None,
+        t,
+        &Default::default(),
+    );
     assert_eq!(retry_not_before(&failed), None);
 }
 

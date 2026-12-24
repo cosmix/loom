@@ -13,6 +13,7 @@ use super::record::{record, refused, running, unfinished, Decision, Start};
 use super::{RefusedShifts, Tick};
 use crate::fs::stage_admission::lock_for_daemon;
 use crate::fs::stage_store::load_stage;
+use crate::fs::work_dir::load_lane_efforts;
 use crate::git::worktree::stage_worktree_path;
 use crate::models::stage::{Implementer, Stage, StageStatus};
 use crate::native_worker::admission::AdmissionOutcome;
@@ -47,8 +48,9 @@ impl Tick<'_> {
         let Some((_lock, stage)) = self.lock_stage(stage_id, session_id, warned) else {
             return;
         };
+        let efforts = load_lane_efforts(self.work_dir).with_plan(&stage.unit_record.units);
         let recorded = queue::update(self.work_dir, stage_id, |queue| {
-            Ok(record(queue, decisions, self.now))
+            Ok(record(queue, decisions, self.now, &efforts))
         });
         match recorded {
             Ok(starts) => {

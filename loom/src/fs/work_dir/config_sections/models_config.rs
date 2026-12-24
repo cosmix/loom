@@ -33,6 +33,7 @@ pub(crate) struct ModelsConfig {
     integration_verify_effort: Option<String>,
     code_reviewer_model: Option<String>,
     code_reviewer_followup_model: Option<String>,
+    code_reviewer_followup_effort: Option<String>,
     code_reviewer_effort: Option<String>,
     contract_writer_model: Option<String>,
     contract_writer_effort: Option<String>,
@@ -43,6 +44,7 @@ pub(crate) struct ModelsConfig {
     merge_model: Option<String>,
     merge_effort: Option<String>,
     standard_code_reviewer_model: Option<String>,
+    standard_code_reviewer_effort: Option<String>,
 }
 
 impl ModelsConfig {
@@ -106,6 +108,22 @@ impl ModelsConfig {
             self.code_reviewer_followup_model.as_ref(),
             crate::claude::CLAUDE_MODELS,
             "models.code_reviewer_followup_model",
+        )
+    }
+
+    fn code_reviewer_followup_effort(&self) -> Option<&str> {
+        allowed_value(
+            self.code_reviewer_followup_effort.as_ref(),
+            ALLOWED_REASONING_EFFORTS,
+            "models.code_reviewer_followup_effort",
+        )
+    }
+
+    pub(super) fn standard_code_reviewer_effort(&self) -> Option<&str> {
+        allowed_value(
+            self.standard_code_reviewer_effort.as_ref(),
+            ALLOWED_REASONING_EFFORTS,
+            "models.standard_code_reviewer_effort",
         )
     }
 
@@ -273,7 +291,7 @@ pub(super) fn strict_models_config(work_dir: Option<&Path>) -> anyhow::Result<Mo
     })
 }
 
-/// Follow-up reviewer model and shared effort, each resolved independently.
+/// Follow-up reviewer model and effort, each resolved independently.
 pub fn resolve_code_reviewer_followup_model_effort(
     work_dir: Option<&Path>,
 ) -> anyhow::Result<(String, String)> {
@@ -283,7 +301,9 @@ pub fn resolve_code_reviewer_followup_model_effort(
         .code_reviewer_followup_model()
         .unwrap_or_else(|| user.code_reviewer_followup_model());
     let effort = project
-        .code_reviewer_effort()
+        .code_reviewer_followup_effort()
+        .or_else(|| user.configured_code_reviewer_followup_effort())
+        .or_else(|| project.code_reviewer_effort())
         .unwrap_or_else(|| user.code_reviewer_effort());
     Ok((model.to_string(), effort.to_string()))
 }

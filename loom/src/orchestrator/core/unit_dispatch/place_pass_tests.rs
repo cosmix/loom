@@ -51,18 +51,22 @@ fn at(secs: i64) -> DateTime<Utc> {
 }
 
 fn entry(id: &str, lane: Lane) -> QueueEntry {
-    entry_for(&UnitSpec {
-        id: id.to_string(),
-        owns: vec![format!("src/{id}")],
-        creates: Vec::new(),
-        changes: Vec::new(),
-        brief: format!("briefs/{id}.md"),
-        after: Vec::new(),
-        lane,
-        facts: UnitFacts::default(),
-        check: Vec::new(),
-        why: String::new(),
-    })
+    entry_for(
+        &UnitSpec {
+            id: id.to_string(),
+            owns: vec![format!("src/{id}")],
+            creates: Vec::new(),
+            changes: Vec::new(),
+            brief: format!("briefs/{id}.md"),
+            after: Vec::new(),
+            lane,
+            effort: None,
+            facts: UnitFacts::default(),
+            check: Vec::new(),
+            why: String::new(),
+        },
+        &Default::default(),
+    )
 }
 
 fn numbered(count: usize, lane: Lane) -> Vec<QueueEntry> {

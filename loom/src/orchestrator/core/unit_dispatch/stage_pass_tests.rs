@@ -37,6 +37,7 @@ pub(in super::super) fn unit(id: &str, lane: Lane, owns: &[&str]) -> UnitSpec {
         brief: format!("briefs/{id}.md"),
         after: Vec::new(),
         lane,
+        effort: None,
         facts: UnitFacts::default(),
         check: Vec::new(),
         why: String::new(),
@@ -76,7 +77,7 @@ impl Fx {
         stage.status = StageStatus::Executing;
         stage.working_dir = working_dir.map(str::to_string);
         stage.unit_record.units = units.clone();
-        let entries = fill::fill_entries(&fill::rooted(units, working_dir));
+        let entries = fill::fill_entries(&fill::rooted(units, working_dir), &Default::default());
         queue::update(&work, STAGE, |queue| {
             queue.units = entries;
             Ok(())
@@ -445,7 +446,9 @@ fn an_own_failure_is_queued_one_rung_up_with_its_evidence() {
     ];
     for (from, to) in rungs {
         let mut fx = Fx::new(vec![unit("u1", from, &["src/a"])]);
-        fx.edit("u1", |entry| fill::set_lane(entry, from));
+        fx.edit("u1", |entry| {
+            fill::set_lane(entry, from, &Default::default())
+        });
         fail(&fx, "u1", from);
         let report = fx.pass(0);
         let ended = [(from.provider(), Some(at(-60)))];

@@ -337,6 +337,10 @@ fn to_toml_string_renders_every_key_resolved() {
     // Every key must render with its resolved value under its own section.
     let doc: toml::Value = toml::from_str(&rendered).unwrap();
     for key in keys::KEYS {
+        // Unset effort keys print as comments (efforts/tests.rs).
+        if matches!(key.section, "lanes" | "ask") {
+            continue;
+        }
         let (value, _) = config.value_of(key);
         let rendered_value = doc
             .get(key.section)
@@ -397,6 +401,8 @@ const LITERAL_DEFAULTS: &[(&str, &str)] = &[
     ("models.merge_model", "sonnet"),
     ("models.merge_effort", "medium"),
     ("models.standard_code_reviewer_model", "opus"),
+    ("models.code_reviewer_followup_effort", "high"),
+    ("models.standard_code_reviewer_effort", "high"),
     ("pressure.rounds", "1"),
     ("pressure.step_timeout_secs", "1800"),
     ("models.knowledge_model", "opus"),
@@ -428,6 +434,7 @@ fn assert_default_value(key: &keys::KeySpec, value: &str) {
         }
         name if name.starts_with("plan.summary_") => {} // pinned in plan_keys_tests.rs
         _ if keys_hosted::is_operator_key(key) => {}    // pinned in plan_keys_tests.rs
+        _ if matches!(key.section, "lanes" | "ask") => {} // pinned in efforts/tests.rs
         other => panic!("no expected default wired up for key {other}"),
     }
 }

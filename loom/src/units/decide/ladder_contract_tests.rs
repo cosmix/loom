@@ -41,6 +41,7 @@ fn unit(lane: Lane, mechanical: bool) -> UnitSpec {
         brief: "doc/plans/briefs/x.md".into(),
         after: Vec::new(),
         lane,
+        effort: None,
         facts: UnitFacts {
             mechanical,
             ..UnitFacts::default()
@@ -60,12 +61,18 @@ fn start(entry: &mut QueueEntry) {
 
 /// An entry of `lane` whose first attempt has finished, then escalated.
 fn failed_and_escalated(lane: Lane) -> QueueEntry {
-    let mut entry = entry_for(&unit(lane, lane == Lane::CodexLuna));
+    let mut entry = entry_for(&unit(lane, lane == Lane::CodexLuna), &Default::default());
     assert_eq!(entry.lane, lane, "{lane:?}: entry lane before the failure");
     start(&mut entry);
     entry.state = UnitState::Ended;
     let next = escalation(&entry, None);
-    escalate(&mut entry, next, Some(EVIDENCE.into()), at(60));
+    escalate(
+        &mut entry,
+        next,
+        Some(EVIDENCE.into()),
+        at(60),
+        &Default::default(),
+    );
     entry
 }
 
@@ -225,7 +232,7 @@ fn assert_requeued(entry: &mut QueueEntry, end: WorkerEnd, round: u8) {
 fn throttled_attempt_is_queued_on_the_same_rung() {
     let end = throttled_end();
     assert_native_end_preconditions();
-    let mut entry = entry_for(&unit(Lane::CodexTerra, false));
+    let mut entry = entry_for(&unit(Lane::CodexTerra, false), &Default::default());
     for round in [1, 2] {
         assert_requeued(&mut entry, end.clone(), round);
     }
@@ -239,7 +246,7 @@ fn throttled_attempt_is_queued_on_the_same_rung() {
 }
 
 fn assert_luna_entry(mechanical: bool, expected: Lane) {
-    let entry = entry_for(&unit(Lane::CodexLuna, mechanical));
+    let entry = entry_for(&unit(Lane::CodexLuna, mechanical), &Default::default());
     assert_eq!(entry.lane, expected, "mechanical {mechanical}: lane");
     let Starts::Model { id } = lane::spec(expected).starts else {
         panic!("mechanical {mechanical}: {expected:?} must start a native model");
@@ -255,7 +262,9 @@ fn assert_luna_entry(mechanical: bool, expected: Lane) {
 fn codex_luna_only_for_a_mechanical_unit_and_astra_never_an_entry_lane() {
     assert_luna_entry(false, Lane::CodexTerra);
     assert_eq!(
-        entry_for(&unit(Lane::CodexLuna, false)).effort.as_deref(),
+        entry_for(&unit(Lane::CodexLuna, false), &Default::default())
+            .effort
+            .as_deref(),
         Some("high"),
         "mechanical false: effort"
     );

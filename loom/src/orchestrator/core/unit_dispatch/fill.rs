@@ -2,6 +2,7 @@ use std::path::Path;
 
 use anyhow::Result;
 
+use crate::fs::work_dir::load_lane_efforts;
 use crate::models::stage::Stage;
 use crate::unit_claims;
 use crate::units::{decide::fill, queue};
@@ -19,8 +20,9 @@ pub(in crate::orchestrator::core) fn fill_queue(work_dir: &Path, stage: &Stage) 
         unit_claims::effective_units(work_dir, stage)?,
         stage.working_dir.as_deref(),
     );
+    let efforts = load_lane_efforts(work_dir);
     queue::update(work_dir, &stage.id, |queue| {
-        queue.units = fill::fill_entries(&units);
+        queue.units = fill::fill_entries(&units, &efforts);
         Ok(true)
     })
 }

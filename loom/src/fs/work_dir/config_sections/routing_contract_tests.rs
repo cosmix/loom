@@ -185,6 +185,30 @@ fn standard_reviewer_key_stays_in_standard_stages() {
 }
 
 #[test]
+fn reviewer_efforts_fall_back_to_the_reviewer_effort() {
+    let first = Some(StageType::Standard);
+    let generic = "code_reviewer_effort = \"low\"\n";
+    assert_eq!(reviewer(generic, first), pair("opus", "low"));
+    let own = "code_reviewer_effort = \"low\"\nstandard_code_reviewer_effort = \"max\"\n";
+    assert_eq!(reviewer(own, first), pair("opus", "max"));
+    assert_eq!(reviewer(own, None), pair("opus", "low"));
+
+    let user = parse_document("[models]\nstandard_code_reviewer_effort = \"medium\"\n").unwrap();
+    assert_eq!(
+        resolve_first_round_reviewer_from(&project(generic), &user, first),
+        pair("opus", "medium")
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let followup = |body: &str| {
+        std::fs::write(dir.path().join("config.toml"), format!("[models]\n{body}")).unwrap();
+        super::resolve_code_reviewer_followup_model_effort(Some(dir.path())).unwrap()
+    };
+    assert_eq!(followup(generic), pair("sonnet", "low"));
+    let own = "code_reviewer_effort = \"low\"\ncode_reviewer_followup_effort = \"xhigh\"\n";
+    assert_eq!(followup(own), pair("sonnet", "xhigh"));
+}
+
+#[test]
 fn built_ins_follow_the_routing_table() {
     let project = ModelsConfig::default();
     let user = UserConfig::default();

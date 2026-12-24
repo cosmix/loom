@@ -26,6 +26,9 @@ pub struct UnitSpec {
     pub after: Vec<String>,
     /// Implementation lane assigned to the unit.
     pub lane: Lane,
+    /// Reasoning effort on that lane; unset uses the configured or built-in one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
     /// Facts used to evaluate the lane assignment.
     #[serde(default, skip_serializing_if = "UnitFacts::is_default")]
     pub facts: UnitFacts,

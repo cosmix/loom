@@ -35,6 +35,7 @@ fn unit(id: &str) -> UnitSpec {
         brief: "brief.md".into(),
         after: Vec::new(),
         lane: Lane::Sonnet,
+        effort: None,
         facts: Default::default(),
         check: Vec::new(),
         why: String::new(),
@@ -134,7 +135,7 @@ fn seed_unbound(
     agent_type: &str,
     since: DateTime<Utc>,
 ) {
-    let mut entry = entry_for(&unit(unit_id));
+    let mut entry = entry_for(&unit(unit_id), &Default::default());
     entry.state = queue::UnitState::Started;
     entry.worker = Some(queue::Worker::Unbound {
         agent_type: agent_type.into(),

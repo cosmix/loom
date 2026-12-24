@@ -80,6 +80,7 @@ pub(crate) fn fixture_unit(stage_id: &str) -> UnitSpec {
         brief: format!("doc/plans/briefs/fixture/{stage_id}.md"),
         after: Vec::new(),
         lane: Lane::Haiku,
+        effort: None,
         facts: Default::default(),
         check: Vec::new(),
         why: String::new(),

@@ -406,6 +406,7 @@ fn unit(id: &str, owns: &[&str]) -> UnitSpec {
         brief: format!("briefs/{id}.md"),
         after: Vec::new(),
         lane: Lane::Haiku,
+        effort: None,
         facts: UnitFacts::default(),
         check: Vec::new(),
         why: String::new(),

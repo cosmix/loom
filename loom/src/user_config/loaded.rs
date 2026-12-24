@@ -106,6 +106,7 @@ pub(crate) fn parse_document_lenient(text: &str) -> Result<(UserConfig, Vec<Conf
         hosted_plan: plan_hosted::HostedPlanSection::parse(&doc),
         pressure: pressure::PressureSection::parse(&doc),
         models: models::ModelsSection::parse(&doc),
+        efforts: super::efforts::EffortSection::parse(&doc),
         docs: docs::DocsSection::parse(&doc),
         native: native::NativeSection::parse(&doc),
         ceilings: ceilings::CeilingsSection::parse(&doc),

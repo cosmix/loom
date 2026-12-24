@@ -43,6 +43,7 @@ fn ask_agy_model_is_checked() {
         question: "q".into(),
         backend: Backend::Agy,
         model: Some("gemini-pro".into()),
+        effort: "low".into(),
         timeout: Duration::from_secs(1),
     };
     let error = unknown

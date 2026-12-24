@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use clap::{CommandFactory, Parser};
 use serial_test::serial;
 
-use super::agy::{ask_with, reply, scratch_dir, ASK_AGY_EFFORT};
+use super::agy::{ask_with, reply, scratch_dir};
 use super::AskArgs;
 use crate::agy::print::{
     AgyRunEnd, AgyUsage, PrintEnd, PrintOutcome, PrintRequest, PrintStatus, PrintStop,
@@ -125,7 +125,14 @@ fn run(
     payload: String,
     timeout: Duration,
 ) -> anyhow::Result<super::WorkerReply> {
-    ask_with(SPAWN, interrupted, payload, "gemini-4-neon", timeout)
+    ask_with(
+        SPAWN,
+        interrupted,
+        payload,
+        "gemini-4-neon",
+        "xhigh",
+        timeout,
+    )
 }
 
 #[test]
@@ -157,7 +164,7 @@ fn an_oversized_payload_is_refused_before_any_spawn() {
 }
 
 #[test]
-fn ask_with_sends_the_requested_model_at_the_fixed_effort() {
+fn ask_with_sends_the_requested_model_and_effort() {
     script(Some(outcome(PrintStatus::Success, "answer")), None);
     let reply = run(&|| false, "payload".into(), Duration::from_secs(5)).unwrap();
     assert_eq!(reply.answer, "answer");
@@ -165,8 +172,7 @@ fn ask_with_sends_the_requested_model_at_the_fixed_effort() {
         let script = script.borrow();
         let request = script.request.as_ref().expect("a request was made");
         assert_eq!(request.model, "gemini-4-neon");
-        assert_eq!(request.effort, ASK_AGY_EFFORT);
-        assert_eq!(request.effort, "low");
+        assert_eq!(request.effort, "xhigh");
         assert!(!request.writable);
         assert!(request.extra_env.is_empty());
         assert_eq!(request.prompt, "payload");

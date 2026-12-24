@@ -134,6 +134,7 @@ mod store_tests {
                 brief: "doc/briefs/u-rust.md".to_string(),
                 after: Vec::new(),
                 lane: Lane::Haiku,
+                effort: None,
                 facts: UnitFacts::default(),
                 check: vec![AcceptanceCriterion::Simple(
                     "cargo test --lib store".to_string(),
@@ -148,6 +149,7 @@ mod store_tests {
                 brief: "doc/briefs/u-py.md".to_string(),
                 after: vec!["u-rust".to_string()],
                 lane: Lane::CodexTerra,
+                effort: None,
                 facts: UnitFacts::default(),
                 check: vec![AcceptanceCriterion::Simple(
                     "pytest tests/test_load.py".to_string(),

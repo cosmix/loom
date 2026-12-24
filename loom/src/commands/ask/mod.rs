@@ -14,7 +14,8 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use serde_json::json;
 
-use crate::fs::work_dir::WorkDir;
+use crate::fs::work_dir::{configured_effort, WorkDir};
+use crate::user_config::efforts::default_effort;
 use payload::Document;
 
 pub use backend::Backend;
@@ -60,7 +61,18 @@ pub(crate) struct AskRequest {
     pub question: String,
     pub backend: Backend,
     pub model: Option<String>,
+    /// Resolved by [`configured_ask_effort`].
+    pub effort: String,
     pub timeout: Duration,
+}
+
+/// The effort `backend` answers at: `ask.<backend>_effort`, the project's
+/// value first, else the built-in.
+fn configured_ask_effort(project_root: &Path, backend: Backend) -> String {
+    let work_dir = WorkDir::new(project_root).ok();
+    let name = format!("ask.{}_effort", backend.name());
+    configured_effort(work_dir.as_ref().map(WorkDir::root), &name)
+        .unwrap_or_else(|| default_effort(&name).to_owned())
 }
 
 impl AskRequest {
@@ -79,7 +91,7 @@ impl AskRequest {
                 ),
             },
             Backend::Agy => match crate::agy::resolve_agy_model(model) {
-                Some(listed) => Ok(listed),
+                Some(listed) => self.agy_effort_check(listed).map(|()| listed),
                 None => anyhow::bail!(
                     "unknown agy model `{model}`; known models: {}",
                     crate::agy::AGY_MODELS.join(", ")
@@ -87,6 +99,19 @@ impl AskRequest {
             },
             Backend::Claude => Ok(model),
         }
+    }
+
+    /// Some agy models stop below the highest effort `ask.agy_effort` accepts.
+    fn agy_effort_check(&self, model: &str) -> Result<()> {
+        let accepted = crate::agy::agy_efforts(model);
+        anyhow::ensure!(
+            accepted.contains(&self.effort.as_str()),
+            "`{model}` does not run at effort `{}` (ask.agy_effort); it accepts {}. Set one \
+             with `loom config -k ask.agy_effort <value>`",
+            self.effort,
+            accepted.join(", ")
+        );
+        Ok(())
     }
 }
 
@@ -139,12 +164,12 @@ fn ask_documents(documents: &[Document], request: &AskRequest) -> Result<WorkerR
     // The model first: a bad model is the user's error, whatever binaries exist.
     let model = request.model()?;
     let Some(lane) = backend.process() else {
-        return agy::ask(payload, model, request.timeout);
+        return agy::ask(payload, model, &request.effort, request.timeout);
     };
     let program = lane.binary()?;
     let finished = run::run_worker(&run::Worker {
         program: &program,
-        args: &lane.args(model),
+        args: &lane.args(model, &request.effort),
         env: lane.child_env(),
         payload: &payload,
         timeout: request.timeout,
@@ -159,6 +184,7 @@ fn answer(root: &Path, args: &AskArgs) -> Result<()> {
         question: args.question.clone().context("--question is required")?,
         backend: args.backend,
         model: args.model.clone(),
+        effort: configured_ask_effort(root, args.backend),
         timeout: Duration::from_secs(args.timeout_secs),
     };
     let model = request.model()?;
@@ -199,3 +225,5 @@ mod agy_tests;
 mod contract_tests;
 #[cfg(test)]
 mod dispatch_tests;
+#[cfg(test)]
+mod effort_tests;

@@ -192,6 +192,7 @@ fn unit(id: &str, owns: &[&str], changes: &[&str], creates: &[&str]) -> UnitSpec
         brief: format!("docs/{id}.md"),
         after: Vec::new(),
         lane: Lane::Haiku,
+        effort: None,
         facts: UnitFacts::default(),
         check: Vec::new(),
         why: String::new(),

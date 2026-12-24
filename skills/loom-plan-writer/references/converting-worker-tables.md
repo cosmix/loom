@@ -24,7 +24,7 @@ The conversion is a judgement over the plan's text. Two sessions may convert one
 | `lane` | The Tier cell, through the lane table below. |
 | `why` | The text of `(why: ...)` in the Tier cell, word for word. |
 
-Cut from the Tier cell, in this order: the `(why: ...)` reason, backticks, and one trailing note that gives an effort or an agent (`(effort high)`, `/xhigh`, `(loom-senior-software-engineer)`). Compare what is left without regard to case. Say every note you dropped: a unit has no effort.
+Cut from the Tier cell, in this order: the `(why: ...)` reason, backticks, and one trailing note that gives an effort or an agent (`(effort high)`, `/xhigh`, `(loom-senior-software-engineer)`). An effort note becomes the unit's `effort` key. Compare what is left without regard to case. Say every note you dropped.
 
 | What is left of the Tier cell | `lane` |
 | --- | --- |

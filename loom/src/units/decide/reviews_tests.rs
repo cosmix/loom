@@ -3,18 +3,22 @@ use crate::models::stage::units::UnitSpec;
 use crate::units::decide::fill::entry_for;
 
 fn writer(id: &str, owns: &[&str]) -> QueueEntry {
-    let mut entry = entry_for(&UnitSpec {
-        id: id.into(),
-        owns: vec![],
-        creates: vec![],
-        changes: vec![],
-        brief: "brief".into(),
-        after: vec![],
-        lane: Lane::Haiku,
-        facts: Default::default(),
-        check: vec![],
-        why: String::new(),
-    });
+    let mut entry = entry_for(
+        &UnitSpec {
+            id: id.into(),
+            owns: vec![],
+            creates: vec![],
+            changes: vec![],
+            brief: "brief".into(),
+            after: vec![],
+            lane: Lane::Haiku,
+            effort: None,
+            facts: Default::default(),
+            check: vec![],
+            why: String::new(),
+        },
+        &Default::default(),
+    );
     entry.kind = UnitKind::Implement;
     entry.owns = strings(owns);
     entry.state = UnitState::Ended;

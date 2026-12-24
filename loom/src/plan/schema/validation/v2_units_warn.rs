@@ -1,6 +1,6 @@
 //! Warnings binding a unit's lane to its facts (decision V2).
 
-use super::super::types::{Lane, RiskClass, StageDefinition};
+use super::super::types::{Lane, RiskClass, StageDefinition, UnitSpec};
 use super::v2_units::strip;
 
 /// Emit structural warnings for units whose assigned lane does not match their
@@ -40,7 +40,25 @@ pub(crate) fn lane_fact_warnings(stages: &[StageDefinition]) -> Vec<String> {
                      is blank; state the algorithmically hard part"
                 ));
             }
+            if let Some(effort) = dropped_effort(unit) {
+                let effort = strip(effort);
+                warnings.push(format!(
+                    "Stage '{stage_id}': unit '{unit_id}' effort '{effort}' is ignored; the unit \
+                     does not start on lane '{lane}' (an open-design unit starts as an opus lead, \
+                     a codex luna unit that is not mechanical on codex terra)"
+                ));
+            }
         }
     }
     warnings
+}
+
+/// The unit's effort when queue fill moves it off the lane the plan named.
+fn dropped_effort(unit: &UnitSpec) -> Option<&str> {
+    let moved = if unit.facts.risk == RiskClass::OpenDesign {
+        unit.lane != Lane::Opus
+    } else {
+        unit.lane == Lane::CodexLuna && !unit.facts.mechanical
+    };
+    unit.effort.as_deref().filter(|_| moved)
 }

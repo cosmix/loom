@@ -7,22 +7,26 @@ use chrono::Duration;
 
 /// An entry on `lane`; only luna needs a mechanical unit to stay on its lane.
 fn entry(lane: Lane) -> QueueEntry {
-    entry_for(&UnitSpec {
-        id: "a".into(),
-        owns: vec!["a".into()],
-        creates: Vec::new(),
-        changes: Vec::new(),
-        brief: "brief".into(),
-        after: Vec::new(),
-        lane,
-        facts: UnitFacts {
-            mechanical: lane == Lane::CodexLuna,
-            risk: RiskClass::None,
-            ..UnitFacts::default()
+    entry_for(
+        &UnitSpec {
+            id: "a".into(),
+            owns: vec!["a".into()],
+            creates: Vec::new(),
+            changes: Vec::new(),
+            brief: "brief".into(),
+            after: Vec::new(),
+            lane,
+            effort: None,
+            facts: UnitFacts {
+                mechanical: lane == Lane::CodexLuna,
+                risk: RiskClass::None,
+                ..UnitFacts::default()
+            },
+            check: Vec::new(),
+            why: String::new(),
         },
-        check: Vec::new(),
-        why: String::new(),
-    })
+        &Default::default(),
+    )
 }
 
 /// A released, terminal invocation with `outcome`.
@@ -57,7 +61,13 @@ fn assert_rung_up(lane: Lane) {
     assert_eq!(next.provider(), lane.provider(), "{lane:?}");
     let decision = escalation(&e, None);
     assert_eq!(decision, Escalation::RungUp(next), "{lane:?}");
-    escalate(&mut e, decision, Some("evidence".into()), Utc::now());
+    escalate(
+        &mut e,
+        decision,
+        Some("evidence".into()),
+        Utc::now(),
+        &Default::default(),
+    );
     assert_eq!((e.state, e.attempt, e.lane), (UnitState::Waiting, 2, next));
     let (agent_type, model) = match lane::spec(next).starts {
         Starts::Agent { agent_type, model } => (Some(agent_type), model),
@@ -91,7 +101,13 @@ fn a_top_rung_failure_becomes_the_exception() {
     for lane in [Lane::Opus, Lane::CodexAstra, Lane::AgyCarbon] {
         let mut e = entry(lane);
         assert_eq!(escalation(&e, None), Escalation::Exception, "{lane:?}");
-        escalate(&mut e, Escalation::Exception, None, Utc::now());
+        escalate(
+            &mut e,
+            Escalation::Exception,
+            None,
+            Utc::now(),
+            &Default::default(),
+        );
         assert_eq!(e.kind, UnitKind::Lead);
         assert_eq!(e.state, UnitState::Waiting);
         assert_eq!(e.lane, Lane::Opus);
@@ -109,7 +125,7 @@ fn a_conflict_becomes_a_lead_entry_naming_both_units() {
     let mut e = entry(Lane::Haiku);
     let decision = escalation(&e, Some(("b".into(), vec!["a".into(), "b".into()])));
     assert!(matches!(&decision, Escalation::Conflict { other, .. } if other == "b"));
-    escalate(&mut e, decision, None, Utc::now());
+    escalate(&mut e, decision, None, Utc::now(), &Default::default());
     assert_eq!(e.kind, UnitKind::Lead);
     assert_eq!(e.owns, ["a", "b"]);
     assert_eq!(e.agent_type.as_deref(), Some("loom-lead-engineer"));
@@ -141,7 +157,13 @@ fn a_failed_lead_is_exhausted() {
     let mut e = entry(Lane::Haiku);
     e.kind = UnitKind::Lead;
     assert_eq!(escalation(&e, None), Escalation::Exhausted);
-    escalate(&mut e, Escalation::Exhausted, None, Utc::now());
+    escalate(
+        &mut e,
+        Escalation::Exhausted,
+        None,
+        Utc::now(),
+        &Default::default(),
+    );
     assert_eq!(e.state, UnitState::Ended);
     assert_eq!(e.verdict, Some(Verdict::Exhausted));
     assert_eq!(e.attempts.len(), 1);
@@ -153,7 +175,7 @@ fn a_failed_fix_on_sonnet_climbs_to_opus() {
     e.kind = UnitKind::Fix;
     let decision = escalation(&e, None);
     assert_eq!(decision, Escalation::RungUp(Lane::Opus));
-    escalate(&mut e, decision, None, Utc::now());
+    escalate(&mut e, decision, None, Utc::now(), &Default::default());
     assert_eq!((e.kind, e.lane), (UnitKind::Fix, Lane::Opus));
 }
 

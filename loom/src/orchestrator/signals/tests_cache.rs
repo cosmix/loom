@@ -557,6 +557,7 @@ fn sample_unit() -> UnitSpec {
         brief: "doc/briefs/w1-sample.md".to_string(),
         after: Vec::new(),
         lane: Lane::CodexTerra,
+        effort: None,
         facts: UnitFacts::default(),
         check: Vec::new(),
         why: String::new(),

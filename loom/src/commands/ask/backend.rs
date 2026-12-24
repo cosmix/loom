@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::context::untrusted::{flatten_char, inline_safe};
+use crate::user_config::efforts::ASK_NO_EFFORT;
 
 /// The worker's system prompt. On the Claude lane it travels in
 /// `--system-prompt`; on the Codex lane it opens the stdin payload.
@@ -117,12 +118,20 @@ impl ProcessLane {
 
     /// The worker's arguments. Never `--bare` on Claude: it reads only API-key
     /// credentials, and an OAuth login would fail.
-    pub(crate) fn args(self, model: &str) -> Vec<String> {
+    pub(crate) fn args(self, model: &str, effort: &str) -> Vec<String> {
         let words = match self {
             ProcessLane::Claude => claude_args(model),
             ProcessLane::Codex => codex_args(model),
         };
-        words.into_iter().map(str::to_owned).collect()
+        let mut args: Vec<String> = words.into_iter().map(str::to_owned).collect();
+        match self {
+            ProcessLane::Claude if effort == ASK_NO_EFFORT => {}
+            ProcessLane::Claude => args.extend(["--effort".to_owned(), effort.to_owned()]),
+            ProcessLane::Codex => {
+                args.extend(["-c".to_owned(), format!("model_reasoning_effort={effort}")])
+            }
+        }
+        args
     }
 
     /// Parse the worker's stdout. The answer comes back printable and
@@ -170,7 +179,7 @@ fn codex_args(model: &str) -> Vec<&str> {
     for feature in CODEX_DISABLED_FEATURES {
         words.extend(["--disable", feature]);
     }
-    words.extend(["-m", model, "-c", "model_reasoning_effort=low"]);
+    words.extend(["-m", model]);
     words
 }
 

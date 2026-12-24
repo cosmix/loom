@@ -152,6 +152,7 @@ fn full_unit() -> UnitSpec {
         brief: "doc/plans/briefs/store.md".into(),
         after: vec!["store-types".into()],
         lane: Lane::CodexTerra,
+        effort: None,
         facts: UnitFacts {
             settled: false,
             mechanical: false,

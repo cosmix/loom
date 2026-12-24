@@ -16,6 +16,8 @@
 //!   [models]     # stage-type model/effort policy, KEY-level fallback to the user tier
 //!   [planning]   # the loom-plan summary model/effort slots, KEY-level fallback to the user tier
 //!   [pressure]   # `loom pressure`'s model/effort slots, KEY-level fallback to the user tier
+//!   [lanes]      # unit worker effort per lane, KEY-level fallback to the user tier
+//!   [ask]        # `loom ask` effort per backend, KEY-level fallback to the user tier
 //!
 //! Section keys for the persisted plan-level config (see `read_plan_sandbox`).
 
@@ -30,10 +32,13 @@ use crate::remote_control::RemoteControlConfig;
 use super::ContextConfig;
 
 mod allowed;
+mod lanes_config;
 mod models_config;
 mod plan_config;
 mod pressure_config;
 mod routing;
+
+pub use lanes_config::{configured_effort, lane_effort_key, load_lane_efforts};
 #[cfg(test)]
 pub(crate) use models_config::{resolve_contract_writer_from, resolve_from};
 pub use routing::{

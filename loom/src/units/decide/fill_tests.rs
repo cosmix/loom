@@ -10,6 +10,7 @@ fn unit(id: &str, lane: Lane, mechanical: bool, risk: RiskClass) -> UnitSpec {
         brief: "brief".into(),
         after: Vec::new(),
         lane,
+        effort: None,
         facts: UnitFacts {
             mechanical,
             risk,
@@ -31,7 +32,7 @@ fn each_unit_becomes_a_waiting_entry_on_its_lane() {
             unit(&format!("u{i}"), lane, mechanical, RiskClass::None)
         })
         .collect();
-    let entries = fill_entries(&units);
+    let entries = fill_entries(&units, &Default::default());
     assert_eq!(entries.len(), 12);
     for (entry, unit) in entries.iter().zip(&units) {
         assert_eq!(entry.id, unit.id);
@@ -52,7 +53,10 @@ fn each_unit_becomes_a_waiting_entry_on_its_lane() {
 
 #[test]
 fn an_open_design_unit_becomes_a_lead_entry() {
-    let entry = entry_for(&unit("a", Lane::CodexTerra, false, RiskClass::OpenDesign));
+    let entry = entry_for(
+        &unit("a", Lane::CodexTerra, false, RiskClass::OpenDesign),
+        &Default::default(),
+    );
     assert_eq!(entry.kind, UnitKind::Lead);
     assert!(entry.open_design);
     assert_eq!(entry.lane, Lane::Opus);
@@ -63,10 +67,16 @@ fn an_open_design_unit_becomes_a_lead_entry() {
 
 #[test]
 fn codex_luna_only_for_a_mechanical_unit() {
-    let kept = entry_for(&unit("a", Lane::CodexLuna, true, RiskClass::None));
+    let kept = entry_for(
+        &unit("a", Lane::CodexLuna, true, RiskClass::None),
+        &Default::default(),
+    );
     assert_eq!(kept.lane, Lane::CodexLuna);
     assert_eq!(kept.effort.as_deref(), Some("medium"));
-    let raised = entry_for(&unit("b", Lane::CodexLuna, false, RiskClass::None));
+    let raised = entry_for(
+        &unit("b", Lane::CodexLuna, false, RiskClass::None),
+        &Default::default(),
+    );
     assert_eq!(raised.lane, Lane::CodexTerra);
     assert_eq!(raised.effort.as_deref(), Some("high"));
 }
@@ -74,7 +84,7 @@ fn codex_luna_only_for_a_mechanical_unit() {
 #[test]
 fn a_mechanical_floor_unit_runs_at_medium() {
     for lane in [Lane::Haiku, Lane::CodexTerra, Lane::AgyHelium] {
-        let entry = entry_for(&unit("a", lane, true, RiskClass::None));
+        let entry = entry_for(&unit("a", lane, true, RiskClass::None), &Default::default());
         assert_eq!(entry.effort.as_deref(), Some("medium"), "{lane:?}");
     }
 }
@@ -97,5 +107,5 @@ fn owns_are_the_units_owns_only() {
     let mut spec = unit("a", Lane::Haiku, false, RiskClass::None);
     spec.owns = vec!["a".into(), "b".into()];
     spec.creates = vec!["sym_c".into()];
-    assert_eq!(entry_for(&spec).owns, ["a", "b"]);
+    assert_eq!(entry_for(&spec, &Default::default()).owns, ["a", "b"]);
 }

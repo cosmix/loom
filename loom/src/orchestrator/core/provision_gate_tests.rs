@@ -381,6 +381,7 @@ fn the_gate_records_the_unit_claims() {
         brief: "briefs/u-one.md".into(),
         after: Vec::new(),
         lane: crate::models::stage::Lane::Haiku,
+        effort: None,
         facts: Default::default(),
         check: Vec::new(),
         why: String::new(),

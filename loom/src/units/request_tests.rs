@@ -81,18 +81,22 @@ impl Fixture {
 }
 
 fn existing_entry() -> QueueEntry {
-    entry_for(&UnitSpec {
-        id: UNIT.into(),
-        owns: vec!["src/parser.rs".into()],
-        creates: Vec::new(),
-        changes: Vec::new(),
-        brief: "original.md".into(),
-        after: vec!["setup".into()],
-        lane: Lane::CodexSol,
-        facts: Default::default(),
-        check: vec![AcceptanceCriterion::Simple("cargo test old".into())],
-        why: String::new(),
-    })
+    entry_for(
+        &UnitSpec {
+            id: UNIT.into(),
+            owns: vec!["src/parser.rs".into()],
+            creates: Vec::new(),
+            changes: Vec::new(),
+            brief: "original.md".into(),
+            after: vec!["setup".into()],
+            lane: Lane::CodexSol,
+            effort: None,
+            facts: Default::default(),
+            check: vec![AcceptanceCriterion::Simple("cargo test old".into())],
+            why: String::new(),
+        },
+        &Default::default(),
+    )
 }
 
 #[test]

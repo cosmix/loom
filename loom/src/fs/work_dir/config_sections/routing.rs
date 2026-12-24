@@ -85,13 +85,19 @@ pub fn resolve_first_round_reviewer_from(
     user: &UserConfig,
     stage_type: Option<StageType>,
 ) -> (String, String) {
-    let (mut model, effort) = resolve_code_reviewer_from(project, user);
+    let (mut model, mut effort) = resolve_code_reviewer_from(project, user);
     if stage_type == Some(StageType::Standard) {
         if let Some(standard) = project
             .standard_code_reviewer_model()
             .or_else(|| user.configured_standard_code_reviewer_model())
         {
             model = standard.to_owned();
+        }
+        if let Some(standard) = project
+            .standard_code_reviewer_effort()
+            .or_else(|| user.configured_standard_code_reviewer_effort())
+        {
+            effort = standard.to_owned();
         }
     }
     (model, effort)

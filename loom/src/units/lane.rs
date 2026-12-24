@@ -194,6 +194,17 @@ pub fn effort(lane: Lane, mechanical: bool) -> &'static str {
         | Lane::AgyCarbon => spec(lane).effort,
     }
 }
+/// Effort levels the lane's provider and model accept.
+pub fn allowed_efforts(lane: Lane) -> &'static [&'static str] {
+    match lane.provider() {
+        Implementer::Claude => crate::models::stage::ALLOWED_REASONING_EFFORTS,
+        Implementer::Codex => crate::codex::CODEX_EFFORTS,
+        Implementer::Agy => match spec(lane).starts {
+            Model { id } => crate::agy::agy_efforts(id),
+            Agent { .. } => &[],
+        },
+    }
+}
 pub fn native_provider(provider: Implementer) -> Option<Provider> {
     match provider {
         Implementer::Claude => None,

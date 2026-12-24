@@ -68,7 +68,8 @@ no_rewrite "matching explicit pair"
 out=$(spawn loom-code-reviewer sonnet)
 [[ $(rc_of "$out") == 2 ]] || fail "explicit sonnet was not refused"
 grep -q "re-issue the spawn with model: opus and effort: high" "$d/stderr" || fail "refusal does not name the configured values"
-grep -q "runs on model opus at effort high for this round (models.code_reviewer_\* config)" "$d/stderr" || fail "refusal text changed"
+grep -q "runs on model opus at effort high for this round (models.code_reviewer_\* config;" "$d/stderr" || fail "refusal text changed"
+grep -q "models.standard_code_reviewer_model and models.standard_code_reviewer_effort" "$d/stderr" || fail "refusal omits the standard-stage keys"
 no_rewrite "refused spawn"
 
 # An effort that differs, or a configured pair the definition does not match, is refused too.

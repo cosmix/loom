@@ -8,6 +8,7 @@
 
 use anyhow::Result;
 
+use super::efforts::EFFORT_KEYS;
 use super::keys_ceilings::{CEILINGS_KEYS, NATIVE_KEYS};
 use super::keys_hosted::HOSTED_KEYS;
 use super::keys_models::MODELS_KEYS;
@@ -285,6 +286,7 @@ const KEY_COUNT: usize = HEAD_KEYS.len()
     + TAIL_KEYS.len()
     + HOSTED_KEYS.len()
     + NATIVE_KEYS.len()
+    + EFFORT_KEYS.len()
     + CEILINGS_KEYS.len();
 
 const fn all_keys() -> [KeySpec; KEY_COUNT] {
@@ -294,6 +296,7 @@ const fn all_keys() -> [KeySpec; KEY_COUNT] {
         TAIL_KEYS,
         HOSTED_KEYS,
         NATIVE_KEYS,
+        EFFORT_KEYS,
         CEILINGS_KEYS,
     ];
     let mut keys = [HEAD_KEYS[0]; KEY_COUNT];

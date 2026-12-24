@@ -20,6 +20,9 @@ measured on Linux; macOS is untested.
 | `agy neon` | gemini-4-neon | medium | a substantial well-specified unit, or a helium unit that failed once |
 | `agy carbon` | gemini-4-carbon | high | when the lower tiers fail the piece, or when the user or the plan asks |
 
+The efforts shown are the built-in ones: the `lanes.agy_*_effort` config keys change them, and a
+unit's own `effort` key comes before both.
+
 A unit may start at `agy helium` wherever it could start at `codex terra`, and moves
 to `agy neon` where it would move to `codex sol`.
 

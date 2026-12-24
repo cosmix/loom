@@ -72,18 +72,22 @@ fn mapped(yaml: &str) -> AcceptanceCriterion {
 
 /// A writer that started at `since` and owns `src/<id>.rs`.
 fn writer(id: &str, since: i64) -> QueueEntry {
-    let mut entry = entry_for(&UnitSpec {
-        id: id.to_string(),
-        owns: vec![format!("src/{id}.rs")],
-        creates: Vec::new(),
-        changes: Vec::new(),
-        brief: format!("briefs/{id}.md"),
-        after: Vec::new(),
-        lane: Lane::Haiku,
-        facts: UnitFacts::default(),
-        check: Vec::new(),
-        why: String::new(),
-    });
+    let mut entry = entry_for(
+        &UnitSpec {
+            id: id.to_string(),
+            owns: vec![format!("src/{id}.rs")],
+            creates: Vec::new(),
+            changes: Vec::new(),
+            brief: format!("briefs/{id}.md"),
+            after: Vec::new(),
+            lane: Lane::Haiku,
+            effort: None,
+            facts: UnitFacts::default(),
+            check: Vec::new(),
+            why: String::new(),
+        },
+        &Default::default(),
+    );
     entry.state = UnitState::Started;
     entry.started_at = Some(at(since));
     entry

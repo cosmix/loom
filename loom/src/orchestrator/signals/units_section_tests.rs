@@ -18,6 +18,7 @@ fn unit(id: &str, lane: Lane, after: &[&str], brief: &str, checks: &[&str]) -> U
         brief: brief.to_string(),
         after: after.iter().map(|entry| entry.to_string()).collect(),
         lane,
+        effort: None,
         facts: UnitFacts::default(),
         check: checks
             .iter()

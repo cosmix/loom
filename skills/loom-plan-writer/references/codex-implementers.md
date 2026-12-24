@@ -14,7 +14,8 @@ nature, and license accordingly; the plan names each unit's lane and the daemon 
   (about 4 to 6 file-sized changes) or a terra unit that failed once), or `gpt-6.3-astra` when the
   lower tiers fail the piece or the user or the plan asks for it. A `codex luna` unit not marked
   `facts.mechanical` starts on terra. Effort follows the lane: high, except `medium` for every luna
-  unit, and `medium` for a terra unit that is mechanical (boilerplate or wiring). Use `codex` as the implementer in the
+  unit, and `medium` for a terra unit that is mechanical (boilerplate or wiring). The `lanes.codex_*_effort`
+  config keys change a lane's effort, and a unit's own `effort` key comes before both. Use `codex` as the implementer in the
   plan; the daemon starts every unit.
 - **Claude lane:** `loom-software-engineer` (sonnet), `loom-software-developer` (haiku, the default for a brief that settles its decisions),
   `loom-senior-software-engineer` (opus, effort medium; respawned at `effort: high` after a failed attempt), `loom-lead-engineer` (opus, effort medium; owns a sub-system with a team of at most 3 Claude subagents and never starts a codex unit), and fable by an explicit model override.
