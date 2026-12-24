@@ -152,3 +152,13 @@
 **Prevention:** a test that needs an external runner lands with the step installing it in every workflow that runs that test under `LOOM_TEST_REQUIRE_SANDBOX_FREE`. After any edit to a knowledge file, run `loom knowledge sync` and `loom knowledge check`.
 
 **Fix:** `.github/workflows/ci.yml` and `.github/workflows/nightly.yml` install a pinned `pytest`; the index was regenerated.
+
+## A Plan Format Change Dropped a Choice the User Had, and macOS Saw the Program Only After the Push
+
+**What happened:** the unit format that replaced worker tables had no effort field, so the per-worker effort that plans could state was lost and the daemon took a fixed value per lane. None of the program reached CI until all of it had merged; the macOS jobs then failed on tests that assumed Linux argument limits, path lengths, file-name bytes and sandbox error text.
+
+**Why:** the new format was specified from what the scheduler needed, without listing what the old format let a user choose. Nothing was pushed between plans.
+
+**Prevention:** a change that replaces a format or command lists every choice the old one offered and keeps each one or gets the user's agreement to drop it. Every model selection takes a configurable effort. Push between the plans of a program and dispatch `.github/workflows/nightly.yml` for macOS.
+
+**Fix:** units take an optional `effort`, and the `[lanes]`, `[ask]` and reviewer effort keys set the defaults; the macOS tests were made portable.
