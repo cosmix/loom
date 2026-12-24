@@ -75,6 +75,7 @@ pub(super) fn delta_message(session: &str, delta: ChatDelta) -> PlanMessage {
 /// A new tab hears every session that is no room, with queued texts in hosted mode or when its
 /// browser holds authoring.
 pub(super) fn open_snapshots(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, state: &Arc<ChatState>) {
+    settle_returned(ctx, state);
     let (weak, bridge, state) = (Arc::downgrade(ctx), Arc::clone(bridge), Arc::clone(state));
     ctx.hub().on_open(Box::new(move |conn| {
         let Some(ctx) = weak.upgrade() else {
@@ -83,8 +84,25 @@ pub(super) fn open_snapshots(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, state
         let mut messages = session_snapshots(&ctx, &bridge, &conn.browser);
         messages.extend(team::snapshots(&state));
         messages.push(drafts::snapshot(&ctx, &state));
-        messages.extend(returned::on_open(&ctx, &state, &conn.browser));
+        messages.extend(returned::on_open(&ctx, &state, conn));
         messages
+    }));
+}
+
+/// Settle what a tab's opening frames claimed: sent once they are written, free again when the
+/// tab closes first.
+fn settle_returned(ctx: &Arc<PlanContext>, state: &Arc<ChatState>) {
+    let (weak, held) = (Arc::downgrade(ctx), Arc::clone(state));
+    ctx.hub().on_opened(Box::new(move |conn| {
+        if let Some(ctx) = weak.upgrade() {
+            returned::opened(&ctx, &held, conn);
+        }
+    }));
+    let (weak, held) = (Arc::downgrade(ctx), Arc::clone(state));
+    ctx.hub().on_close(Box::new(move |conn| {
+        if let Some(ctx) = weak.upgrade() {
+            returned::release(&ctx, &held, conn);
+        }
     }));
 }
 

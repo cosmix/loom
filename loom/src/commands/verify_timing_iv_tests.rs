@@ -49,6 +49,7 @@ fn round(work: &Path, number: u32, findings: usize) {
         resolved: Vec::new(),
         unresolved: Vec::new(),
         suggestion_memory_ids: Vec::new(),
+        dropped_scope: Vec::new(),
     };
     write_round(work, STAGE, &round).unwrap();
 }

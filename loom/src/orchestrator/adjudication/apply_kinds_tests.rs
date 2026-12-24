@@ -89,6 +89,7 @@ fn stage_with_finding(work: &Path, stage: &Stage) {
         resolved: Vec::new(),
         unresolved: Vec::new(),
         suggestion_memory_ids: Vec::new(),
+        dropped_scope: Vec::new(),
     };
     store::write_round(work, &stage.id, &round).unwrap();
 }

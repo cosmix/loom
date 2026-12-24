@@ -25,6 +25,7 @@ pub struct ParsedReview {
     /// The files the review covered, sorted and unique; `None` for the whole
     /// change.
     pub scope: Option<Vec<String>>,
+    pub dropped_scope: Vec<String>,
 }
 
 /// Err(reason) = malformed: no block, or the last block is not the D12 JSON shape.
@@ -132,7 +133,8 @@ fn parse_scope(object: &Map<String, Value>) -> Result<Option<Vec<String>>, Strin
 /// A plain worktree-relative file path: nothing that could name a file outside
 /// the worktree or more than one file. Brackets and braces are ordinary
 /// characters (route files such as `app/[id]/page.tsx`): an entry is an exact
-/// key that the harvest requires to be a changed file.
+/// key. The harvest drops an entry that is not a changed file into
+/// `dropped_scope` and keeps the round.
 fn scope_entry(value: &Value) -> Result<String, String> {
     let plain = value.as_str().filter(|entry| {
         !entry.contains(['\\', '*', '?', '\0'])

@@ -15,4 +15,6 @@ The following scenarios were written from documented output. The runner's source
 
 ## Unproven
 
-The failed-test parser rests on documented output. Uncovered forms include crashes or signals, `--parallel`, the macOS name form, and Swift Testing. The adapter reads XCTest only, and returns `None` when a started test case or suite has no end line, or the output reports a signal, a fatal error or a crashed program; the signal and crash wording rests on no captured run.
+The total parser counts both XCTest (`Executed N tests`) and Swift Testing (`Test run with N tests ... passed|failed after ...`). The passing Swift Testing form is written from documentation and was not captured from a run.
+
+The failed-test parser rests on documented output. Uncovered forms include crashes or signals, `--parallel`, the macOS name form, and Swift Testing. It extracts XCTest failure names only, and returns `None` on Swift Testing failures, when a started test case or suite has no end line, or when the output reports a signal, a fatal error or a crashed program; the signal and crash wording rests on no captured run.

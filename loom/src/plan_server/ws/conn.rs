@@ -69,6 +69,7 @@ pub(crate) fn serve_socket(
             return;
         }
     }
+    hub.opened(conn);
     let read = |socket: &mut Socket| {
         match read_one(socket, max_inbound_text) {
             Inbound::Idle => {}

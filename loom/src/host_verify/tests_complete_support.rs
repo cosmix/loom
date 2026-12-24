@@ -377,6 +377,7 @@ pub(crate) fn record_review_round(work_dir: &Path, stale: bool, open_findings: u
         resolved: Vec::new(),
         unresolved: Vec::new(),
         suggestion_memory_ids: Vec::new(),
+        dropped_scope: Vec::new(),
     };
     write_round(work_dir, STAGE, &round).expect("record the review round");
 }

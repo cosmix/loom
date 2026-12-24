@@ -5,9 +5,16 @@
 //! authoring last; a free keeps it) and `returned-input.json` (what waits for that browser).
 //! Both name a browser by the hash of its cookie, never the cookie itself.
 //!
-//! Lock order: `ChatState::returned`, then the hub (the hub calls no hook while it holds its
-//! lock).
+//! A tab that opens claims the entries its opening frames carry. They stay saved until those
+//! frames are sent, which here means written to the socket; a tab that drops before then
+//! releases them. A frame handed over later goes to one tab that has finished opening and
+//! counts once it is queued for that tab, so a tab that drops with the frame still in its
+//! queue loses it. When no tab can queue it, the entries stay saved.
+//!
+//! Lock order: `ChatState::returned`, then the hub. The hub calls no hook while it holds its
+//! lock, nor from inside a send: a send that drops a full tab runs no close hook there.
 
+use std::collections::HashMap;
 use std::os::fd::AsRawFd;
 use std::path::Path;
 use std::sync::Arc;
@@ -20,7 +27,7 @@ use crate::fs::safe_read::{is_not_found, read_bounded};
 use crate::fs::safe_replace::replace_private;
 use crate::plan_server::authoring::AuthoringEvent;
 use crate::plan_server::context::PlanContext;
-use crate::plan_server::ids::BrowserId;
+use crate::plan_server::ids::{BrowserId, ConnCtx, ConnId};
 use crate::plan_server::wire::chat::{ChatFrame, QueueReturnCause};
 use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_session::bridge::input_unsaved;
@@ -40,6 +47,9 @@ pub(super) struct Entry {
     /// restart, so only a solo planner can return them to the first tab that opens.
     pub(super) holder: Option<String>,
     pub(super) texts: Vec<String>,
+    /// The opening connection whose frames carry these texts.
+    #[serde(skip)]
+    pub(super) claim: Option<ConnId>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -53,9 +63,9 @@ pub(super) struct Returned {
     pub(super) unreadable: bool,
     /// The tag of the browser that held authoring when the last server stopped.
     pub(super) prior: Option<String>,
-    /// That browser, once one of its tabs opened.
-    pub(super) browser: Option<BrowserId>,
     pub(super) entries: Vec<Entry>,
+    /// The connections whose opening frames are written, with their browsers.
+    pub(super) opened: HashMap<ConnId, BrowserId>,
 }
 
 pub(super) fn tag(browser: &BrowserId) -> String {
@@ -108,9 +118,9 @@ pub(super) fn load(ctx: &PlanContext) -> Returned {
     let entries = read_file::<EntriesFile>(ctx, RETURNED_FILE);
     Returned {
         prior,
-        browser: None,
         unreadable: entries.is_err(),
         entries: entries.ok().flatten().unwrap_or_default().entries,
+        opened: HashMap::new(),
     }
 }
 
@@ -145,8 +155,9 @@ pub(super) fn follow_holder(ctx: &Arc<PlanContext>) {
 }
 
 /// Write the waiting entries, or remove the file when none wait; whether the file now holds
-/// them. Entries are persisted when they arrive, and again after the frame carrying them is
-/// handed to the hub (the frame is sent first): a failed write can deliver twice, never lose.
+/// them. Entries are persisted when they arrive, and again once the frame carrying them is
+/// sent (written to the socket at open, queued for the tab afterwards): a failed write can
+/// deliver twice, never lose.
 fn persist(ctx: &PlanContext, entries: &[Entry]) -> bool {
     if entries.is_empty() {
         remove_file(ctx, RETURNED_FILE);
@@ -194,13 +205,37 @@ fn persist_hosted(ctx: &PlanContext, entries: &mut Vec<Entry>) {
     input_unsaved();
 }
 
-/// Remove the entries `wanted` selects and return their texts in order.
-fn drain(entries: &mut Vec<Entry>, wanted: impl Fn(&Option<String>) -> bool) -> Vec<String> {
-    let all = std::mem::take(entries);
-    let (taken, kept): (Vec<Entry>, Vec<Entry>) =
-        all.into_iter().partition(|entry| wanted(&entry.holder));
-    *entries = kept;
-    taken.into_iter().flat_map(|entry| entry.texts).collect()
+/// Whether an entry held for `holder` goes to the browser tagged `own`.
+fn waits_for(holder: &Option<String>, own: &str) -> bool {
+    holder.as_deref().is_none_or(|waiting| waiting == own)
+}
+
+/// Remove the unclaimed entries of the browser tagged `own`.
+fn drain(entries: &mut Vec<Entry>, own: &str) {
+    entries.retain(|entry| entry.claim.is_some() || !waits_for(&entry.holder, own));
+}
+
+/// Send what waits unclaimed for `browser` to one of its tabs that has finished opening. A tab
+/// still writing its opening frames would lose a queued text if that write failed. The entries
+/// are removed only once a tab has queued them; when none does, they stay saved.
+fn hand_over(ctx: &PlanContext, returned: &mut Returned, browser: &BrowserId) {
+    let own = tag(browser);
+    let waiting = returned.entries.iter();
+    let texts: Vec<String> = waiting
+        .filter(|entry| entry.claim.is_none() && waits_for(&entry.holder, &own))
+        .flat_map(|entry| entry.texts.iter().cloned())
+        .collect();
+    if texts.is_empty() {
+        return;
+    }
+    let message = frame(texts);
+    let mut finished = returned.opened.iter().filter(|(_, open)| *open == browser);
+    if !finished.any(|(id, _)| ctx.hub().queue_for_conn(*id, &message)) {
+        return;
+    }
+    // The frame goes first: a crash between the send and this write delivers twice, never loses.
+    drain(&mut returned.entries, &own);
+    let _ = persist(ctx, &returned.entries);
 }
 
 fn frame(texts: Vec<String>) -> PlanMessage {
@@ -216,8 +251,8 @@ pub(super) fn input_returned(ctx: &PlanContext, state: &ChatState, texts: &[Stri
     }
 }
 
-/// Recovery returned `texts`: keep them for the prior holder and hand them over now when one of
-/// its tabs is open. Recovery removes the session's own copy once this returns, so a failed
+/// Recovery returned `texts`: keep them for the prior holder and hand them now to one of its
+/// tabs that has finished opening, when there is one. Recovery removes the session's own copy once this returns, so a failed
 /// first write reports it (`input_unsaved`) and recovery keeps that copy.
 pub(super) fn on_returned(ctx: &PlanContext, state: &ChatState, texts: Vec<String>) {
     let mut returned = lock(&state.returned);
@@ -233,6 +268,7 @@ pub(super) fn on_returned(ctx: &PlanContext, state: &ChatState, texts: Vec<Strin
     returned.entries.push(Entry {
         holder: holder.clone(),
         texts,
+        claim: None,
     });
     if ctx.is_hosted() {
         persist_hosted(ctx, &mut returned.entries);
@@ -241,43 +277,64 @@ pub(super) fn on_returned(ctx: &PlanContext, state: &ChatState, texts: Vec<Strin
     if !persist(ctx, &returned.entries) {
         input_unsaved();
     }
-    let open = returned
-        .browser
-        .clone()
-        .filter(|browser| ctx.hub().connections_of(browser) > 0);
-    let Some(browser) = open else {
-        return;
-    };
-    let texts = drain(&mut returned.entries, |entry| *entry == holder);
-    // The frame goes first: a crash between the send and this write delivers twice, never loses.
-    ctx.hub().send_to_browser(&browser, &frame(texts));
-    let _ = persist(ctx, &returned.entries);
+    let mut open = returned.opened.values();
+    let holding = open.find(|browser| Some(tag(browser)) == holder).cloned();
+    if let Some(browser) = holding {
+        hand_over(ctx, &mut returned, &browser);
+    }
 }
 
-/// A tab of `browser` opens: the frame carrying what waits for it, after the snapshot.
-pub(super) fn on_open(
-    ctx: &PlanContext,
-    state: &ChatState,
-    browser: &BrowserId,
-) -> Option<PlanMessage> {
+/// A tab opens: the frame carrying what waits for its browser, after the snapshot. The entries
+/// stay saved, claimed by this connection, until [`opened`] or [`release`].
+pub(super) fn on_open(ctx: &PlanContext, state: &ChatState, conn: &ConnCtx) -> Option<PlanMessage> {
     // Existing recovery records identify only a browser. Its next signed-in person
     // may be different, even when the browser still presents the same cookie.
     if ctx.is_hosted() {
         return None;
     }
     let mut returned = lock(&state.returned);
-    let own = tag(browser);
-    let prior = returned.prior.as_deref() == Some(own.as_str());
-    if prior {
-        returned.browser = Some(browser.clone());
+    let own = tag(&conn.browser);
+    let mut texts = Vec::new();
+    for entry in &mut returned.entries {
+        if entry.claim.is_none() && waits_for(&entry.holder, &own) {
+            entry.claim = Some(conn.id);
+            texts.extend_from_slice(&entry.texts);
+        }
     }
-    let texts = drain(&mut returned.entries, |holder| match holder {
-        Some(waiting) => *waiting == own,
-        None => true,
-    });
-    if texts.is_empty() {
-        return None;
+    (!texts.is_empty()).then(|| frame(texts))
+}
+
+/// The opening frames of `conn` are written to its socket: forget what they carried, then hand
+/// it whatever arrived for its browser meanwhile.
+pub(super) fn opened(ctx: &PlanContext, state: &ChatState, conn: &ConnCtx) {
+    if ctx.is_hosted() {
+        return;
     }
-    let _ = persist(ctx, &returned.entries);
-    Some(frame(texts))
+    let mut returned = lock(&state.returned);
+    returned.opened.insert(conn.id, conn.browser.clone());
+    let before = returned.entries.len();
+    returned
+        .entries
+        .retain(|entry| entry.claim != Some(conn.id));
+    if returned.entries.len() != before {
+        let _ = persist(ctx, &returned.entries);
+    }
+    hand_over(ctx, &mut returned, &conn.browser);
+}
+
+/// `conn` closed: free what it claimed and never sent, for another finished tab of its browser
+/// or else the next tab to open.
+pub(super) fn release(ctx: &PlanContext, state: &ChatState, conn: &ConnCtx) {
+    let mut returned = lock(&state.returned);
+    returned.opened.remove(&conn.id);
+    let mut freed = false;
+    for entry in &mut returned.entries {
+        if entry.claim == Some(conn.id) {
+            entry.claim = None;
+            freed = true;
+        }
+    }
+    if freed {
+        hand_over(ctx, &mut returned, &conn.browser);
+    }
 }

@@ -22,6 +22,7 @@ pub(crate) const BINARY_QUEUE_DEPTH: usize = 256;
 pub type OpenHookFn = Box<dyn Fn(&ConnCtx) -> Vec<PlanMessage> + Send + Sync>;
 
 type OpenHook = Arc<dyn Fn(&ConnCtx) -> Vec<PlanMessage> + Send + Sync>;
+type OpenedHook = Arc<dyn Fn(&ConnCtx) + Send + Sync>;
 type CloseHook = Arc<dyn Fn(&ConnCtx) + Send + Sync>;
 
 struct Entry {
@@ -48,7 +49,7 @@ impl Entry {
 }
 
 /// Every open planning connection, keyed by its [`ConnId`], plus the hooks
-/// that run when one opens or closes.
+/// that run when one opens, finishes opening or closes.
 ///
 /// Each distinct frame is serialized once and queued for its recipients.
 /// A connection whose queue is full (or whose loop has
@@ -60,6 +61,7 @@ pub struct PlanHub {
     conns: Mutex<HashMap<ConnId, Arc<Entry>>>,
     filter: Mutex<Option<Arc<FrameFilter>>>,
     open_hooks: Mutex<Vec<OpenHook>>,
+    opened_hooks: Mutex<Vec<OpenedHook>>,
     close_hooks: Mutex<Vec<CloseHook>>,
 }
 
@@ -75,6 +77,7 @@ impl PlanHub {
             conns: Mutex::new(HashMap::new()),
             filter: Mutex::default(),
             open_hooks: Mutex::new(Vec::new()),
+            opened_hooks: Mutex::new(Vec::new()),
             close_hooks: Mutex::new(Vec::new()),
         }
     }
@@ -132,6 +135,13 @@ impl PlanHub {
 
     pub fn send_to_conn(&self, id: ConnId, msg: &PlanMessage) {
         self.deliver(msg, true, |conn, _| *conn == id);
+    }
+
+    /// [`Self::send_to_conn`] that reports whether the frame was queued: false when `id` is not
+    /// registered, may not read it, or has a full queue and was unregistered for it. That
+    /// removal runs no hook, so a caller may hold a lock its close hook takes.
+    pub fn queue_for_conn(&self, id: ConnId, msg: &PlanMessage) -> bool {
+        self.deliver(msg, true, |conn, _| *conn == id)
     }
 
     /// One frame to a set of connections: its scope is computed once and each distinct
@@ -195,6 +205,11 @@ impl PlanHub {
         lock(&self.open_hooks).push(Arc::from(f));
     }
 
+    /// Add a hook that runs once a connection's opening frames are written to its socket.
+    pub fn on_opened(&self, f: Box<dyn Fn(&ConnCtx) + Send + Sync>) {
+        lock(&self.opened_hooks).push(Arc::from(f));
+    }
+
     pub fn on_close(&self, f: Box<dyn Fn(&ConnCtx) + Send + Sync>) {
         lock(&self.close_hooks).push(Arc::from(f));
     }
@@ -219,6 +234,14 @@ impl PlanHub {
             .collect()
     }
 
+    /// Run the `on_opened` hooks in order.
+    pub fn opened(&self, conn: &ConnCtx) {
+        let hooks = lock(&self.opened_hooks).clone();
+        for hook in &hooks {
+            hook(conn);
+        }
+    }
+
     /// Run the `on_close` hooks in order.
     pub fn closed(&self, conn: &ConnCtx) {
         let hooks = lock(&self.close_hooks).clone();
@@ -239,21 +262,19 @@ impl PlanHub {
         msg: &PlanMessage,
         addressed: bool,
         target: impl Fn(&ConnId, &Entry) -> bool,
-    ) {
+    ) -> bool {
         let filter = lock(&self.filter).clone();
         let Some(filter) = filter else {
-            let frame = Arc::new(msg.to_frame());
-            lock(&self.conns).retain(|id, entry| !target(id, entry) || entry.send(&frame));
-            return;
+            return self.deliver_unfiltered(msg, target);
         };
         let Some(scope) = filter.scope_of(msg) else {
-            return;
+            return false;
         };
         if scope == FrameScope::Direct && !addressed {
             emit(&OpEvent::Note {
                 message: "a direct frame was broadcast".into(),
             });
-            return;
+            return false;
         }
 
         let recipients: Vec<_> = lock(&self.conns)
@@ -264,6 +285,7 @@ impl PlanHub {
         let mut frames = Vec::new();
         let mut by_person = HashMap::new();
         let mut failed = Vec::new();
+        let mut queued = false;
         for (id, entry) in recipients {
             let Some(person) = &entry.person else {
                 continue;
@@ -273,11 +295,33 @@ impl PlanHub {
                     .for_person(person, &scope, msg)
                     .map(|view| shared_frame(view, &mut frames))
             });
-            if frame.as_ref().is_some_and(|frame| !entry.send(frame)) {
-                failed.push((id, entry));
+            match frame.as_ref().map(|frame| entry.send(frame)) {
+                Some(true) => queued = true,
+                Some(false) => failed.push((id, entry)),
+                None => {}
             }
         }
         self.remove_failed(failed);
+        queued
+    }
+
+    /// [`Self::deliver`] with no read filter: every target gets the same frame.
+    fn deliver_unfiltered(
+        &self,
+        msg: &PlanMessage,
+        target: impl Fn(&ConnId, &Entry) -> bool,
+    ) -> bool {
+        let frame = Arc::new(msg.to_frame());
+        let mut queued = false;
+        lock(&self.conns).retain(|id, entry| {
+            if !target(id, entry) {
+                return true;
+            }
+            let sent = entry.send(&frame);
+            queued |= sent;
+            sent
+        });
+        queued
     }
 
     fn remove_failed(&self, failed: Vec<(ConnId, Arc<Entry>)>) {

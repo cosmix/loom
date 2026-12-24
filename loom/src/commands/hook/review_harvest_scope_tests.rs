@@ -11,23 +11,59 @@ const SCOPED_REVIEW: &str = "One finding.\n\n```loom-review\n\
     \"resolved\":[],\"unresolved\":[],\"scope\":[\"tests/x_contract.rs\"]}\n```\n";
 
 #[test]
-fn a_scope_naming_an_unchanged_file_makes_the_round_malformed() {
+fn a_scope_with_changed_and_unchanged_files_keeps_findings_and_coverage() {
+    let review = SCOPED_REVIEW.replace(
+        CONTRACT_FILE,
+        &format!("{CONTRACT_FILE}\",\"README-not-changed.md"),
+    );
+    let fixture = fixture(2, &review);
+    harvest(&fixture.work_dir, &fixture.input).unwrap();
+    let rounds = store::load_rounds(&fixture.work_dir, STAGE).unwrap();
+    let round = &rounds[0];
+    assert_eq!(
+        round.scope.as_deref(),
+        Some(&[CONTRACT_FILE.to_string()][..])
+    );
+    assert_eq!(round.dropped_scope, ["README-not-changed.md"]);
+    assert_eq!(round.findings.len(), 1);
+    let current = ChangeFingerprint {
+        value: round.fingerprint.clone(),
+        base: round.base.clone(),
+        files: round.files.clone(),
+    };
+    let coverage =
+        crate::verify::review::coverage::file_coverage(&rounds, &current, &Default::default());
+    assert!(coverage.iter().any(|file| {
+        file.path == CONTRACT_FILE
+            && matches!(
+                file.coverage,
+                crate::verify::review::coverage::Coverage::Covered { round: 1 }
+            )
+    }));
+}
+
+#[test]
+fn a_scope_of_only_unchanged_files_keeps_findings_without_unscoped_coverage() {
     let review = SCOPED_REVIEW.replace(CONTRACT_FILE, "README-not-changed.md");
     let fixture = fixture(2, &review);
 
-    let outcome = harvest(&fixture.work_dir, &fixture.input).unwrap();
-
-    let Harvest::Recorded {
-        malformed: Some(reason),
-        ..
-    } = &outcome
-    else {
-        panic!("an unchanged scope file was accepted: {outcome:?}");
-    };
-    assert!(reason.contains("had not changed"), "{reason}");
+    harvest(&fixture.work_dir, &fixture.input).unwrap();
     let rounds = store::load_rounds(&fixture.work_dir, STAGE).unwrap();
-    assert_eq!(rounds[0].scope, None);
-    assert!(rounds[0].findings.is_empty());
+    assert_eq!(rounds[0].scope, Some(vec![]));
+    assert_eq!(rounds[0].dropped_scope, ["README-not-changed.md"]);
+    assert_eq!(rounds[0].findings.len(), 1);
+    assert!(!store::has_unscoped_round(&fixture.work_dir, STAGE).unwrap());
+}
+
+#[test]
+fn old_record_without_dropped_scope_parses() {
+    let fixture = fixture(2, SCOPED_REVIEW);
+    harvest(&fixture.work_dir, &fixture.input).unwrap();
+    let rounds = store::load_rounds(&fixture.work_dir, STAGE).unwrap();
+    let json = serde_json::to_value(&rounds[0]).unwrap();
+    assert!(json.get("dropped_scope").is_none());
+    let parsed: store::ReviewRound = serde_json::from_value(json).unwrap();
+    assert!(parsed.dropped_scope.is_empty());
 }
 
 #[test]

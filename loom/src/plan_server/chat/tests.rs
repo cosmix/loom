@@ -227,6 +227,7 @@ impl Fixture {
         let parse = |frame: &str| serde_json::from_str::<Value>(frame).unwrap();
         let opened = self.ctx.hub().open_frames(&conn);
         let opened = opened.iter().map(|frame| parse(frame)).collect();
+        self.ctx.hub().opened(&conn);
         let log: Arc<Mutex<Vec<Value>>> = Arc::default();
         let keep = log.clone();
         thread::spawn(move || rx.iter().for_each(|f| keep.lock().unwrap().push(parse(&f))));
@@ -603,6 +604,7 @@ fn test_hosted_recovery_keeps_input_without_a_holder() {
         .push(super::returned::Entry {
             holder: Some(super::returned::tag(&reused)),
             texts: vec!["another account's input".into()],
+            claim: None,
         });
     super::returned::on_returned(&f.ctx, state, vec!["private".into()]);
     let person =

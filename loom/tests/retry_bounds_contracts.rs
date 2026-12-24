@@ -240,6 +240,7 @@ fn round(number: u32, raised: usize, resolved: &[String], scoped: bool) -> Revie
         resolved: resolved.to_vec(),
         unresolved: Vec::new(),
         suggestion_memory_ids: Vec::new(),
+        dropped_scope: Vec::new(),
     }
 }
 

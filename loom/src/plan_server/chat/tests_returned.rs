@@ -14,8 +14,10 @@ use super::tests::{browser, wait_until, FakeHost, Fixture};
 use super::{lock, ChatState};
 use crate::plan_server::authoring::{FreeReason, Take};
 use crate::plan_server::context::{BindInfo, PlanContext};
-use crate::plan_server::ids::BrowserId;
+use crate::plan_server::ids::{BrowserId, ConnCtx};
 use crate::plan_server::prereq::ReadOnly;
+use crate::plan_server::wire::message::PlanMessage;
+use crate::plan_server::ws::hub::QUEUE_DEPTH;
 use crate::plan_session::bridge::take_unsaved;
 use crate::planning::runtime::{create_runtime_dir, runtime_paths_under};
 use crate::planning::watch::OwnWrites;
@@ -190,4 +192,212 @@ fn input_returned_after_the_context_dropped_is_reported_unsaved() {
         lost.is_err(),
         "the dropped context's input counted as saved"
     );
+}
+
+/// A tab whose opening frames are built and not yet written.
+struct Opening {
+    conn: ConnCtx,
+    carried: Vec<Value>,
+    queue: mpsc::Receiver<Arc<String>>,
+}
+
+impl Opening {
+    fn start(f: &Fixture, browser: &BrowserId) -> Opening {
+        let conn = f.ctx.conn_ctx(browser.clone());
+        let queue = f.ctx.hub().register(&conn);
+        f.ctx.authoring().connection_opened(browser);
+        let frames = f.ctx.hub().open_frames(&conn);
+        let carried = frames.iter().map(|frame| parse(frame)).collect();
+        Opening {
+            conn,
+            carried,
+            queue,
+        }
+    }
+
+    fn finish(&self, f: &Fixture) {
+        f.ctx.hub().opened(&self.conn);
+    }
+
+    fn close(&self, f: &Fixture) {
+        f.ctx.hub().unregister(self.conn.id);
+        f.ctx.hub().closed(&self.conn);
+    }
+
+    /// The returned-input frames queued for the tab since the last call.
+    fn queued(&self) -> Vec<Value> {
+        let frames = self.queue.try_iter().map(|frame| parse(&frame));
+        frames.filter(is_returned).collect()
+    }
+
+    fn carried(&self) -> Vec<Value> {
+        self.carried
+            .iter()
+            .filter(|f| is_returned(f))
+            .cloned()
+            .collect()
+    }
+}
+
+fn parse(frame: &str) -> Value {
+    serde_json::from_str(frame).unwrap()
+}
+
+fn is_returned(frame: &Value) -> bool {
+    frame["frame"] == "queue_returned"
+}
+
+/// A restarted server with one returned text waiting for the returned browser.
+fn holding() -> (Fixture, Arc<ChatState>, BrowserId) {
+    let f = Fixture::new(false);
+    let holder = browser();
+    let state = restarted(&f, &holder);
+    on_returned(&f.ctx, &state, vec![KEPT.to_owned()]);
+    (f, state, holder)
+}
+
+#[test]
+fn returned_input_stays_saved_until_the_opening_frames_are_written() {
+    let (f, _state, holder) = holding();
+    let tab = Opening::start(&f, &holder);
+    assert_eq!(tab.carried(), [expected()]);
+    assert_eq!(load(&f.ctx).entries.len(), 1, "removed before it was sent");
+
+    tab.finish(&f);
+    assert!(load(&f.ctx).entries.is_empty());
+    assert!(!waiting(&f));
+    assert!(tab.queued().is_empty(), "delivered twice");
+}
+
+#[test]
+fn a_tab_that_closes_while_opening_leaves_the_input_for_the_next() {
+    let (f, _state, holder) = holding();
+    Opening::start(&f, &holder).close(&f);
+    assert!(waiting(&f));
+
+    let next = Opening::start(&f, &holder);
+    assert_eq!(next.carried(), [expected()]);
+}
+
+#[test]
+fn two_tabs_opening_at_once_get_the_input_once() {
+    let (f, _state, holder) = holding();
+    let first = Opening::start(&f, &holder);
+    let second = Opening::start(&f, &holder);
+    assert_eq!(first.carried(), [expected()]);
+    assert!(second.carried().is_empty());
+
+    second.finish(&f);
+    first.finish(&f);
+    assert!(first.queued().is_empty());
+    assert!(second.queued().is_empty());
+    assert!(!waiting(&f));
+}
+
+#[test]
+fn input_returned_while_a_tab_is_opening_arrives_once_it_has_opened() {
+    let f = Fixture::new(false);
+    let holder = browser();
+    let state = restarted(&f, &holder);
+    let tab = Opening::start(&f, &holder);
+    on_returned(&f.ctx, &state, vec![KEPT.to_owned()]);
+    assert!(tab.queued().is_empty(), "queued behind unwritten frames");
+    assert!(waiting(&f));
+
+    tab.finish(&f);
+    assert_eq!(tab.queued(), [expected()]);
+    assert!(!waiting(&f));
+}
+
+#[test]
+fn an_open_tab_gets_the_input_when_the_claiming_tab_drops() {
+    let (f, _state, holder) = holding();
+    let claiming = Opening::start(&f, &holder);
+    let second = Opening::start(&f, &holder);
+    second.finish(&f);
+    assert!(second.queued().is_empty());
+
+    claiming.close(&f);
+    assert_eq!(second.queued(), [expected()]);
+    assert!(!waiting(&f));
+}
+
+/// Fill the tab's text queue so that nothing more can be queued for it.
+fn fill_queue(f: &Fixture, tab: &Opening) {
+    for _ in 0..QUEUE_DEPTH {
+        f.ctx
+            .hub()
+            .send_to_conn(tab.conn.id, &PlanMessage::SignedOut);
+    }
+}
+
+#[test]
+fn one_of_two_finished_tabs_gets_the_input() {
+    let f = Fixture::new(false);
+    let holder = browser();
+    let state = restarted(&f, &holder);
+    let (first, second) = (Opening::start(&f, &holder), Opening::start(&f, &holder));
+    first.finish(&f);
+    second.finish(&f);
+
+    on_returned(&f.ctx, &state, vec![KEPT.to_owned()]);
+
+    let got = [first.queued(), second.queued()].concat();
+    assert_eq!(got, [expected()]);
+    assert!(!waiting(&f));
+}
+
+#[test]
+fn a_finished_tab_gets_the_input_and_an_opening_one_beside_it_does_not() {
+    let f = Fixture::new(false);
+    let holder = browser();
+    let state = restarted(&f, &holder);
+    let opening = Opening::start(&f, &holder);
+    let open = Opening::start(&f, &holder);
+    open.finish(&f);
+
+    on_returned(&f.ctx, &state, vec![KEPT.to_owned()]);
+
+    assert!(opening.queued().is_empty());
+    assert_eq!(open.queued(), [expected()]);
+    opening.finish(&f);
+    assert!(opening.queued().is_empty());
+}
+
+#[test]
+fn a_tab_with_a_full_queue_leaves_the_input_saved() {
+    let f = Fixture::new(false);
+    let holder = browser();
+    let state = restarted(&f, &holder);
+    let full = Opening::start(&f, &holder);
+    full.finish(&f);
+    fill_queue(&f, &full);
+
+    on_returned(&f.ctx, &state, vec![KEPT.to_owned()]);
+
+    assert!(full.queued().is_empty());
+    assert_eq!(load(&f.ctx).entries.len(), 1, "the text was lost");
+    assert!(!f.ctx.hub().connections().contains(&full.conn.id));
+    full.close(&f);
+    assert_eq!(Opening::start(&f, &holder).carried(), [expected()]);
+}
+
+#[test]
+fn a_full_tab_passes_the_input_to_another_finished_tab() {
+    // The hub's tabs are tried in no fixed order, so repeat until a wrong pick is near certain.
+    for _ in 0..8 {
+        let f = Fixture::new(false);
+        let holder = browser();
+        let state = restarted(&f, &holder);
+        let full = Opening::start(&f, &holder);
+        let free = Opening::start(&f, &holder);
+        full.finish(&f);
+        free.finish(&f);
+        fill_queue(&f, &full);
+
+        on_returned(&f.ctx, &state, vec![KEPT.to_owned()]);
+
+        assert_eq!(free.queued(), [expected()]);
+        assert!(!waiting(&f));
+    }
 }

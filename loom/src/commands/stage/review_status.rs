@@ -115,19 +115,24 @@ const MAX_SCOPE_PATHS: usize = 5;
 /// The suffix of a scoped round's line; none for a round of the whole change.
 fn scope_label(round: &ReviewRound) -> Option<String> {
     let scope = round.scope.as_ref()?;
-    let mut paths: Vec<String> = scope
-        .iter()
-        .take(MAX_SCOPE_PATHS)
-        .map(|path| single_line(path))
-        .collect();
-    if scope.len() > MAX_SCOPE_PATHS {
-        paths.push("...".to_string());
+    let mut label = if scope.is_empty() {
+        "  scoped to no changed file".to_string()
+    } else {
+        let mut paths: Vec<String> = scope
+            .iter()
+            .take(MAX_SCOPE_PATHS)
+            .map(|p| single_line(p))
+            .collect();
+        if scope.len() > MAX_SCOPE_PATHS {
+            paths.push("...".to_string());
+        }
+        format!("  scoped to {} file(s): {}", scope.len(), paths.join(", "))
+    };
+    if !round.dropped_scope.is_empty() {
+        let paths: Vec<String> = round.dropped_scope.iter().map(|p| single_line(p)).collect();
+        label.push_str(&format!("  unchanged scope paths: {}", paths.join(", ")));
     }
-    Some(format!(
-        "  scoped to {} file(s): {}",
-        scope.len(),
-        paths.join(", ")
-    ))
+    Some(label)
 }
 
 fn print_open_findings(open: &[OpenFinding]) {
@@ -250,6 +255,26 @@ fn append_base_move_notes(lines: &mut Vec<String>, exempt: &Exempt, current_base
 #[path = "."]
 mod tests {
     use super::*;
+
+    #[test]
+    fn labels_dropped_paths_and_empty_scope() {
+        let mut round: ReviewRound = serde_json::from_value(serde_json::json!({
+            "version": 1, "round": 1, "agent_id": "a", "harvested_at": "2026-01-01T00:00:00Z",
+            "fingerprint": "hash", "files": {}, "scope": [], "malformed": null,
+            "findings": [], "resolved": [], "unresolved": [], "suggestion_memory_ids": [],
+            "dropped_scope": ["unchanged.txt"]
+        }))
+        .unwrap();
+        assert_eq!(
+            scope_label(&round).as_deref(),
+            Some("  scoped to no changed file  unchanged scope paths: unchanged.txt")
+        );
+        round.scope = Some(vec!["changed.txt".into()]);
+        assert_eq!(
+            scope_label(&round).as_deref(),
+            Some("  scoped to 1 file(s): changed.txt  unchanged scope paths: unchanged.txt")
+        );
+    }
 
     fn coverage_report(rounds: &[ReviewRound], current: &ChangeFingerprint) -> Vec<String> {
         let work_dir = tempfile::TempDir::new().unwrap();

@@ -1,4 +1,4 @@
-//! `swift test`: runs SwiftPM tests and reads XCTest suite summaries.
+//! `swift test`: runs SwiftPM tests and reads XCTest and Swift Testing summaries.
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -12,6 +12,10 @@ use crate::testrun::recognize::{
 use crate::testrun::{RunOutput, RunSummary, TestRunnerAdapter, TestTarget};
 
 mod failed;
+#[cfg(test)]
+mod summary_tests;
+#[cfg(test)]
+mod totals_contract_tests;
 
 pub struct SwiftTest;
 
@@ -20,12 +24,62 @@ pub static ADAPTER: SwiftTest = SwiftTest;
 const COMMAND: &[&str] = &["swift", "test"];
 
 /// XCTest prints this line for each suite level, ending with the whole run.
-static TOTAL: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?m)^[ \t]*Executed (\d+) tests?, with \d+ failures?\b"));
-static FAILED: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?m)^[ \t]*Executed \d+ tests?, with (\d+) failures?\b"));
-static SUITE_STARTED: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?m)^Test Suite .* started\b"));
+static TOTAL: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r"(?m)^[ \t]*Executed (\d+) tests?, with (?:\d+ tests? skipped and )?\d+ failures?\b")
+});
+static FAILED: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r"(?m)^[ \t]*Executed \d+ tests?, with (?:\d+ tests? skipped and )?(\d+) failures?\b")
+});
+/// Swift Testing summary line; the leading symbol differs by platform.
+static TESTING_RUN: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?m)^(?:[^\sA-Za-z]+[ \t]+)?Test run with (\d+) tests?(?: in \d+ suites?)? (passed|failed) after ",
+    )
+});
+/// A failed test's result line, anchored at both ends: display names and program output can
+/// hold the words `failed after`.
+static TESTING_FAILED: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?m)^(?:[^\sA-Za-z]+[ \t]+)?Test (.+?) failed after \d+(?:\.\d+)? seconds(?: with \d+ issues?)?\.\r?$",
+    )
+});
+static TESTING_STARTED: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?m)^(?:[^\sA-Za-z]+[ \t]+)?Test run started\b"));
+static SUITE_STARTED: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r"(?m)^(?:Test Suite .* started\b|(?:[^\sA-Za-z]+[ \t]+)?Test run started\b)")
+});
 static ERROR: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?m)^[^\r\n]*\berror:"));
+
+/// Total and failed test counts across all Swift Testing run lines.
+/// Failed is 0 unless a run line reports `failed`; it then counts the failed-test
+/// lines (excluding `Test run with ...`), at least 1 and never above the total.
+fn testing_counts(text: &str) -> Option<(u64, u64)> {
+    let mut total = 0u64;
+    let mut seen = false;
+    let mut any_failed = false;
+    for caps in TESTING_RUN.captures_iter(text) {
+        let Ok(count) = caps[1].parse::<u64>() else {
+            continue;
+        };
+        seen = true;
+        total = total.saturating_add(count);
+        if &caps[2] == "failed" {
+            any_failed = true;
+        }
+    }
+    if !seen {
+        return None;
+    }
+    if !any_failed {
+        return Some((total, 0));
+    }
+    let failed_lines = TESTING_FAILED
+        .captures_iter(text)
+        .filter(|caps| !caps[1].starts_with("run with"))
+        .count();
+    let failed = u64::try_from(failed_lines).unwrap_or(u64::MAX).max(1);
+    Some((total, failed.min(total)))
+}
 
 impl TestRunnerAdapter for SwiftTest {
     fn name(&self) -> &'static str {
@@ -64,21 +118,37 @@ impl TestRunnerAdapter for SwiftTest {
         None
     }
 
-    /// Take the last suite total; earlier lines count nested suites again.
-    /// An `error:` before the first suite indicates a build failure only if no
-    /// `Executed N tests` total was parsed. Concatenating stdout and stderr
-    /// loses the order of messages across the two streams.
+    /// Take the last XCTest suite total and add any Swift Testing run totals;
+    /// earlier XCTest lines count nested suites again. A `Test run started`
+    /// with no Swift Testing summary and an XCTest total of 0 reports no
+    /// counts because the run died before finishing. So does a missing XCTest
+    /// total beside a Swift Testing total of 0 when the output shows a crash or
+    /// an unfinished XCTest case or suite. An `error:` before the
+    /// first suite indicates a build failure only if no counts were parsed.
+    /// Concatenating stdout and stderr loses the order of messages across the
+    /// two streams.
     fn parse(&self, out: &RunOutput<'_>) -> RunSummary {
         let text = combined_output(out);
         let suite_start = SUITE_STARTED.find(&text).map(|found| found.start());
         let build_failed = ERROR
             .find(&text)
             .is_some_and(|found| suite_start.is_none_or(|start| found.start() < start));
-        let mut summary = match (last_match(&TOTAL, &text), last_match(&FAILED, &text)) {
-            (Some(total), Some(failed)) => {
+        let xctest = match (last_match(&TOTAL, &text), last_match(&FAILED, &text)) {
+            (Some(total), Some(failed)) => Some((total, failed)),
+            _ => None,
+        };
+        let testing = testing_counts(&text);
+        let mut summary = match (xctest, testing) {
+            (Some((0, _)), None) if TESTING_STARTED.is_match(&text) => RunSummary::default(),
+            (None, Some((0, _))) if failed::died(&text) => RunSummary::default(),
+            (None, None) => RunSummary::default(),
+            _ => {
+                let (x_total, x_failed) = xctest.unwrap_or((0, 0));
+                let (t_total, t_failed) = testing.unwrap_or((0, 0));
+                let total = x_total.saturating_add(t_total);
+                let failed = x_failed.saturating_add(t_failed);
                 summary_from_counts(Some(total.saturating_sub(failed)), Some(failed), None)
             }
-            _ => RunSummary::default(),
         };
         summary.build_failed = build_failed && summary.executed.is_none();
         summary
@@ -185,5 +255,111 @@ mod tests {
                 assert_eq!((summary.executed, summary.failed), (Some(3), Some(1)));
             }
         }
+    }
+
+    #[test]
+    fn swift_testing_passing_counts_with_zero_xctest() {
+        let out = RunOutput {
+            stdout: concat!(
+                "\t Executed 0 tests, with 0 failures (0 unexpected) in 0.000 seconds\n",
+                "◇ Test run started.\n",
+                "✔ Test run with 2 tests passed after 0.001 seconds.\n",
+            ),
+            stderr: "",
+            exit_code: Some(0),
+        };
+        let summary = ADAPTER.parse(&out);
+        assert_eq!(
+            (summary.executed, summary.passed, summary.failed),
+            (Some(2), Some(2), Some(0))
+        );
+        assert_eq!(classify(&summary, Some(0)), RunOutcome::Passed);
+    }
+
+    #[test]
+    fn swift_testing_fixtures_count_both_libraries() {
+        for (scenario, expected_counts) in [
+            ("failed/swift-testing-only", (Some(1), Some(1))),
+            ("failed/xctest-and-swift-testing", (Some(2), Some(2))),
+        ] {
+            let (stdout, stderr, exit_code) = load(ADAPTER.name(), scenario);
+            let summary = ADAPTER.parse(&RunOutput {
+                stdout: &stdout,
+                stderr: &stderr,
+                exit_code,
+            });
+            assert_eq!(
+                (summary.executed, summary.failed),
+                expected_counts,
+                "{scenario}"
+            );
+            assert_eq!(
+                classify(&summary, exit_code),
+                RunOutcome::Failed,
+                "{scenario}"
+            );
+        }
+    }
+
+    #[test]
+    fn swift_testing_zero_in_both_is_not_selected() {
+        let out = RunOutput {
+            stdout: concat!(
+                "\t Executed 0 tests, with 0 failures (0 unexpected) in 0.000 seconds\n",
+                "◇ Test run started.\n",
+                "✔ Test run with 0 tests passed after 0.000 seconds.\n",
+            ),
+            stderr: "",
+            exit_code: Some(0),
+        };
+        let summary = ADAPTER.parse(&out);
+        assert_eq!(
+            (summary.executed, summary.passed, summary.failed),
+            (Some(0), Some(0), Some(0))
+        );
+        assert_eq!(classify(&summary, Some(0)), RunOutcome::NotSelected);
+    }
+
+    #[test]
+    fn swift_testing_started_without_summary_reports_no_counts() {
+        let out = RunOutput {
+            stdout: concat!(
+                "\t Executed 0 tests, with 0 failures (0 unexpected) in 0.000 seconds\n",
+                "◇ Test run started.\n",
+                "◇ Test crashes() started.\n",
+            ),
+            stderr: "Fatal error: boom\n",
+            exit_code: Some(132),
+        };
+        let summary = ADAPTER.parse(&out);
+        assert_eq!(summary.executed, None);
+        assert_eq!(summary.failed, None);
+        assert_eq!(classify(&summary, Some(132)), RunOutcome::Unparsed);
+    }
+
+    #[test]
+    fn swift_testing_counts_edge_cases() {
+        assert_eq!(testing_counts("no summary here"), None);
+        assert_eq!(
+            testing_counts("Test run with 2 tests failed after 0.001 seconds with 5 issues.\n"),
+            Some((2, 1))
+        );
+        assert_eq!(
+            testing_counts(concat!(
+                "✘ Test a() failed after 0.001 seconds.\n",
+                "✘ Test b() failed after 0.001 seconds.\n",
+                "✘ Test c() failed after 0.001 seconds.\n",
+                "✘ Test run with 2 tests in 1 suite failed after 0.002 seconds.\n",
+            )),
+            Some((2, 2))
+        );
+        assert_eq!(
+            testing_counts(concat!(
+                "Test run with 2 tests passed after 0.001 seconds.\n",
+                "✘ Test x() failed after 0.001 seconds.\n",
+                "Test run with 3 tests failed after 0.002 seconds.\n",
+            )),
+            Some((5, 1))
+        );
     }
 }

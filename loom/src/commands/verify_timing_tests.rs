@@ -125,6 +125,7 @@ fn record_round(work: &Path) {
         resolved: Vec::new(),
         unresolved: Vec::new(),
         suggestion_memory_ids: Vec::new(),
+        dropped_scope: Vec::new(),
     };
     write_round(work, STAGE, &round).unwrap();
 }
