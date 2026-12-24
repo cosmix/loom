@@ -22,7 +22,9 @@ pub(crate) use structural_checks::glob_scope::{
 };
 pub(crate) use structural_checks::shape::plan_shape;
 pub use structural_checks::shape::{PlanShape, ShapeEdge, TierCounts};
-pub(crate) use structural_checks::{extract_brief_paths, extract_prefixed_paths};
+pub(crate) use structural_checks::{
+    extract_brief_paths, extract_prefixed_paths, transitive_dependencies,
+};
 pub use types::{
     AcceptanceCriterion, AdjudicationConfig, CodeReviewConfig, CommandConfinement, ContractSpec,
     DeadCodeCheck, FilesystemConfig, Implementer, Implementers, Lane, LinuxConfig, LoomConfig,
