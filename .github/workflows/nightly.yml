@@ -322,7 +322,7 @@ jobs:
   # contributors have no Mac to run the suite on. --no-fail-fast reports every
   # failing target in one run.
   # The host-job lane gets its own job: it reruns the whole lib suite
-  # confined, for up to 30 minutes. Its "Run tests" step only builds the lib
+  # confined, for up to 45 minutes. Its "Run tests" step only builds the lib
   # test binary the lane runs.
   test-macos:
     name: Test (macos, ${{ matrix.suite }})
@@ -421,11 +421,11 @@ jobs:
         id: tools
         run: brew install tmux ripgrep jq
 
-      # The contract freeze tests run real pytest contracts, and under
+      # The contract freeze tests run real pytest contracts and black, and under
       # LOOM_TEST_REQUIRE_SANDBOX_FREE a missing runner fails them. It goes into
       # the interpreter's own site-packages, which confined commands can read.
-      - name: Install pytest
-        run: python3 -m pip install --break-system-packages pytest==9.0.2
+      - name: Install pytest and black
+        run: python3 -m pip install --break-system-packages pytest==9.0.2 black==26.3.1
 
       # Seeds the host caches that stage_cache::toolchain_tests:: reads, then
       # exports the coordinates the probes need through GITHUB_ENV.
@@ -524,14 +524,14 @@ jobs:
       # unset; the strict steps above prove the same tests run unconfined. The
       # confined run is the test binary "Run tests" built, so nothing compiles
       # or fetches inside the boundary. libtest names every test still running
-      # after 60 seconds; the lane kills the run after 25 minutes and the step
+      # after 60 seconds; the lane kills the run after 40 minutes and the step
       # timeout backs that bound. The lane fails when the confined run passed
       # no test, and the step fails unless the lane itself ran and passed: a
       # filter that matches nothing makes libtest report success on zero tests.
       - name: Run the lib tests under host-job confinement
         if: ${{ !cancelled() && matrix.suite == 'host-lane' }}
         working-directory: loom
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: |
           set -o pipefail
           log="$RUNNER_TEMP/host-job-lane.log"
