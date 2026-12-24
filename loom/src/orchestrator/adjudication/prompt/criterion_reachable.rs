@@ -26,10 +26,10 @@ const NOUN: &str = "reachable entry";
 pub(super) const GRAPH_RULES: &str = "\
 A reachable entry passes when the source graph has a path of resolved call,
 reference, implements, extends, contains or import edges from a node named
-exactly `from` to a node named exactly `symbol`. The graph does not bind an
-import of the project's own package by name, a module-qualified call, a handler
-stored in a table or a call through a trait object, so an origin above such an
-edge cannot pass: the remedy is an origin `loom map --impact <symbol>` lists.\n\n";
+exactly `from` to a node named exactly `symbol`. The graph does not bind a
+handler stored in a table or a call through a trait object, so an origin above
+such an edge cannot pass: the remedy is an origin `loom map --impact <symbol>`
+lists.\n\n";
 
 /// The disputed list and where it came from.
 struct Disputed<'a> {

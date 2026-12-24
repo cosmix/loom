@@ -348,3 +348,23 @@ fn a_narrowing_without_a_base_run_is_refused_and_records_nothing() {
     let verdict = std::fs::read_to_string(verdict_file(&work.join("disputes"), "s1", 1)).unwrap();
     assert!(verdict.contains("leaves_out"), "{verdict}");
 }
+
+/// What [`naming_amended`] says once `amended` applied and `side` then failed.
+fn failure_after(amended: &[&str]) -> String {
+    let amended: Vec<String> = amended.iter().map(|stage| stage.to_string()).collect();
+    let error = naming_amended(anyhow::anyhow!("boom"), &amended, "side");
+    format!("{error:#}")
+}
+
+#[test]
+fn a_stage_with_some_patches_applied_is_named_only_partly_amended() {
+    assert_eq!(
+        failure_after(&["up", "side"]),
+        "stage 'side' only partly amended; already amended: stage 'up': boom"
+    );
+    assert_eq!(
+        failure_after(&["up"]),
+        "stage 'side' not amended; already amended: stage 'up': boom"
+    );
+    assert_eq!(failure_after(&["side"]), "boom");
+}

@@ -46,6 +46,7 @@ fn a_list_entry_still_needs_its_index() {
     ));
     let missing = parsed(&["--field", "wiring"]).err().unwrap();
     assert!(missing.to_string().contains("needs --criterion-index"));
+    assert!(missing.to_string().contains("--criterion <stage>:<n>"));
 }
 
 #[test]
@@ -67,7 +68,7 @@ fn owner_stage_names_another_stages_wiring_only() {
         ),
         (
             "--field impact-tests --owner-stage up --test IT-cargo-test:.",
-            "takes no --criterion-index, --owner-stage",
+            "takes no --criterion-index, --owner-stage, --criterion or --failure-output",
         ),
         (
             "--field wiring --owner-stage ../up --criterion-index 0",
