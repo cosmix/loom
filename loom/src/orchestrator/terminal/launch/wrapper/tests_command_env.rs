@@ -29,7 +29,7 @@ fn run_after(shell: &str, script: &Path, vars: &Vars) -> Vars {
         .env_clear()
         .envs(vars)
         .output()
-        .unwrap();
+        .unwrap_or_else(|error| panic!("{shell} with PATH {:?}: {error}", vars.get("PATH")));
     variables(output)
 }
 
@@ -132,7 +132,13 @@ struct Launched {
 }
 
 fn launched(work: &Path) -> Launched {
-    let host = BTreeMap::from([("HOME".to_string(), work.join("home").into())]);
+    // `PATH` as in a real launch: on macOS the exports put the developer tools
+    // ahead of this one and replace the wrapper's own, so a map without it
+    // leaves claude no directory that holds a shell.
+    let host = BTreeMap::from([
+        ("HOME".to_string(), work.join("home").into()),
+        ("PATH".to_string(), "/usr/bin:/bin".into()),
+    ]);
     let cache = StageCache::resolve(work, "stage", &work.join("home"), None).unwrap();
     let tree = work.join("it's a tree");
     let host_env = WrapperHostEnv {
@@ -153,8 +159,7 @@ fn launched(work: &Path) -> Launched {
     let output = Command::new("bash")
         .arg(&wrapper)
         .env_clear()
-        .env("HOME", work.join("home"))
-        .env("PATH", "/usr/bin:/bin")
+        .envs(&host)
         .env("XDG_RUNTIME_DIR", "/absent/run/1000")
         .output()
         .unwrap();
@@ -191,6 +196,8 @@ fn claude_and_its_hooks_get_no_stage_cache_variable() {
     let root = cache.root().display().to_string();
     assert!(!env.values().any(|value| value.contains(&root)), "{env:?}");
     assert_eq!(env["XDG_RUNTIME_DIR"], "/absent/run/1000");
+    // macOS puts the developer tools ahead of the host's directories.
+    assert!(env["PATH"].ends_with("/usr/bin:/bin"), "{}", env["PATH"]);
     if cfg!(target_os = "linux") {
         assert_eq!(env["PATH"], "/usr/bin:/bin");
     }
