@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::context::extract::{self, extractor_for, Lookup};
+use crate::context::extract::{self, extractor_for, is_cargo_manifest, Lookup};
 use crate::context::graph_store::{FileEntry, GraphLayer, GraphStore, ResolvedGraph};
 use crate::context::refresh::snapshot::parser_version_matches;
 use crate::context::refresh::BoxedExtractor;
@@ -249,7 +249,7 @@ fn changed_paths(git: &WorktreeGit, base_revision: &str) -> Result<Vec<PathBuf>>
 }
 
 /// Every tracked or untracked file under `working_dir` an extractor claims,
-/// extracted from `git`'s worktree.
+/// plus each `Cargo.toml`, extracted from `git`'s worktree.
 fn from_scratch(
     git: &WorktreeGit,
     working_dir: &Path,
@@ -274,7 +274,11 @@ fn from_scratch(
     for path in nul_separated(&listing)
         .filter(|path| !is_worktree_scaffold_path(path))
         .map(Path::new)
-        .filter(|path| matches!(extractor_for(extractors, path), Lookup::Extractor(_)))
+        .filter(|path| {
+            // A manifest has no extractor, but its crate names resolve imports.
+            is_cargo_manifest(path)
+                || matches!(extractor_for(extractors, path), Lookup::Extractor(_))
+        })
     {
         apply_file(&mut graph.files, worktree, path, extractors);
     }

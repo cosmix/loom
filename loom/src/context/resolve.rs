@@ -97,6 +97,7 @@ use crate::context::graph_store::ResolvedGraph;
 use crate::context::source_graph::{EdgeProvenance, SourceEdge, SourceEdgeKind};
 
 mod bindings;
+mod crate_exports;
 mod impact;
 mod neighbors;
 mod paths;
@@ -248,6 +249,10 @@ mod tests_import_edges;
 mod tests_qualified;
 
 #[cfg(test)]
+#[path = "resolve/tests_submodule_calls.rs"]
+mod tests_submodule_calls;
+
+#[cfg(test)]
 #[path = "resolve/tests_paths.rs"]
 mod tests_paths;
 
@@ -282,3 +287,10 @@ mod tests_qualifiers;
 #[cfg(test)]
 #[path = "resolve/tests_reexports.rs"]
 mod tests_reexports;
+
+#[cfg(test)]
+mod own_package_contract_tests;
+
+#[cfg(test)]
+#[path = "resolve/tests_crate_exports.rs"]
+mod tests_crate_exports;

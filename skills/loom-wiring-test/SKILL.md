@@ -52,11 +52,11 @@ Tests pass and code compiles, yet the feature is never wired up — command not 
 
 A wiring pattern that greps where a symbol is **declared / exported / imported** passes while the feature is still unwired — the exact trap, committed inside the verification field. Grep the **call / mount / render / dispatch** site that proves the symbol is USED.
 
-In a version 2 plan, prove entry-point reach with a `reachable` check (`symbol` and `from`, see the loom-plan-writer skill, `references/v2-contracts.md` Section 4): it walks the source graph from the entry point, which a regex on one file cannot. Write a wiring entry only for a seam the graph cannot see: registration by string, configuration, templates, macros, trait objects. Never start a pattern with a definition keyword (`fn`, `mod`, `struct`, `enum`, `trait`, `impl`, `type`, `def`, `class`, `function` or `interface`, with or without `pub`, `pub(crate)`, `pub(super)`, `export`, `export default` or `async`): `loom plan verify` rejects it in a version 2 plan and warns in version 1. When the consumer arrives in a later plan, declare `consumer_deferred: "<reason>"` on the stage instead of inventing a check.
+In a version 2 plan, prove reach with a `reachable` check (`symbol` and `from`, see the loom-plan-writer skill, `references/v2-contracts.md` Section 4): it walks the source graph from the highest caller the graph lists for a sibling wired the same way, which a regex on one file cannot. Write a wiring entry only for a seam the graph cannot see: registration by string, configuration, templates, macros, trait objects. Never start a pattern with a definition keyword (`fn`, `mod`, `struct`, `enum`, `trait`, `impl`, `type`, `def`, `class`, `function` or `interface`, with or without `pub`, `pub(crate)`, `pub(super)`, `export`, `export default` or `async`): `loom plan verify` rejects it in a version 2 plan and warns in version 1. When the consumer arrives in a later plan, declare `consumer_deferred: "<reason>"` on the stage instead of inventing a check.
 
 | ❌ Producer (exists ≠ wired) | ✅ Consumer (proves reachable) |
 | --------------------------- | ----------------------------- |
-| `pattern: "mod new_command"` | `reachable: [{symbol: NewCommand, from: main, description: ...}]` (dispatch reach) |
+| `pattern: "mod new_command"` | `reachable: [{symbol: NewCommand, from: dispatch, description: ...}]` (dispatch reach) |
 | `pattern: "pub fn handler"` | `source: "src/routes.rs", pattern: "/features.*create_feature"` (route registration) |
 | `pattern: "export function Foo"` | `reachable: [{symbol: Foo, from: App, description: ...}]` (render reach) |
 
@@ -125,7 +125,7 @@ artifacts:
   - "src/commands/new_cmd.rs"
 reachable:
   - symbol: run_new_cmd                    # CONSUMER: dispatch arm, not `mod new_cmd`
-    from: main
+    from: dispatch
     description: "Command reachable from the CLI entry point"
 ```
 

@@ -17,6 +17,7 @@ pub(crate) mod plan;
 pub mod reachable;
 #[cfg(test)]
 mod reachable_index_contract_tests;
+pub(crate) mod reachable_origins;
 pub mod result;
 pub(crate) mod static_gaps;
 pub mod truths;

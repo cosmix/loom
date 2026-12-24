@@ -110,7 +110,7 @@ fn verify_one(
 /// A symbol-level match wins over a file of the same name. `main` is the
 /// function, not `src/main.rs`, whose containment edges would otherwise make
 /// every item in that file "reachable from main".
-fn exact_matches<'a>(graph: &'a ResolvedGraph, name: &str) -> Vec<&'a SourceNode> {
+pub(super) fn exact_matches<'a>(graph: &'a ResolvedGraph, name: &str) -> Vec<&'a SourceNode> {
     let exact: Vec<&SourceNode> = graph
         .nodes()
         .filter(|node| node_names(node).iter().any(|candidate| candidate == name))

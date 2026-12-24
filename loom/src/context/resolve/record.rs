@@ -7,7 +7,7 @@
 //!   last `::` or `.` segment of the spelling looked up;
 //! - `ns:{family}:{namespace}` for a namespace-index lookup;
 //! - `pathset:{family}` for a module-path or package-scope lookup, which depends
-//!   only on which files exist.
+//!   on which files exist and, for Rust, on what the Cargo manifests declare.
 //!
 //! A rule that reads another file's own entry (a re-export among its import
 //! bindings, a prototype among its edges) records that file's `name:` keys for
@@ -23,6 +23,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::context::extract::is_cargo_manifest;
 use crate::context::graph_store::FileEntry;
 use crate::context::source_graph::{SourceNode, SourceNodeKind};
 
@@ -60,9 +61,14 @@ pub(super) fn answers_to(node: &SourceNode) -> Option<(&'static str, Vec<String>
 /// Every key a change to `entry` can invalidate: the `name:` key of every
 /// spelling its nodes answer to, the `ns:` key of every namespace or package
 /// its `Module` nodes declare, and, when the file was added or removed, the
-/// `pathset:` key of its family.
+/// `pathset:` key of its family. A Cargo manifest always yields the Rust
+/// `pathset:` key: its crate names, and which manifest is nearest to a file,
+/// decide module lookups.
 pub fn touched_keys(entry: &FileEntry, added_or_removed: bool) -> BTreeSet<String> {
     let mut keys = BTreeSet::new();
+    if entry.nodes.iter().any(|node| is_cargo_manifest(&node.path)) {
+        keys.insert(pathset_key("rust"));
+    }
     for node in &entry.nodes {
         let Some((family, spellings)) = answers_to(node) else {
             continue;

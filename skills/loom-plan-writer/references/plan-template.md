@@ -125,7 +125,7 @@ loom:
       artifacts: ["src/feature_a/mod.rs"]
       reachable:
         - symbol: create_feature_a    # a bare, distinctive symbol: only the last scope segment is compared
-          from: main
+          from: dispatch
           description: "The CLI dispatches to feature A."
       contracts:                   # risk area: untrusted input
         - id: rejects-empty-name

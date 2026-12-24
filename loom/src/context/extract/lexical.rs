@@ -5,15 +5,18 @@
 //! would make whole directories invisible. Every such file gets exactly one
 //! node, tagged [`FileCoverage::LexicalOnly`] so a consumer can tell "no
 //! symbols here" from "no symbols found here".
+//!
+//! A `Cargo.toml` also carries the crate names it declares, as import bindings.
 
 use std::path::Path;
 
+use super::cargo_manifest::{is_cargo_manifest, manifest_bindings};
 use super::dialect::dialect_for_path;
 use super::FileExtraction;
 use crate::context::source_graph::{FileCoverage, NodeLanguage};
 
 /// `parser_version` stamped on a node no grammar produced.
-pub const LEXICAL_PARSER_VERSION: &str = "lexical+v1";
+pub const LEXICAL_PARSER_VERSION: &str = "lexical+v2";
 
 /// Language tag for a path, by extension.
 ///
@@ -35,11 +38,15 @@ pub fn language_for_path(path: &Path) -> NodeLanguage {
 pub fn extract(path: &Path, bytes: &[u8]) -> FileExtraction {
     let language = language_for_path(path);
     let detail = format!("no source-graph extractor for {language}");
-    FileExtraction::file_level(
+    let mut extraction = FileExtraction::file_level(
         path,
         bytes,
         language,
         LEXICAL_PARSER_VERSION.to_string(),
         FileCoverage::LexicalOnly { detail },
-    )
+    );
+    if is_cargo_manifest(path) {
+        extraction.imports = manifest_bindings(bytes);
+    }
+    extraction
 }

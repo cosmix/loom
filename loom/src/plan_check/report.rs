@@ -12,6 +12,7 @@ use crate::plan::parser::{
     ExtractedMetadata,
 };
 use crate::plan::schema::{base_tree, validate, LoomMetadata, PlanShape, ValidationError};
+use crate::verify::goal_backward::reachable_origins::origin_findings;
 
 const MAX_FILE_BYTES: u64 = 1_048_576; // 1 MiB
 
@@ -193,7 +194,24 @@ pub fn verify_text(repo_root: Option<&Path>, plan_path: &Path, text: &str) -> Ve
 pub fn verify_path(path: &Path) -> Result<VerifyReport, EarlyFailure> {
     let text = read_plan(path)?;
     let repo_root = plan_repo_root(path)?;
-    Ok(verify_text(repo_root.as_deref(), path, &text))
+    let mut report = verify_text(repo_root.as_deref(), path, &text);
+    if let Some(root) = repo_root {
+        add_origin_findings(&root, &text, &mut report);
+    }
+    Ok(report)
+}
+
+/// Warn about `reachable` entries that cannot pass. It builds a source graph, so it is not part
+/// of [`verify_text`], which the planning server runs on every edit.
+fn add_origin_findings(root: &Path, text: &str, report: &mut VerifyReport) {
+    // Text that does not parse already stopped `verify_text` with its own error.
+    let metadata = extract_yaml_metadata_with_ranges(text)
+        .and_then(|extracted| parse_metadata(&extracted.yaml));
+    if let Ok(metadata) = metadata {
+        let findings = origin_findings(root, &metadata);
+        report.warnings.structural.extend(findings.warnings);
+        report.notes.extend(findings.notes);
+    }
 }
 
 /// The plan's text after the existence, size and UTF-8 checks.

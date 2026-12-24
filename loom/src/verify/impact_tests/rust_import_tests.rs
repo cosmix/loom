@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn an_unresolved_package_import_is_a_note_while_bound_tests_run() {
-    let integration = ADD_TEST.replace("crate::add", "demo::add");
+    let integration = ADD_TEST.replace("crate::add", "other::add");
     let temp = repo_with_base(
         ("Cargo.toml", CARGO_TOML),
         Some(("tests/add_test.rs", &integration)),
@@ -29,6 +29,28 @@ fn an_unresolved_package_import_is_a_note_while_bound_tests_run() {
              through an ambiguous call matched by name; {FULL_SUITE}"
         )]
     );
+}
+
+#[test]
+fn an_import_of_the_packages_own_name_selects_the_integration_test() {
+    let integration = ADD_TEST.replace("crate::add", "demo::add");
+    let temp = repo_with_base(
+        ("Cargo.toml", CARGO_TOML),
+        Some(("tests/add_test.rs", &integration)),
+    );
+    let root = temp.path().canonicalize().unwrap();
+    let recorder = Recorder::default();
+
+    let outcome = select_after_changing_add(&root, &recorder);
+
+    let commands = recorder.commands.into_inner();
+    assert!(
+        commands
+            .iter()
+            .any(|(command, _)| command.contains("--test add_test")),
+        "{commands:?}"
+    );
+    assert!(outcome.notes.is_empty(), "{:?}", outcome.notes);
 }
 
 /// `add` called only inside `assert_eq!`: the macro's arguments are raw tokens,
