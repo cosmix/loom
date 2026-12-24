@@ -81,6 +81,7 @@ pub(super) fn expected_common_for(f: &Fixture, kind: &SessionKind) -> Value {
             "enabled": true, "failIfUnavailable": true,
             "autoAllowBashIfSandboxed": false, "allowUnsandboxedCommands": false,
             "network": {"strictAllowlist": true},
+            "credentials": crate::process::sign_in::credential_denies(),
             "filesystem": {
                 "denyWrite": [], "allowWrite": [],
                 "denyRead": expected_read_denies(&f.root, &f.home, &f.runtime),

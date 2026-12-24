@@ -62,7 +62,7 @@ use crate::plan_session::kind::{sort_result_dir, SessionDir, SessionKind};
 use crate::plan_session::scope::{self, writes, SessionScope};
 use crate::planning::paths::LockedSet;
 use crate::planning::runtime::{create_runtime_dir, RuntimePaths};
-use crate::sandbox::settings::emit;
+use crate::sandbox::settings::{emit, policy};
 
 /// The file tools the planning guard decides.
 pub const PRE_TOOL_USE_MATCHER: &str = "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob";
@@ -177,6 +177,7 @@ pub fn build_settings(
         // Top-level setting: keep teammates in-process so the bridge watches every pane (section 11).
         settings["teammateMode"] = json!("in-process");
     }
+    policy::add_api_key_helper(&mut settings, &crate::claude::auth::session_sign_in());
     Ok(settings)
 }
 
@@ -223,6 +224,7 @@ fn sandbox_layer(build: &Build<'_>) -> Result<Value> {
         "autoAllowBashIfSandboxed": false,
         "allowUnsandboxedCommands": false,
         "network": { "strictAllowlist": true },
+        "credentials": crate::process::sign_in::credential_denies(),
         "filesystem": {
             "denyWrite": deny_write,
             "allowWrite": allow_write,

@@ -64,11 +64,11 @@ fn probe_output_never_carries_identity() {
     }
 }
 
-/// A fake claude that is logged in only when `$USER` is non-empty.
-fn write_fake_claude(dir: &TempDir) -> std::path::PathBuf {
+/// A fake claude that is logged in only when `$<variable>` is non-empty.
+fn write_fake_claude(dir: &TempDir, variable: &str) -> std::path::PathBuf {
     let script = dir.path().join("claude");
     let body = format!(
-        "#!/bin/sh\nif [ -n \"$USER\" ]; then\n  echo '{{\"loggedIn\": true, \"authMethod\": \"claude.ai\"}}'\n  exit 0\nfi\necho '{LOGGED_OUT_JSON}'\nexit 1\n"
+        "#!/bin/sh\nif [ -n \"${variable}\" ]; then\n  echo '{{\"loggedIn\": true, \"authMethod\": \"claude.ai\"}}'\n  exit 0\nfi\necho '{LOGGED_OUT_JSON}'\nexit 1\n"
     );
     std::fs::write(&script, body).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -77,10 +77,10 @@ fn write_fake_claude(dir: &TempDir) -> std::path::PathBuf {
 
 /// Probe through `source`, retrying past the ETXTBSY fork/exec race on the
 /// just-written script (it surfaces as `Unknown`; the fake never says that).
-fn probe_retrying(script: &Path, source: &[(&str, &str)]) -> AuthProbe {
+fn probe_retrying<T: Into<OsString> + Clone>(script: &Path, source: &[(T, T)]) -> AuthProbe {
     let mut probe = AuthProbe::Unknown(String::new());
     for _ in 0..50 {
-        probe = stage_auth_status_from(script, source.iter().copied());
+        probe = stage_auth_status_from(script, source.iter().cloned());
         if !matches!(probe, AuthProbe::Unknown(_)) {
             break;
         }
@@ -92,7 +92,7 @@ fn probe_retrying(script: &Path, source: &[(&str, &str)]) -> AuthProbe {
 #[test]
 fn stage_probe_sees_user() {
     let dir = TempDir::new().unwrap();
-    let script = write_fake_claude(&dir);
+    let script = write_fake_claude(&dir, "USER");
     let home = dir.path().to_str().unwrap();
 
     let with_user = [("HOME", home), ("PATH", "/usr/bin:/bin"), ("USER", "alice")];
@@ -117,4 +117,55 @@ fn missing_claude_binary_is_unknown_without_output() {
         [("PATH", "/usr/bin:/bin")],
     );
     assert!(matches!(probe, AuthProbe::Unknown(_)), "{probe:?}");
+}
+
+fn held_key() -> SignInEnv {
+    SignInEnv::from_source([("ANTHROPIC_API_KEY", "invented-key-value")])
+}
+
+#[test]
+fn stage_probe_sees_a_key_in_its_source() {
+    let dir = TempDir::new().unwrap();
+    let script = write_fake_claude(&dir, "ANTHROPIC_API_KEY");
+    let host = [("HOME", "/nonexistent"), ("PATH", "/usr/bin:/bin")];
+    let logged_in = AuthProbe::LoggedIn {
+        method: "claude.ai".to_string(),
+    };
+
+    let mut with_key = host.to_vec();
+    with_key.push(("ANTHROPIC_API_KEY", "invented-key-value"));
+    assert_eq!(probe_retrying(&script, &with_key), logged_in);
+
+    // The composition `stage_auth_status` uses: `main` has emptied the host part.
+    let host = host.map(|(name, value)| (OsString::from(name), OsString::from(value)));
+    let composed: Vec<_> = with_sign_in(host.clone(), &held_key()).collect();
+    assert_eq!(probe_retrying(&script, &composed), logged_in);
+
+    let signed_out: Vec<_> = with_sign_in(host, &SignInEnv::default()).collect();
+    assert_eq!(probe_retrying(&script, &signed_out), AuthProbe::NotLoggedIn);
+}
+
+#[test]
+fn a_login_that_works_without_the_key_keeps_the_key_out_of_sessions() {
+    let session = session_sign_in_from(held_key(), || AuthProbe::LoggedIn {
+        method: "claude.ai".to_string(),
+    });
+    assert!(session.is_empty(), "{session:?}");
+}
+
+#[test]
+fn a_missing_login_or_an_inconclusive_probe_gives_sessions_the_key() {
+    for probe in [
+        AuthProbe::NotLoggedIn,
+        AuthProbe::Unknown("timed out".to_string()),
+    ] {
+        let session = session_sign_in_from(held_key(), || probe.clone());
+        assert_eq!(session.pairs(), held_key().pairs(), "{probe:?}");
+    }
+}
+
+#[test]
+fn nothing_held_runs_no_probe() {
+    let session = session_sign_in_from(SignInEnv::default(), || panic!("must not probe"));
+    assert!(session.is_empty());
 }

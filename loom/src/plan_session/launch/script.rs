@@ -5,12 +5,15 @@ use std::path::Path;
 
 use shell_escape::escape;
 
+use crate::claude::auth::session_sign_in;
 use crate::fs::docs_root::docs_root_for;
+use crate::orchestrator::terminal::launch::WrapperSpec;
 use crate::plan_session::bridge::host::LaunchSpec;
 use crate::plan_session::sandbox::{hook_command, permission_mode};
 use crate::process::agent_session_environment_from;
 
-/// Build the fresh session's launch line, with an argv opening only when explicitly supplied.
+/// Build the fresh session's bash script, with an argv opening only when explicitly supplied. The
+/// sign-in variables of the script's environment reach claude and not the owner watch.
 pub fn launch_script(spec: &LaunchSpec, settings: &Path, env: &[(OsString, OsString)]) -> String {
     let mut words = vec!["exec".to_owned(), "env".to_owned(), "-i".to_owned()];
     words.extend(claude_env(spec, env).into_iter().map(|(name, value)| {
@@ -19,6 +22,8 @@ pub fn launch_script(spec: &LaunchSpec, settings: &Path, env: &[(OsString, OsStr
         assignment.push(value);
         escape(assignment.to_string_lossy()).into_owned()
     }));
+    let sign_in = WrapperSpec::sign_in_shell(&session_sign_in());
+    words.push(sign_in.relay.to_owned());
     words.extend(
         claude_argv(spec, settings)
             .iter()
@@ -27,9 +32,11 @@ pub fn launch_script(spec: &LaunchSpec, settings: &Path, env: &[(OsString, OsStr
     if let Some(opening) = &spec.opening_argv {
         words.push(escape(opening.as_str().into()).into_owned());
     }
+    words.push(sign_in.pipe.to_owned());
     format!(
-        "#!/bin/sh\ncd {} || exit 1\n{} </dev/null >/dev/null 2>&1 &\n{}\n",
+        "#!/bin/bash\ncd {} || exit 1\n{}{} </dev/null >/dev/null 2>&1 &\n{}\n",
         escape(spec.project_root.to_string_lossy()),
+        sign_in.capture,
         hook_command(&spec.loom_bin, "OwnerWatch", spec.dir.path()),
         words.join(" ")
     )
@@ -135,6 +142,7 @@ mod tests {
     use crate::plan_session::kind::{SessionDir, SessionKind};
     use crate::planning::runtime::runtime_paths_under;
     use crate::process::run_bounded_output;
+    use crate::process::sandbox_probe::skip_without_process_substitution as skip;
 
     const OPENING: &str = "OPENING-7f3a: private document contents";
     const NAME: &str = "-it's $(touch pwned)\nsecond line";
@@ -182,7 +190,7 @@ mod tests {
     fn run(script: &str, base: &Path, syntax_only: bool) -> Output {
         let path = base.join("launch.sh");
         fs::write(&path, script).unwrap();
-        let mut command = Command::new("sh");
+        let mut command = Command::new("bash");
         if syntax_only {
             command.arg("-n");
         }
@@ -206,6 +214,9 @@ mod tests {
 
     #[test]
     fn flags_are_present_once_with_no_positional_prompt_or_resume() {
+        if skip("flags_are_present_once_with_no_positional_prompt_or_resume") {
+            return;
+        }
         let tmp = tempfile::tempdir().unwrap();
         let spec = spec(tmp.path());
         let settings = spec.dir.settings();
@@ -246,6 +257,9 @@ mod tests {
 
     #[test]
     fn planning_environment_is_pinned_and_stage_variables_are_dropped() {
+        if skip("planning_environment_is_pinned_and_stage_variables_are_dropped") {
+            return;
+        }
         let tmp = tempfile::tempdir().unwrap();
         let spec = spec(tmp.path());
         let custom = "it's $HOME $(touch pwned)\nsecond line";
@@ -325,6 +339,9 @@ mod tests {
 
     #[test]
     fn home_is_the_spec_home_whatever_the_inherited_or_extra_environment_says() {
+        if skip("home_is_the_spec_home_whatever_the_inherited_or_extra_environment_says") {
+            return;
+        }
         let tmp = tempfile::tempdir().unwrap();
         let spec = spec(tmp.path());
         fs::write(&spec.claude_bin, "#!/bin/sh\nprintf '%s' \"$HOME\"\n").unwrap();
@@ -344,6 +361,9 @@ mod tests {
 
     #[test]
     fn explicit_opening_is_the_last_escaped_word() {
+        if skip("explicit_opening_is_the_last_escaped_word") {
+            return;
+        }
         let tmp = tempfile::tempdir().unwrap();
         let mut spec = spec(tmp.path());
         let opening = "/loom-plan:pressure doc/plans/it's-$(touch pwned)\nplan.md";

@@ -1,12 +1,14 @@
 //! The capsule's settings document, built from already-resolved inputs.
 //!
-//! Nothing here writes, and the only read is `sandbox::build_settings`
-//! resolving `allow_write` entries against the session's cwd. The document
+//! Nothing here writes. The reads are `sandbox::build_settings` resolving
+//! `allow_write` entries against the session's cwd, and
+//! `claude::auth::session_sign_in`, which probes the login at most once per
+//! process when a sign-in variable is held. The document
 //! is `sandbox::build_settings`'s for the session's location, plus the plans
 //! read, the session's scratch grant, the approved-permissions list, the
 //! location and control-surface write denies
-//! (`doc/plans/PLAN-loom-state-confinement.md`, sections 10 and 11) and the
-//! kind's hooks.
+//! (`doc/plans/PLAN-loom-state-confinement.md`, sections 10 and 11), the
+//! kind's hooks and, when the session holds an API key, its `apiKeyHelper`.
 
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
@@ -19,6 +21,7 @@ use crate::hooks::{session_event_rules, HookEvent};
 use crate::models::session::SessionType;
 use crate::sandbox::control_surfaces::SessionDenies;
 use crate::sandbox::settings::emit::{abs_rule, command_hook, hook_entry};
+use crate::sandbox::settings::policy::add_api_key_helper;
 use crate::sandbox::{MergedSandboxConfig, SettingsTarget};
 
 mod web_tools;
@@ -167,6 +170,7 @@ pub(super) fn capsule_settings(inputs: &CapsuleInputs<'_>) -> Result<Value> {
     extend_strings(&mut settings, &deny_read, inputs.hidden_sockets);
     settings["hooks"] = capsule_hooks(inputs);
     settings["hasTrustDialogAccepted"] = json!(true);
+    add_api_key_helper(&mut settings, &crate::claude::auth::session_sign_in());
     Ok(settings)
 }
 

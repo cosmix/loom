@@ -1,4 +1,4 @@
-//! Runs a `launch.sh` produced by `launch_script` with `sh` against a fake `claude` that writes
+//! Runs a `launch.sh` produced by `launch_script` with `bash` against a fake `claude` that writes
 //! its argv (NUL-separated) and the planning and stage variables it received.
 
 use std::ffi::OsString;
@@ -61,7 +61,7 @@ pub fn run_launch_script(
     let script = launch_script(&spec, &spec.dir.settings(), env);
     let script_path = base.join("launch.sh");
     fs::write(&script_path, &script).unwrap();
-    let status = Command::new("sh")
+    let status = Command::new("bash")
         .arg(&script_path)
         .current_dir(&base)
         .env("LOOM_STAGE_ID", "bridge-runtime")

@@ -9,6 +9,21 @@ use crate::plan_server::wire::run::{ChangedPath, PlanChoice, RunOffer};
 const PLAN: &str = "doc/plans/PLAN-example.md";
 const IN_PROGRESS: &str = "doc/plans/IN_PROGRESS-PLAN-example.md";
 
+#[test]
+fn start_commands_carry_sign_in_to_loom() {
+    let sign_in = SignInEnv::from_source([("ANTHROPIC_API_KEY", "invented-key")]);
+    let root = Path::new("/tmp");
+    let bin = Path::new("loom");
+    for command in [
+        run_command(root, bin, &sign_in),
+        init_command(root, bin, &request(), &sign_in),
+    ] {
+        assert!(command.get_envs().any(|(name, value)| {
+            name == "ANTHROPIC_API_KEY" && value == Some(std::ffi::OsStr::new("invented-key"))
+        }));
+    }
+}
+
 fn request() -> RunStartRequest {
     RunStartRequest {
         plan: PLAN.into(),

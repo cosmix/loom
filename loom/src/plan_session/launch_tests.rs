@@ -18,6 +18,7 @@ use crate::plan_session::bridge::LaunchGuidance;
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::tmux_io::tests::{real_tmux, wait_until};
 use crate::planning::runtime::{create_runtime_dir, runtime_paths_under};
+use crate::process::sandbox_probe::skip_without_process_substitution;
 use crate::process::{verify_process_identity, IdentityStatus};
 
 /// Text that must never reach `launch.sh` or claude's argv (px-security-04).
@@ -159,10 +160,10 @@ fn launch_script_starts_an_escaped_owner_watch_before_claude_for_every_kind() {
     }
 }
 
-/// Run `launch.sh` with `sh` from `/` under a stage identity it must drop; returns claude's
+/// Run `launch.sh` with `bash` from `/` under a stage identity it must drop; returns claude's
 /// argv and the recorded environment.
 fn run_script(f: &Fixture, script: &std::path::Path) -> (Vec<String>, String) {
-    let status = Command::new("sh")
+    let status = Command::new("bash")
         .arg(script)
         .current_dir("/")
         .env("LOOM_STAGE_ID", "bridge-runtime")
@@ -182,6 +183,11 @@ fn run_script(f: &Fixture, script: &std::path::Path) -> (Vec<String>, String) {
 
 #[test]
 fn launch_sh_runs_claude_with_the_planning_flags_from_the_project_root() {
+    if skip_without_process_substitution(
+        "launch_sh_runs_claude_with_the_planning_flags_from_the_project_root",
+    ) {
+        return;
+    }
     let names = [
         "loom plan: it's \"quoted\"",
         "$(touch pwned) `touch pwned` $HOME ${PATH}",
@@ -191,8 +197,12 @@ fn launch_sh_runs_claude_with_the_planning_flags_from_the_project_root() {
     for name in names {
         let f = fixture(name, RECORDING_CLAUDE);
         let script = prepare(&f.spec, true).unwrap();
-        let syntax = Command::new("sh").arg("-n").arg(&script).status().unwrap();
-        assert!(syntax.success(), "sh -n refused launch.sh for {name:?}");
+        let syntax = Command::new("bash")
+            .arg("-n")
+            .arg(&script)
+            .status()
+            .unwrap();
+        assert!(syntax.success(), "bash -n refused launch.sh for {name:?}");
         let (argv, env) = run_script(&f, &script);
         assert_eq!(argv, expected_argv(&f.spec), "name {name:?}");
         for dir in [&f.base, &f.spec.project_root] {
@@ -216,6 +226,44 @@ fn launch_sh_runs_claude_with_the_planning_flags_from_the_project_root() {
         );
         assert!(!argv.iter().any(|a| a.contains("OPENING-c41d")), "on argv");
     }
+}
+
+#[test]
+fn the_sign_in_variables_reach_claude_and_not_the_owner_watch() {
+    let test = "the_sign_in_variables_reach_claude_and_not_the_owner_watch";
+    if skip_without_process_substitution(test) {
+        return;
+    }
+    const KEY: &str = "invented key '\"$HOME";
+    let mut f = fixture(
+        "loom plan: key",
+        "env > 'OUT/env'\nprintf '%s ' \"$@\" > 'OUT/argv'\n",
+    );
+    let watch = f.base.join("watch");
+    fs::create_dir(&watch).unwrap();
+    f.spec.loom_bin = write_claude(&watch, "env > 'OUT/part' && mv 'OUT/part' 'OUT/env'\n");
+    let script = prepare(&f.spec, true).unwrap();
+
+    let status = Command::new("bash")
+        .arg(&script)
+        .env("LOOM_CLAUDE_API_KEY", KEY)
+        .status()
+        .unwrap();
+
+    assert!(status.success(), "launch.sh failed: {status}");
+    let read = |path: PathBuf| fs::read_to_string(path).unwrap();
+    let env = read(f.base.join("env"));
+    let line = format!("LOOM_CLAUDE_API_KEY={KEY}");
+    assert!(env.lines().any(|l| l == line), "claude lacks it: {env}");
+    assert!(!read(f.base.join("argv")).contains("invented"), "on argv");
+    assert!(!read(script).contains("invented"), "in launch.sh");
+    let recorded = || watch.join("env").exists();
+    assert!(
+        wait_until(Duration::from_secs(10), recorded),
+        "no owner watch"
+    );
+    let env = read(watch.join("env"));
+    assert!(!env.contains("invented"), "the owner watch got it: {env}");
 }
 
 #[test]
@@ -280,6 +328,9 @@ fn launch_starts_claude_in_its_own_server_and_identifies_it() {
     let Some(_tmux) = real_tmux(test) else {
         return;
     };
+    if skip_without_process_substitution(test) {
+        return;
+    }
     let body = format!("{RECORDING_CLAUDE}exec sleep 30\n");
     let f = fixture("loom plan: real tmux", &body);
     let _server = TmuxServerGuard::new(&f.spec.socket);
