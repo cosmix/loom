@@ -240,6 +240,11 @@ fn qualified(
         Step::Refused => return Outcome::Unresolved,
         Step::Next => {}
     }
+    // A Rust path with a leading `::` names a crate, so only the lookup above
+    // can answer it: nothing local matches.
+    if site.family() == "rust" && segments.first() == Some(&"") {
+        return Outcome::Unresolved;
+    }
     if let Some(outcome) = scope_match(site, separator, &segments, keys) {
         return outcome;
     }

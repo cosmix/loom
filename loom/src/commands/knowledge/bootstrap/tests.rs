@@ -414,6 +414,29 @@ fn the_dry_run_command_holds_no_secret_value_and_keeps_the_files() {
     assert!(temp.path().join("scratch").exists());
 }
 
+#[test]
+fn the_dry_run_warns_which_shell_values_the_command_line_exposes() {
+    let temp = TempDir::new().unwrap();
+    let env = [
+        ("HOME", "/home/user"),
+        ("GITHUB_TOKEN", "canary-token"),
+        ("LOOM_CLAUDE_API_KEY", "canary-key"),
+    ];
+    let confined = Confinement::new(temp.path(), fake_capsule(temp.path(), &env));
+    let warning = confined.exposure_warning().unwrap();
+    assert!(
+        warning.contains("GITHUB_TOKEN, LOOM_CLAUDE_API_KEY in the arguments of env"),
+        "{warning}"
+    );
+    assert!(!warning.contains("canary"), "{warning}");
+    assert!(!warning.contains('\n'), "{warning}");
+
+    let other = TempDir::new().unwrap();
+    let capsule = fake_capsule(other.path(), &env[..1]);
+    let confined = Confinement::new(other.path(), capsule);
+    assert_eq!(confined.exposure_warning(), None);
+}
+
 fn session<'a>(
     repo_root: &'a Path,
     docs_root: &'a DocsRoot,

@@ -398,3 +398,20 @@ fn an_expired_login_keeps_the_interval_and_the_last_reading() {
     assert_eq!(display_error(&state), Some(LoginExpired.to_string()));
     assert_eq!(state.quota.unwrap().observed_at, 1_000);
 }
+
+#[test]
+fn old_state_is_pruned_only_while_its_key_is_not_locked() {
+    let dir = tempdir().unwrap();
+    let state = dir.path().join("claude-bb.json");
+    std::fs::write(&state, "{}").unwrap();
+    age_past_stale(&File::options().write(true).open(&state).unwrap());
+    let held = open_lock(&dir.path().join("claude-bb.lock")).unwrap();
+    held.lock_exclusive().unwrap();
+
+    prune_stale(dir.path(), "aa");
+    assert!(state.exists(), "a poll of this key may be replacing it");
+
+    drop(held);
+    prune_stale(dir.path(), "aa");
+    assert!(!state.exists());
+}

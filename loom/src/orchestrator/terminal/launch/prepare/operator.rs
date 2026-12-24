@@ -12,6 +12,7 @@ use super::super::session_settings::{cleanup_session_settings, write_capsule_fil
 use super::command::CapsuleLaunch;
 use super::host::LaunchHost;
 use crate::claude::{commands_may_read, provider_environment};
+use crate::fs::safe_read::read_to_string_bounded;
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageType};
 use crate::plan::schema::{SandboxConfig, StageSandboxConfig};
@@ -29,6 +30,9 @@ const STAGE_ID: &str = "knowledge-bootstrap";
 /// Names the capsule file to `credential-guard.sh`, which holds the file tools
 /// to its `denyRead` list.
 const CAPSULE_ENV: &str = "LOOM_OPERATOR_CAPSULE";
+
+/// A larger settings file is read as naming no API key helper.
+const MAX_SETTINGS_BYTES: usize = 1 << 20;
 
 type Environment = Vec<(OsString, OsString)>;
 
@@ -59,7 +63,8 @@ fn prepare_with(host: &LaunchHost, repo_root: &Path) -> Result<OperatorCapsule> 
     require_host(host, host_sandbox_problem)?;
     let source: Environment = std::env::vars_os().collect();
     let config_dir = config_dir(repo_root, &source);
-    let sign_in = operator_sign_in(sign_in::current(), || {
+    let held = beside_operator_helper(repo_root, &source, sign_in::current());
+    let sign_in = operator_sign_in(held, || {
         crate::claude::auth::sign_in_for_config_dir(config_dir.as_deref())
     });
     prepare_confined(host, repo_root, source, &sign_in)
@@ -82,6 +87,43 @@ fn operator_sign_in(held: SignInEnv, probed: impl FnOnce() -> SignInEnv) -> Sign
         .into_iter()
         .filter(|(name, _)| *name == "ANTHROPIC_CUSTOM_HEADERS");
     SignInEnv::from_source(headers)
+}
+
+/// `held` without the API key when a gateway is named and the operator's own
+/// settings, in a scope the session loads (user or project), configure an
+/// `apiKeyHelper`: loom's helper for the key would replace theirs.
+fn beside_operator_helper(repo_root: &Path, source: &Environment, held: SignInEnv) -> SignInEnv {
+    let pairs = held.pairs();
+    if !pairs.iter().any(|(name, _)| *name == "ANTHROPIC_BASE_URL") {
+        return held;
+    }
+    let home = source.iter().find(|(name, _)| name == "HOME");
+    let user = config_dir(repo_root, source)
+        .or_else(|| home.map(|(_, home)| Path::new(home).join(".claude")));
+    let mut scopes = user.into_iter().chain([repo_root.join(".claude")]);
+    if !scopes.any(|dir| configures_api_key_helper(&dir)) {
+        return held;
+    }
+    let others = pairs
+        .into_iter()
+        .filter(|(name, _)| *name != "ANTHROPIC_API_KEY");
+    SignInEnv::from_source(others)
+}
+
+/// Whether `dir/settings.json` names an `apiKeyHelper`. An absent, unreadable
+/// or malformed file names none. A symlinked file is followed, as `claude`
+/// follows it.
+fn configures_api_key_helper(dir: &Path) -> bool {
+    let Ok(path) = dir.join("settings.json").canonicalize() else {
+        return false;
+    };
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return false;
+    };
+    read_to_string_bounded(parent, Path::new(name), MAX_SETTINGS_BYTES)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .is_some_and(|settings| settings["apiKeyHelper"].is_string())
 }
 
 fn state_root(repo_root: &Path) -> PathBuf {

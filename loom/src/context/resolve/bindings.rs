@@ -32,7 +32,7 @@ use crate::context::extract::dialect::dialect_for_path;
 use crate::context::graph_store::FileEntry;
 use crate::context::source_graph::{EdgeProvenance, ImportBinding, SourceEdgeKind};
 
-use super::crate_exports::{exposed, glob_exposed};
+use super::crate_exports::{exposed, glob_exposed, globs_in_scope};
 use super::rules::{Outcome, Site};
 use super::symbols::declared_in;
 
@@ -142,15 +142,15 @@ pub(super) fn named_import(site: &Site, name: &str, keys: &mut BTreeSet<String>)
     Step::Decided(site.decide(ids, EdgeProvenance::Import))
 }
 
-/// Rule 6: `name` in the files of every glob import that resolves, among the
-/// definitions a bare name can reach. One hit binds with `Import`; a glob
+/// Rule 6: `name` in the files of every glob import in scope that resolves,
+/// among the definitions a bare name can reach. One hit binds with `Import`; a glob
 /// import naming an external module refuses rule 7 when nothing was found,
 /// unless a prototype declares the name here.
 pub(super) fn globs(site: &Site, name: &str, keys: &mut BTreeSet<String>) -> Step {
     let mut hits = BTreeSet::new();
     let mut placed = Vec::new();
     let mut refused = false;
-    for binding in site.entry.imports.iter().filter(|binding| binding.glob) {
+    for binding in globs_in_scope(site) {
         if let Some(ids) = glob_exposed(site.indexes, &binding.path, site.file, &[name], keys) {
             refused |= !declares(site, name, keys);
             hits.extend(site.bare_reachable(ids, keys));
@@ -188,7 +188,7 @@ fn glob_member(
 ) -> Option<Outcome> {
     let spelling = format!("{receiver}::{member}");
     let mut hits = BTreeSet::new();
-    for binding in site.entry.imports.iter().filter(|binding| binding.glob) {
+    for binding in globs_in_scope(site) {
         let below = [receiver, member];
         if let Some(ids) = glob_exposed(site.indexes, &binding.path, site.file, &below, keys) {
             hits.extend(ids);
@@ -311,7 +311,7 @@ fn exported(
 /// the name it binds (`from .pricing import total`), or the name a re-export
 /// exports under (`export { largest as biggest } from "./shapes"`), which
 /// binds no local name.
-fn exports(binding: &ImportBinding, name: &str) -> bool {
+pub(super) fn exports(binding: &ImportBinding, name: &str) -> bool {
     binding.local_name() == Some(name) || binding.exported_as.as_deref() == Some(name)
 }
 

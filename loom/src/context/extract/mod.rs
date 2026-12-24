@@ -72,8 +72,8 @@ pub mod typescript;
 #[cfg(feature = "source-graph")]
 mod treesitter;
 
-#[cfg(feature = "source-graph")]
 pub(crate) use cargo_manifest::{is_cargo_manifest, WORKSPACE_ENTRY};
+#[cfg(feature = "source-graph")]
 pub use treesitter::{run_query, QueryHarness};
 
 /// Identity of an extractor build.

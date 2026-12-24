@@ -126,10 +126,15 @@ impl TryFrom<DisputeCriteriaArgs> for CriteriaDispute {
         if !args.tests.is_empty() {
             bail!("--test names failing impact-selected tests; use it with --field impact-tests");
         }
-        if args.criterion_indices.is_empty() && args.criteria.is_empty() {
-            bail!("--field {} needs --criterion-index", field.as_str());
-        }
         let owner_list = matches!(field, CriterionField::Wiring | CriterionField::Reachable);
+        if args.criterion_indices.is_empty() && args.criteria.is_empty() {
+            let owned = if owner_list {
+                " (or --criterion <stage>:<n>)"
+            } else {
+                ""
+            };
+            bail!("--field {} needs --criterion-index{owned}", field.as_str());
+        }
         if !args.criteria.is_empty() && !owner_list {
             bail!("--criterion requires --field wiring or --field reachable");
         }
@@ -203,7 +208,7 @@ fn impact_tests_dispute(args: DisputeCriteriaArgs) -> Result<CriteriaDispute> {
     {
         bail!(
             "--field impact-tests names the failing tests with --test; it takes no \
-             --criterion-index, --owner-stage or --failure-output"
+             --criterion-index, --owner-stage, --criterion or --failure-output"
         );
     }
     if args.tests.is_empty() {

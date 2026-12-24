@@ -40,7 +40,7 @@ static TESTING_RUN: LazyLock<Regex> = LazyLock::new(|| {
 /// hold the words `failed after`.
 static TESTING_FAILED: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
-        r"(?m)^(?:[^\sA-Za-z]+[ \t]+)?Test (.+?) failed after \d+(?:\.\d+)? seconds(?: with \d+ issues?)?\.\r?$",
+        r"(?m)^(?:[^\sA-Za-z]+[ \t]+)?Test (.+?) failed after \d+(?:\.\d+)? seconds(?: with \d+ issues?(?: \(including \d+ known issues?\))?)?\.\r?$",
     )
 });
 static TESTING_STARTED: LazyLock<Regex> =
@@ -360,6 +360,14 @@ mod tests {
                 "Test run with 3 tests failed after 0.002 seconds.\n",
             )),
             Some((5, 1))
+        );
+        assert_eq!(
+            testing_counts(concat!(
+                "✘ Test a() failed after 0.001 seconds with 2 issues (including 1 known issue).\n",
+                "✘ Test b() failed after 0.001 seconds with 2 issues (including 1 known issue).\n",
+                "✘ Test run with 3 tests failed after 0.002 seconds with 4 issues.\n",
+            )),
+            Some((3, 2))
         );
     }
 }

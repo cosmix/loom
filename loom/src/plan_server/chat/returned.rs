@@ -251,9 +251,10 @@ pub(super) fn input_returned(ctx: &PlanContext, state: &ChatState, texts: &[Stri
     }
 }
 
-/// Recovery returned `texts`: keep them for the prior holder and hand them now to one of its
-/// tabs that has finished opening, when there is one. Recovery removes the session's own copy once this returns, so a failed
-/// first write reports it (`input_unsaved`) and recovery keeps that copy.
+/// Recovery returned `texts`: keep them for the prior holder and hand them now
+/// to one of its tabs that has finished opening, when there is one. Recovery
+/// removes the session's own copy once this returns, so a failed first write
+/// reports it (`input_unsaved`) and recovery keeps that copy.
 pub(super) fn on_returned(ctx: &PlanContext, state: &ChatState, texts: Vec<String>) {
     let mut returned = lock(&state.returned);
     if returned.unreadable {

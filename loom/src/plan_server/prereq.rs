@@ -113,7 +113,7 @@ pub(super) fn collect_problems(
         Some(AuthProbe::NotLoggedIn) => problems.push(problem(
             PrereqKind::ClaudeLogin,
             "Claude Code is not logged in",
-            "Run claude auth login",
+            "Run claude auth login, or set ANTHROPIC_API_KEY",
         )),
         Some(AuthProbe::Unknown(reason)) => problems.push(problem(
             PrereqKind::ClaudeLogin,

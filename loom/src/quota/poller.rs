@@ -176,6 +176,15 @@ fn record_error(provider: &str, state: &mut ProviderState, message: String, back
     state.next_due = Instant::now() + state.interval;
 }
 
+/// There is no claude.ai login to poll: drop the reading, and the earlier
+/// failure that would have `recheck_token` keep looking for a new token.
+fn forget_login(work_root: &Path, state: &mut ProviderState) {
+    let _ = cache::clear_provider(work_root, "claude");
+    state.last_error = None;
+    state.interval = POLL_INTERVAL;
+    state.next_due = Instant::now() + state.interval;
+}
+
 fn poll_claude(work_root: &Path, state: &mut ProviderState) {
     let Some(home) = dirs::home_dir() else {
         let _ = cache::clear_provider(work_root, "claude");
@@ -185,8 +194,7 @@ fn poll_claude(work_root: &Path, state: &mut ProviderState) {
     // No claude.ai login is a common, expected state (e.g. codex-only use) -
     // skip silently rather than treat it as a poll failure worth logging.
     let Ok(account) = credentials::account(&home) else {
-        let _ = cache::clear_provider(work_root, "claude");
-        state.next_due = Instant::now() + state.interval;
+        forget_login(work_root, state);
         return;
     };
     let key = shared::token_key(&account.token);

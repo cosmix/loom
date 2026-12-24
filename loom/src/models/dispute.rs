@@ -56,13 +56,17 @@ pub enum DisputeKind {
     /// dispute-criteria`. One filing names every failing entry so one
     /// adjudication judges them together.
     Criterion {
+        /// The entries disputed in the first owner's list, or in the filing
+        /// stage's own when there is no owner.
         criterion_indices: Vec<usize>,
         field: CriterionField,
-        /// The completed stage whose `wiring` list the indices name, when an
-        /// integration-verify stage disputes an entry its aggregated wiring
-        /// re-verification failed; `None` for the filing stage's own lists.
+        /// The first owner: the completed stage whose `wiring` or `reachable`
+        /// list `criterion_indices` name, when an integration-verify stage
+        /// disputes an entry its aggregated re-verification failed; `None` for
+        /// the filing stage's own lists.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         owner_stage: Option<String>,
+        /// The other owners a filing over several stages names.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         more_owners: Vec<OwnerEntries>,
     },

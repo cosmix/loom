@@ -263,10 +263,33 @@ fn prune_stale(dir: &Path, key: &str) {
             continue;
         }
         if name.ends_with(".json") {
-            let _ = std::fs::remove_file(entry.path());
+            prune_state(&entry.path());
         } else if name.ends_with(".lock") {
             prune_lock(&entry.path());
         }
+    }
+}
+
+/// The lock at `path`, taken without waiting; `None` while another process
+/// holds it.
+fn try_lock_current(path: &Path) -> Option<File> {
+    let lock = open_lock(path).ok()?;
+    let held =
+        FileExt::try_lock_exclusive(&lock).is_ok() && is_at_path(&lock, path).unwrap_or(false);
+    held.then_some(lock)
+}
+
+/// Remove another key's old state, and its lock with it, while holding that
+/// lock: a poll of the key cannot replace the state between the age check and
+/// the removal. Never waits: the caller holds a lock.
+fn prune_state(path: &Path) {
+    let lock_path = path.with_extension("lock");
+    let Some(_lock) = try_lock_current(&lock_path) else {
+        return;
+    };
+    if std::fs::symlink_metadata(path).is_ok_and(|state| is_stale(&state)) {
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(&lock_path);
     }
 }
 
@@ -279,10 +302,7 @@ fn prune_lock(path: &Path) {
         Err(e) if e.kind() != ErrorKind::NotFound => return,
         _ => {}
     }
-    let Ok(lock) = open_lock(path) else {
-        return;
-    };
-    if FileExt::try_lock_exclusive(&lock).is_ok() && is_at_path(&lock, path).unwrap_or(false) {
+    if let Some(_lock) = try_lock_current(path) {
         let _ = std::fs::remove_file(path);
     }
 }

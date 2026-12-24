@@ -133,7 +133,8 @@ pub(super) fn amend_with_handoffs(
 }
 
 /// `error`, naming the stages other than `failed` that this verdict had already
-/// amended: those amendments stay applied.
+/// amended: those amendments stay applied, as do the patches of `failed` that
+/// `amended` already holds.
 fn naming_amended(error: anyhow::Error, amended: &[String], failed: &str) -> anyhow::Error {
     let mut others: Vec<String> = amended
         .iter()
@@ -144,8 +145,13 @@ fn naming_amended(error: anyhow::Error, amended: &[String], failed: &str) -> any
     if others.is_empty() {
         return error;
     }
+    let state = if amended.iter().any(|stage| stage == failed) {
+        "only partly amended"
+    } else {
+        "not amended"
+    };
     error.context(format!(
-        "stage '{failed}' not amended; already amended: stage {}",
+        "stage '{failed}' {state}; already amended: stage {}",
         others.join(", ")
     ))
 }

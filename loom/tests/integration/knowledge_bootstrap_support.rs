@@ -130,6 +130,7 @@ impl Sandbox {
                 command.env_remove(&name);
             }
         }
+        command.env_remove("LOOM_CLAUDE_API_KEY");
         command
             .env("PATH", path)
             .env("HOME", self.file("home"))

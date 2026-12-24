@@ -51,6 +51,8 @@ pub struct ReviewRound {
     /// A scoped round covers only its listed paths and resolves only findings on them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<Vec<String>>,
+    /// Paths the reviewer's scope named that are no changed file; `scope`
+    /// leaves them out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dropped_scope: Vec<String>,
     /// Why the reviewer's `loom-review` block could not be read; such a round

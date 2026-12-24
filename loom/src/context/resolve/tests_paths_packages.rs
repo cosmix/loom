@@ -159,10 +159,12 @@ fn the_own_package_name_reaches_its_library_from_binaries_and_tests() {
 
 #[test]
 fn a_local_module_wins_over_the_package_of_the_same_name() {
-    let index = index_with(
-        &["src/lib.rs", "src/main.rs", "src/demo.rs"],
-        &[("Cargo.toml", "[package]\nname = \"demo\"\n")],
-    );
+    let index = PathIndex::build(&resolved(&[
+        ("Cargo.toml", "[package]\nname = \"demo\"\n"),
+        ("src/lib.rs", ""),
+        ("src/main.rs", "mod demo;\n"),
+        ("src/demo.rs", ""),
+    ]));
 
     assert_eq!(resolve(&index, "demo::run", "src/main.rs"), ["src/demo.rs"]);
 }
@@ -492,4 +494,58 @@ fn a_type_a_dependency_shows_still_binds() {
             "{body}: {targets:?}"
         );
     }
+}
+
+const NAMESAKE_APP: &str =
+    "[package]\nname = \"a\"\n[dependencies]\nconfig = { path = \"../config\" }\n";
+
+/// The call targets of `caller`, a file of package `a` holding `source`, beside
+/// a module `config` of the library root and a dependency of the same name.
+fn beside_a_root_module(caller: &str, source: &str) -> Vec<String> {
+    let graph = resolved(&[
+        ("a/Cargo.toml", NAMESAKE_APP),
+        ("a/src/lib.rs", "mod config;\nmod server;\n"),
+        ("a/src/config.rs", "pub fn load() {}\n"),
+        (caller, source),
+        ("config/Cargo.toml", "[package]\nname = \"config\"\n"),
+        ("config/src/lib.rs", "pub fn load() {}\n"),
+    ]);
+    call_targets(&graph, caller)
+}
+
+#[test]
+fn a_root_module_out_of_scope_does_not_hide_the_dependency() {
+    let call = "fn run() {\n    config::load();\n}\n";
+    for caller in ["a/src/server.rs", "a/src/main.rs"] {
+        let targets = beside_a_root_module(caller, call);
+        assert_eq!(targets, ["config/src/lib.rs#function:load"], "{caller}");
+    }
+    let declared = beside_a_root_module("a/src/main.rs", &format!("mod config;\n{call}"));
+    assert_eq!(declared, ["a/src/config.rs#function:load"]);
+
+    let index = index_with(
+        &[
+            "a/src/lib.rs",
+            "a/src/config.rs",
+            "a/src/server.rs",
+            "a/src/nested/mod.rs",
+            "a/src/main.rs",
+            "config/src/lib.rs",
+        ],
+        &[
+            ("a/Cargo.toml", NAMESAKE_APP),
+            ("config/Cargo.toml", "[package]\nname = \"config\"\n"),
+        ],
+    );
+    for from in ["a/src/server.rs", "a/src/nested/mod.rs", "a/src/main.rs"] {
+        let found = resolve(&index, "config::load", from);
+        assert_eq!(found, ["config/src/lib.rs"], "{from}");
+    }
+}
+
+#[test]
+fn a_glob_of_the_crate_root_brings_the_local_module_back() {
+    let server = "use crate::*;\nfn run() {\n    config::load();\n}\n";
+    let targets = beside_a_root_module("a/src/server.rs", server);
+    assert_eq!(targets, ["a/src/config.rs#function:load"]);
 }

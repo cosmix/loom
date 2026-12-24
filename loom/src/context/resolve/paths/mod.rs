@@ -31,7 +31,7 @@ mod python;
 mod ruby;
 mod rust;
 
-pub(super) use rust::written_path;
+pub(super) use rust::{is_within, own_crate_root, written_path};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -323,17 +323,17 @@ pub(super) fn family_of(path: impl AsRef<Path>) -> Option<&'static str> {
     dialect_for_path(path.as_ref()).map(|dialect| dialect.family)
 }
 
-fn last_segment(path: &str) -> &str {
+pub(super) fn last_segment(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-fn directory_of(path: &str) -> &str {
+pub(super) fn directory_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(head, _)| head)
 }
 
 /// Join a directory onto a relative path, tolerating an empty directory so a
 /// file at the repository root anchors to the root rather than to `/`.
-fn join(directory: &str, relative: &str) -> String {
+pub(super) fn join(directory: &str, relative: &str) -> String {
     match (directory.is_empty(), relative.is_empty()) {
         (true, _) => relative.to_string(),
         (false, true) => directory.to_string(),

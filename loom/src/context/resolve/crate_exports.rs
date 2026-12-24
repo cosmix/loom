@@ -14,10 +14,19 @@ use std::collections::BTreeSet;
 
 use crate::context::source_graph::{ImportBinding, SourceNode, SourceNodeKind};
 
-use super::bindings::MAX_REEXPORT_HOPS;
-use super::paths::{pathset_key, written_path};
+use super::bindings::{exports, MAX_REEXPORT_HOPS};
+use super::paths::{
+    directory_of, family_of, is_within, join, last_segment, pathset_key, written_path,
+};
 use super::rules::Indexes;
 use super::symbols::file_of;
+
+#[path = "crate_exports_globs.rs"]
+mod globs;
+
+use globs::scope_at;
+
+pub(super) use globs::{glob_local, globs_in_scope};
 
 const FAMILY: &str = "rust";
 
@@ -41,7 +50,7 @@ impl Module {
 
     /// The directory holding the files of this module's child modules.
     fn child_dir(&self) -> String {
-        let (dir, name) = split_path(&self.file);
+        let (dir, name) = (directory_of(&self.file), last_segment(&self.file));
         let own = if self.file == self.library || name == "mod.rs" {
             dir.to_string()
         } else {
@@ -94,7 +103,7 @@ pub(super) fn exposed(
     below: &[&str],
     keys: &mut BTreeSet<String>,
 ) -> Option<Vec<String>> {
-    let (library, rest) = indexes.paths.through_library(spec, from)?;
+    let (library, rest) = through(indexes, spec, from, keys)?;
     let mut segments: Vec<&str> = rest.split("::").filter(|part| !part.is_empty()).collect();
     segments.extend_from_slice(below);
     let root = Module::root(library);
@@ -111,7 +120,7 @@ pub(super) fn glob_exposed(
     below: &[&str],
     keys: &mut BTreeSet<String>,
 ) -> Option<Vec<String>> {
-    let (library, rest) = indexes.paths.through_library(spec, from)?;
+    let (library, rest) = through(indexes, spec, from, keys)?;
     let segments: Vec<&str> = rest.split("::").filter(|part| !part.is_empty()).collect();
     let mut walk = Walk::new(indexes, keys);
     let target = walk.walk(&Module::root(library), &segments, MAX_REEXPORT_HOPS);
@@ -120,6 +129,21 @@ pub(super) fn glob_exposed(
         found.merge(walk.walk(module, below, MAX_REEXPORT_HOPS));
     }
     Some(found.ids())
+}
+
+/// The library and the rest of `spec`. What a Rust file's path reaches depends
+/// on which files and manifests exist, so that is recorded even when it
+/// reaches nothing.
+fn through<'a, 'b>(
+    indexes: &'a Indexes,
+    spec: &'b str,
+    from: &str,
+    keys: &mut BTreeSet<String>,
+) -> Option<(&'a str, &'b str)> {
+    if family_of(from) == Some(FAMILY) {
+        keys.insert(pathset_key(FAMILY));
+    }
+    indexes.paths.through_library(spec, from)
 }
 
 /// One lookup. `hops` bounds the imports it follows, and `visiting` cuts a
@@ -132,7 +156,6 @@ struct Walk<'a, 'g, 'k> {
 
 impl<'a, 'g, 'k> Walk<'a, 'g, 'k> {
     fn new(indexes: &'a Indexes<'g>, keys: &'k mut BTreeSet<String>) -> Self {
-        keys.insert(pathset_key(FAMILY));
         Walk {
             indexes,
             keys,
@@ -166,14 +189,16 @@ impl<'a, 'g, 'k> Walk<'a, 'g, 'k> {
     fn expose(&mut self, module: &Module, name: &str, hops: usize) -> Found {
         let visit = (module.clone(), name.to_string());
         if !self.visiting.insert(visit.clone()) {
-            return Found::default();
+            // `pub use dispatch::dispatch;` asks for `dispatch` again to find
+            // the module: what is declared here needs no import, so no loop.
+            return self.declared(module, name);
         }
         let mut found = self.declared(module, name);
         if hops > 0 {
             let imports = self.imports(module);
             let mut named = imports
                 .iter()
-                .filter(|binding| !binding.glob && names(binding, name))
+                .filter(|binding| !binding.glob && exports(binding, name))
                 .peekable();
             let shadowed = named.peek().is_some() || !found.is_empty();
             for binding in named {
@@ -243,17 +268,8 @@ impl<'a, 'g, 'k> Walk<'a, 'g, 'k> {
         let Some(entry) = self.indexes.entry(&module.file, self.keys) else {
             return Vec::new();
         };
-        let symbols = entry.nodes.iter();
-        let blocks: Vec<&SourceNode> = symbols
-            .filter(|node| node.kind != SourceNodeKind::File)
-            .collect();
         let level = |binding: &&ImportBinding| {
-            let start = binding.site.start_byte;
-            let around = blocks
-                .iter()
-                .filter(|node| node.span.start_byte <= start && start < node.span.end_byte);
-            let innermost = around.min_by_key(|node| node.span.end_byte - node.span.start_byte);
-            innermost.map_or(&[][..], |node| node.scope.as_slice()) == module.scope.as_slice()
+            scope_at(entry, binding.site.start_byte) == module.scope.as_slice()
         };
         entry.imports.iter().filter(level).cloned().collect()
     }
@@ -311,12 +327,11 @@ impl<'a, 'g, 'k> Walk<'a, 'g, 'k> {
         if module.file == module.library {
             return None;
         }
-        let (dir, name) = split_path(&module.file);
-        let dir = match name {
-            "mod.rs" => split_path(dir).0,
-            _ => dir,
-        };
-        if dir == split_path(&module.library).0 {
+        let mut dir = directory_of(&module.file);
+        if last_segment(&module.file) == "mod.rs" {
+            dir = directory_of(dir);
+        }
+        if dir == directory_of(&module.library) {
             return Some(Module::root(&module.library));
         }
         let spellings = [format!("{dir}.rs"), format!("{dir}/mod.rs")];
@@ -337,7 +352,7 @@ impl<'a, 'g, 'k> Walk<'a, 'g, 'k> {
         };
         let symbols = &self.indexes.symbols;
         let paths = &self.indexes.paths;
-        let source = split_path(&item.library).0;
+        let source = directory_of(&item.library);
         let keys = &mut *self.keys;
         let mut within = |id: &String| {
             let file = file_of(id);
@@ -371,27 +386,4 @@ fn at(node: &SourceNode, module: &Module, name: &str) -> bool {
     node.scope
         .split_last()
         .is_some_and(|(last, owner)| last == name && owner == module.scope.as_slice())
-}
-
-/// Whether `binding` brings `name` into the module that writes it.
-fn names(binding: &ImportBinding, name: &str) -> bool {
-    binding.local_name() == Some(name) || binding.exported_as.as_deref() == Some(name)
-}
-
-fn split_path(file: &str) -> (&str, &str) {
-    file.rsplit_once('/').unwrap_or(("", file))
-}
-
-fn join(dir: &str, name: &str) -> String {
-    if dir.is_empty() {
-        return name.to_string();
-    }
-    format!("{dir}/{name}")
-}
-
-fn is_within(file: &str, dir: &str) -> bool {
-    dir.is_empty()
-        || file
-            .strip_prefix(dir)
-            .is_some_and(|tail| tail.starts_with('/'))
 }

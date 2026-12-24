@@ -215,9 +215,15 @@ fn call_reference(
     receiver: Option<Node<'_>>,
     bytes: &[u8],
 ) -> Option<Reference> {
-    let symbol = harness.call_symbol(name, receiver, bytes)?;
+    let written = harness.call_symbol(name, receiver, bytes)?;
+    let mut symbol = normalize_call(&written);
+    // A Rust `::name::item` names the crate `name` whatever the file brings in
+    // under that name, so the leading separator stays.
+    if harness.node_language().as_str() == "rust" && written.starts_with("::") {
+        symbol.insert_str(0, "::");
+    }
     Some(Reference {
-        symbol: normalize_call(&symbol),
+        symbol,
         site: span_of(name),
         receiver: receiver.map(|node| receiver_text(node, bytes)),
         receiver_context: receiver_context(harness, name),

@@ -451,3 +451,50 @@ fn editing_a_manifest_relinks_rust_edges_like_a_cold_build() {
         fs::write(root.join("Cargo.toml"), "[package]\nname = \"other\"\n").unwrap();
     });
 }
+
+#[test]
+fn a_changed_library_name_relinks_rust_edges_like_a_cold_build() {
+    assert_relink_equals_cold(&[DEMO], |root| {
+        let renamed = format!("{}[lib]\nname = \"other\"\n", DEMO.1);
+        fs::write(root.join(DEMO.0), renamed).unwrap();
+    });
+}
+
+#[test]
+fn a_module_a_glob_starts_to_bring_in_relinks_like_a_cold_build() {
+    let temp = repo_with_published_base();
+    let root = temp.path();
+    for (file, text) in [
+        (
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\n[dependencies]\nconfig = { path = \"config\" }\n",
+        ),
+        ("config/Cargo.toml", "[package]\nname = \"config\"\n"),
+        ("config/src/lib.rs", "pub fn load() {}\n"),
+        ("src/lib.rs", "mod common;\nmod server;\n"),
+        ("src/common/mod.rs", "mod config;\n"),
+        ("src/common/config.rs", "pub fn load() {}\n"),
+        (
+            "src/server.rs",
+            "use crate::common::*;\nfn run() {\n    config::load();\n}\n",
+        ),
+    ] {
+        let path = root.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+        git_ok(root, &["add", file]);
+    }
+    git_ok(root, &["commit", "-m", "package"]);
+    publish_head_base(root);
+    let view_dir = materialize_head_view(root);
+    fs::write(root.join("src/common/mod.rs"), "pub mod config;\n").unwrap();
+
+    let relinked = build_for_worktree(root).unwrap();
+    fs::remove_dir_all(&view_dir).unwrap();
+    let cold = build_for_worktree(root).unwrap();
+
+    assert_eq!(relinked, cold);
+    let edges = &relinked.graph.files["src/server.rs"].edges;
+    let local = "src/common/config.rs#function:load";
+    assert!(edges.iter().any(|edge| edge.to == local), "{edges:#?}");
+}

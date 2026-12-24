@@ -4,7 +4,12 @@ use crate::claude::CONFIG_DIR_ENV;
 use crate::fs::work_dir::write_plan_sandbox;
 use crate::plan::schema::FilesystemConfig;
 use crate::process::sign_in::SESSION_KEY_ENV;
+use crate::test_stand_in::StandIn;
 use std::process::{Command, Stdio};
+use std::time::Duration;
+
+/// How long one hook run may take on a loaded machine.
+const HOOK_BOUND: Duration = Duration::from_secs(30);
 
 fn prepare(fixture: &Fixture, source: &[(&str, &str)]) -> (OperatorCapsule, Value) {
     let pairs = source
@@ -159,6 +164,38 @@ fn a_working_login_keeps_the_key_out_and_passes_custom_headers_alone() {
 }
 
 #[test]
+fn a_gateway_keeps_the_operators_own_api_key_helper_in_place_of_the_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("repo");
+    let home = dir.path().join("home");
+    for scope in [home.join(".claude"), repo.join(".claude")] {
+        std::fs::create_dir_all(scope).unwrap();
+    }
+    let source: Environment = vec![("HOME".into(), home.clone().into())];
+    let key = ("ANTHROPIC_API_KEY", "invented-key");
+    let url = ("ANTHROPIC_BASE_URL", "invented-url");
+    let held = signed_in(&[key, url]);
+    let chosen = || beside_operator_helper(&repo, &source, held.clone()).pairs();
+    let without_key = signed_in(&[url]).pairs();
+
+    assert_eq!(chosen(), held.pairs());
+    for scope in [&home, &repo] {
+        let settings = scope.join(".claude/settings.json");
+        for unusable in ["{", "{}"] {
+            std::fs::write(&settings, unusable).unwrap();
+            assert_eq!(chosen(), held.pairs(), "{unusable}");
+        }
+        std::fs::write(&settings, r#"{"apiKeyHelper": "printf invented"}"#).unwrap();
+        assert_eq!(chosen(), without_key, "{}", scope.display());
+        std::fs::remove_file(&settings).unwrap();
+    }
+
+    let local = repo.join(".claude/settings.local.json");
+    std::fs::write(local, r#"{"apiKeyHelper": "printf invented"}"#).unwrap();
+    assert_eq!(chosen(), held.pairs(), "the session does not load it");
+}
+
+#[test]
 fn a_helper_the_session_does_not_need_is_removed() {
     let mut settings = json!({ "apiKeyHelper": "printf stale" });
     set_api_key_helper(&mut settings, &SignInEnv::default());
@@ -261,7 +298,8 @@ fn guard(fixture: &Fixture, capsule: &str, tool: &str, path: &Path) -> Option<i3
         "tool_input": { "file_path": path, "pattern": "x" },
         "cwd": fixture.repo,
     });
-    let mut child = Command::new("bash")
+    let mut command = Command::new("bash");
+    command
         .arg(hooks.join("credential-guard.sh"))
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
@@ -270,12 +308,11 @@ fn guard(fixture: &Fixture, capsule: &str, tool: &str, path: &Path) -> Option<i3
         .env("LOOM_OPERATOR_CAPSULE", capsule)
         .current_dir(&fixture.repo)
         .stdin(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let stdin = child.stdin.take().unwrap();
+        .stderr(Stdio::null());
+    let mut hook = StandIn::exits_alone(&mut command);
+    let stdin = hook.child().stdin.take().unwrap();
     serde_json::to_writer(stdin, &payload).unwrap();
-    child.wait().unwrap().code()
+    hook.wait_within(HOOK_BOUND).code()
 }
 
 #[test]
