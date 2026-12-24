@@ -161,3 +161,13 @@
 **Prevention:** before a plan adds a line a user must see, trace the printer for both the passing and the failing case.
 
 **Fix:** none in the tree; the prevention is the standing rule.
+
+## A Plan Accepted Breaking API-Key Sign-In Because Daemon Sessions Already Did
+
+**What happened:** the plan that puts `loom knowledge bootstrap` under a capsule listed "someone who signs in with an API key alone cannot run it any more" as an acceptable consequence, on the ground that daemon sessions drop `ANTHROPIC_API_KEY` too. The operator rejected it: an API key is a supported sign-in mode, and nothing in loom may break under it.
+
+**Why:** the environment allowlist (`loom/src/process/environment.rs::AGENT_SESSION_ENV_NAMES`) was read as a settled decision, so an existing gap became the precedent for a new one.
+
+**Prevention:** for a change to how loom starts Claude, or to the environment it passes, check each sign-in mode: a claude.ai login, a stored Console key, `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` in the environment, and `apiKeyHelper`. A mode that worked before must work after. Parity with a path that is already broken for that mode is a defect to fix, never a reason.
+
+**Fix:** give the `claude` process its sign-in variables, and keep them out of the commands the agent runs.
