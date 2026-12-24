@@ -26,6 +26,7 @@ fn round(number: u32, at: &ChangeFingerprint, malformed: Option<&str>) -> Review
         resolved: Vec::new(),
         unresolved: Vec::new(),
         suggestion_memory_ids: Vec::new(),
+        dropped_scope: Vec::new(),
     }
 }
 

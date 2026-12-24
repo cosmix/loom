@@ -123,6 +123,7 @@ mod tests {
             resolved: vec![],
             unresolved: vec![],
             suggestion_memory_ids: vec![],
+            dropped_scope: Vec::new(),
         };
         store::write_round(work, "s1", &round).unwrap();
     }

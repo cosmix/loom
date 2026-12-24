@@ -46,6 +46,7 @@ fn review_round(number: u32, scope: Option<Vec<String>>, malformed: Option<Strin
         resolved: Vec::new(),
         unresolved: Vec::new(),
         suggestion_memory_ids: Vec::new(),
+        dropped_scope: Vec::new(),
     }
 }
 

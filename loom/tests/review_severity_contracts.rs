@@ -85,6 +85,7 @@ fn record(work_dir: &Path, number: u32, current: &ChangeFingerprint, parsed: &Pa
         resolved: parsed.resolved.clone(),
         unresolved: parsed.unresolved.clone(),
         suggestion_memory_ids: Vec::new(),
+        dropped_scope: Vec::new(),
     };
     write_round(work_dir, STAGE, &round).expect("write review round");
 }

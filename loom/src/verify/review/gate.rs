@@ -353,6 +353,7 @@ mod test_support {
             resolved: resolved.iter().map(|id| id.to_string()).collect(),
             unresolved: Vec::new(),
             suggestion_memory_ids: Vec::new(),
+            dropped_scope: Vec::new(),
         }
     }
 }

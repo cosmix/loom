@@ -185,6 +185,7 @@ fn write_round_with(fx: &Fixture, claims: &[&str]) {
         resolved: Vec::new(),
         unresolved: Vec::new(),
         suggestion_memory_ids: Vec::new(),
+        dropped_scope: Vec::new(),
     };
     store::write_round(&fx.work_dir, STAGE, &round).unwrap();
 }

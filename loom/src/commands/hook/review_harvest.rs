@@ -228,6 +228,7 @@ fn records_same_review(
         Ok(review) => {
             round.malformed.is_none()
                 && round.scope == review.scope
+                && round.dropped_scope == review.dropped_scope
                 && round.resolved == review.resolved
                 && round.unresolved == review.unresolved
                 && round
@@ -304,6 +305,7 @@ fn build_round(
         resolved: Vec::new(),
         unresolved: Vec::new(),
         suggestion_memory_ids: Vec::new(),
+        dropped_scope: Vec::new(),
     };
     let review = match parsed {
         Ok(review) => review,
@@ -326,6 +328,7 @@ fn build_round(
         entries.extend(suggestion_entry(suggestion, number)?);
     }
     round.scope = review.scope;
+    round.dropped_scope = review.dropped_scope;
     round.resolved = review.resolved;
     round.unresolved = review.unresolved;
     Ok((round, entries))

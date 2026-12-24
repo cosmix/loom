@@ -40,6 +40,7 @@ fn record_review(work: &Path, stage_id: &str) {
         resolved: Vec::new(),
         unresolved: Vec::new(),
         suggestion_memory_ids: Vec::new(),
+        dropped_scope: Vec::new(),
     };
     store::write_round(work, stage_id, &round).unwrap();
 }

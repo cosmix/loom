@@ -25,6 +25,8 @@ pub mod user_prompt;
 pub mod worker_brief;
 
 #[cfg(test)]
+mod dropped_scope_contract_tests;
+#[cfg(test)]
 mod idle_stop_contract_tests;
 #[cfg(test)]
 mod idle_stop_dispute_contract_tests;

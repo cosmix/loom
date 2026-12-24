@@ -80,6 +80,7 @@ fn round_at(seen: &ChangeFingerprint) -> ReviewRound {
         resolved: Vec::new(),
         unresolved: Vec::new(),
         suggestion_memory_ids: Vec::new(),
+        dropped_scope: Vec::new(),
     }
 }
 

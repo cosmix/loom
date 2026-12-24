@@ -25,6 +25,7 @@ fn review(number: u32, at: &ChangeFingerprint, scope: Option<&[&str]>) -> Review
         resolved: vec![],
         unresolved: vec![],
         suggestion_memory_ids: vec![],
+        dropped_scope: Vec::new(),
     }
 }
 

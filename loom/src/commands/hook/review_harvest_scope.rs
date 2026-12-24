@@ -4,25 +4,23 @@
 use crate::verify::review::fingerprint::ChangeFingerprint;
 use crate::verify::review::report::ParsedReview;
 
-/// `parsed` unchanged, or `Err(reason)` when its scope names a file that is not
-/// in `reviewed.files` (the files the stage had changed when the reviewer
-/// started): the round is then malformed.
+/// Remove paths that were not changed when the review started, retaining the findings.
 pub(super) fn validate(
     parsed: Result<ParsedReview, String>,
     reviewed: &ChangeFingerprint,
 ) -> Result<ParsedReview, String> {
-    let review = parsed?;
-    let unknown = review
-        .scope
-        .iter()
-        .flatten()
-        .find(|path| !reviewed.files.contains_key(*path));
-    match unknown {
-        Some(path) => Err(format!(
-            "scope names {path:?}, which the stage had not changed when the review started"
-        )),
-        None => Ok(review),
+    let mut review = parsed?;
+    if let Some(scope) = &mut review.scope {
+        scope.retain(|path| {
+            if reviewed.files.contains_key(path) {
+                true
+            } else {
+                review.dropped_scope.push(path.clone());
+                false
+            }
+        });
     }
+    Ok(review)
 }
 
 /// Whether everything `parsed` covers is as the reviewer saw it: its scope for a

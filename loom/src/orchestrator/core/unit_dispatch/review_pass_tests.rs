@@ -153,6 +153,7 @@ fn a_review_brief_carries_the_purpose_and_the_open_findings() {
         resolved: Vec::new(),
         unresolved: Vec::new(),
         suggestion_memory_ids: Vec::new(),
+        dropped_scope: Vec::new(),
     };
     write_round(&fx.work, &fx.stage.id, &round).unwrap();
     *fx.ports.due.borrow_mut() = strings(&["src/a"]);
