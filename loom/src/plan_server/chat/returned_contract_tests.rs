@@ -79,6 +79,7 @@ impl Tab {
         let rx = ctx.hub().register(&conn);
         ctx.authoring().connection_opened(browser);
         let opened = ctx.hub().open_frames(&conn);
+        ctx.hub().opened(&conn);
         let seen = opened
             .iter()
             .map(|frame| serde_json::from_str(frame).unwrap());

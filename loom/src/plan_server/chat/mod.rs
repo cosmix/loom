@@ -34,6 +34,8 @@ mod kickoff_fix_contracts;
 #[cfg(test)]
 mod returned_contract_tests;
 #[cfg(test)]
+mod returned_open_contract_tests;
+#[cfg(test)]
 mod scope_contract_tests;
 #[cfg(test)]
 mod start_contract_tests;
