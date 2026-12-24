@@ -23,19 +23,20 @@ pub(super) fn summarize_plan(plan_path: &Path) -> String {
                   Focus on what the plan accomplishes, not its structure. \
                   Output only the summary, no preamble.";
 
-    let result = Command::new(&claude_path)
+    let mut command = Command::new(&claude_path);
+    command
         .args(["-p", "--model", "haiku", prompt])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .and_then(|mut child| {
-            use std::io::Write;
-            if let Some(ref mut stdin) = child.stdin {
-                let _ = stdin.write_all(content.as_bytes());
-            }
-            child.wait_with_output()
-        });
+        .stderr(Stdio::null());
+    crate::process::sign_in::apply(&mut command);
+    let result = command.spawn().and_then(|mut child| {
+        use std::io::Write;
+        if let Some(ref mut stdin) = child.stdin {
+            let _ = stdin.write_all(content.as_bytes());
+        }
+        child.wait_with_output()
+    });
 
     match result {
         Ok(output) if output.status.success() => {

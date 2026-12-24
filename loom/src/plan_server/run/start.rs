@@ -15,6 +15,7 @@ use crate::plan_server::shutdown::ShutdownHook;
 use crate::plan_server::wire::run::{
     OutputStream, RunJob, RunStartRequest, RunStateView, WorkspaceState,
 };
+use crate::process::sign_in::{self, SignInEnv};
 
 /// The commands an admitted start runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,9 +192,18 @@ fn sequence(
         }
     }
     *step = "loom run";
-    let mut run = Command::new(loom_bin);
-    run.current_dir(root).arg("run");
-    run_step(run, step, on_output)
+    run_step(
+        run_command(root, loom_bin, &sign_in::current()),
+        step,
+        on_output,
+    )
+}
+
+fn run_command(root: &Path, loom_bin: &Path, sign_in: &SignInEnv) -> Command {
+    let mut command = Command::new(loom_bin);
+    command.current_dir(root).arg("run");
+    sign_in.apply_to(&mut command);
+    command
 }
 
 fn run_init(
@@ -204,12 +214,26 @@ fn run_init(
     on_output: &mut dyn FnMut(&str, OutputStream, &str),
 ) -> io::Result<i32> {
     *step = "loom init";
+    run_step(
+        init_command(root, loom_bin, request, &sign_in::current()),
+        step,
+        on_output,
+    )
+}
+
+fn init_command(
+    root: &Path,
+    loom_bin: &Path,
+    request: &RunStartRequest,
+    sign_in: &SignInEnv,
+) -> Command {
     let mut init = Command::new(loom_bin);
     init.current_dir(root).arg("init").arg(&request.plan);
     if request.clean {
         init.arg("--clean");
     }
-    run_step(init, step, on_output)
+    sign_in.apply_to(&mut init);
+    init
 }
 
 fn run_step(

@@ -4,6 +4,7 @@ use crate::fs::docs_root::names_knowledge_dir;
 use crate::fs::permissions::state_root::{
     CODEX_AUTH_DENY_READ_PATH, CREDENTIAL_DENY_READ_PATHS, CREDENTIAL_FILE_DENY_READ_PATHS,
 };
+use crate::process::sign_in::{self, SignInEnv};
 use crate::sandbox::{MergedSandboxConfig, PACKAGE_MANAGER_CACHE_WRITE_PATHS};
 use anyhow::{bail, Result};
 use serde_json::{json, Value};
@@ -98,10 +99,15 @@ pub(super) fn deny_read_patterns(config: &MergedSandboxConfig) -> Vec<String> {
         .collect()
 }
 
+/// The `sandbox` settings block. An enabled sandbox denies every secret sign-in
+/// variable to the commands it wraps, whether or not one is set. With the
+/// sandbox off, and in commands that run outside it, the agent's shell can read
+/// them, as in any Claude Code session started with a key.
 pub(super) fn sandbox_settings(config: &MergedSandboxConfig) -> Value {
     let mut sandbox = json!({ "enabled": config.enabled });
     if config.enabled {
         sandbox["failIfUnavailable"] = json!(true);
+        sandbox["credentials"] = sign_in::credential_denies();
     }
     // Emitting literal false makes the policy auditable in generated settings;
     // an absent key is indistinguishable from a key the reader has not looked for.
@@ -117,6 +123,15 @@ pub(super) fn sandbox_settings(config: &MergedSandboxConfig) -> Value {
         sandbox["enableWeakerNestedSandbox"] = json!(true);
     }
     sandbox
+}
+
+/// Set the top-level `apiKeyHelper` a session signed in by `sign_in` needs. It
+/// holds the helper command, never the key. Without a key `settings` is left as
+/// it is, so a helper the operator configured stays in effect.
+pub(crate) fn add_api_key_helper(settings: &mut Value, sign_in: &SignInEnv) {
+    if let Some(helper) = sign_in.api_key_helper() {
+        settings["apiKeyHelper"] = json!(helper);
+    }
 }
 
 fn network_settings(config: &MergedSandboxConfig) -> Option<Value> {

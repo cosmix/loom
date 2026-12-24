@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 pub mod auth;
 pub(crate) mod idle;
+#[cfg(test)]
+mod key_contract_tests;
 mod session;
 pub(crate) use session::{
     classify_exit, remove_if_exists, ClaudeOutcome, ExitAction, AGENT_TEAMS_ENV,

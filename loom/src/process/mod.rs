@@ -12,6 +12,7 @@ mod liveness;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_procs;
 mod owned;
+pub mod sign_in;
 mod spawn;
 mod tail;
 pub(crate) use cleanup_deadline::CleanupDeadline;
@@ -317,6 +318,8 @@ pub fn run_bounded_output(
 mod group_contract_tests;
 #[cfg(test)]
 mod sandbox_probe_contract_tests;
+#[cfg(test)]
+mod sign_in_contract_tests;
 #[cfg(test)]
 mod tests;
 

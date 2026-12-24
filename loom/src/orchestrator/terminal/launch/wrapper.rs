@@ -10,10 +10,12 @@ use super::pid_tracking::{
     create_pid_dir, create_wrappers_dir, pid_file_path, wrapper_script_path,
 };
 use super::session_log::{create_logs_dir, stderr_log_path};
+use crate::claude::auth::session_sign_in;
 use crate::fs::permissions::state_root::RIPGREP_CONFIG_FILE;
 use crate::models::session::SessionType;
+use crate::process::sign_in::SignInEnv;
 use anyhow::{Context, Result};
-use script_text::{env_allowlist, pid_capture, EXEC_COMMENT};
+use script_text::{claude_exec, env_allowlist, pid_capture, sign_in_shell, EXEC_COMMENT};
 use shell_escape::escape;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -59,11 +61,13 @@ pub struct WrapperSpec<'a> {
 /// The wrapper script:
 /// 1. Changes to the working directory (important for macOS where terminals
 ///    can't reliably set cwd before spawning)
-/// 2. Writes its own PID (`$$`) — and, on Linux, its start-time — to the PID
+/// 2. Takes the sign-in variables out of its environment
+/// 3. Writes its own PID (`$$`) — and, on Linux, its start-time — to the PID
 ///    file, so liveness probes can detect PID reuse
-/// 3. `exec`s the claude command under a rebuilt, allowlisted environment,
-///    with claude's stderr teed into `logs/<session_id>.stderr.log` so a
-///    refusal to start outlives the terminal pane that showed it
+/// 4. `exec`s the claude command under a rebuilt, allowlisted environment plus
+///    the sign-in variables of [`session_sign_in`], which no other process
+///    gets, with claude's stderr teed into `logs/<session_id>.stderr.log` so a refusal to start outlives
+///    the terminal pane that showed it
 ///
 /// # Returns
 /// The path to the created wrapper script
@@ -82,6 +86,17 @@ pub(crate) fn create_session_wrapper_script(
     rustc_wrapper_allowed: bool,
     host_env: &WrapperHostEnv,
 ) -> Result<PathBuf> {
+    let sign_in = session_sign_in();
+    write_wrapper_script(spec, rustc_wrapper_allowed, host_env, &sign_in)
+}
+
+/// [`create_session_wrapper_script`] for a session given `sign_in`.
+fn write_wrapper_script(
+    spec: &WrapperSpec<'_>,
+    rustc_wrapper_allowed: bool,
+    host_env: &WrapperHostEnv,
+    sign_in: &SignInEnv,
+) -> Result<PathBuf> {
     create_wrappers_dir(spec.work_dir)?;
     create_logs_dir(spec.work_dir)?;
     create_pid_dir(spec.work_dir)?;
@@ -99,6 +114,7 @@ pub(crate) fn create_session_wrapper_script(
         context_ceiling_tokens: spec.context_ceiling_tokens,
         rustc_wrapper_allowed,
         host_env,
+        sign_in,
     });
 
     fs::write(&wrapper_path, &script)
@@ -303,6 +319,7 @@ struct WrapperInput<'a> {
     context_ceiling_tokens: u32,
     rustc_wrapper_allowed: bool,
     host_env: &'a WrapperHostEnv,
+    sign_in: &'a SignInEnv,
 }
 
 fn pid_owner(stage_id: &str, kind: SessionType) -> String {
@@ -325,8 +342,10 @@ fn build_wrapper_script(input: &WrapperInput<'_>) -> String {
         context_ceiling_tokens,
         rustc_wrapper_allowed,
         host_env,
+        sign_in,
     } = *input;
-    let cd_section = cd_section(working_dir);
+    let sign_in = sign_in_shell(sign_in);
+    let preamble = cd_section(working_dir) + &sign_in.capture;
     let (merge_session_env, worktree_path_env) = kind_env(kind, working_dir);
     let session_env = escape(format!("LOOM_SESSION_ID={session_id}").into());
     let session_type_env = escape(format!("LOOM_SESSION_TYPE={kind}").into());
@@ -336,6 +355,7 @@ fn build_wrapper_script(input: &WrapperInput<'_>) -> String {
     let owner = escape(pid_owner(stage_id, kind).into());
     let pid_capture = pid_capture(&pid_file, &owner);
     let stderr_log = stderr_log_escaped(work_dir, session_id);
+    let claude_exec = claude_exec(&sign_in, claude_cmd, &stderr_log);
     let resource_limit_env = resource_limit_env(context_ceiling_tokens);
     let sccache_env = sccache_env(rustc_wrapper_allowed);
     let host_env = host_env.render();
@@ -345,7 +365,7 @@ fn build_wrapper_script(input: &WrapperInput<'_>) -> String {
 # Loom stage wrapper
 # Writes PID to file before exec'ing claude
 
-{cd_section}{pid_capture}
+{preamble}{pid_capture}
 {env_allowlist}
 {EXEC_COMMENT}
 exec env -i "${{_loom_env[@]}}" \
@@ -356,7 +376,7 @@ exec env -i "${{_loom_env[@]}}" \
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1" \
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1" \
     "CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=loom" \
-{resource_limit_env}{sccache_env}{host_env}{merge_session_env}{worktree_path_env}    {claude_cmd} 2> >(env -i "${{_loom_env[@]}}" tee -a {stderr_log})
+{resource_limit_env}{sccache_env}{host_env}{merge_session_env}{worktree_path_env}    {claude_exec}
 "#
     )
 }
@@ -366,6 +386,8 @@ mod script_text;
 
 #[cfg(test)]
 mod docs_root_contract_tests;
+#[cfg(test)]
+mod sign_in_contract_tests;
 
 #[cfg(test)]
 mod tests;

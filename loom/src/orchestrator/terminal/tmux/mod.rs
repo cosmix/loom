@@ -37,11 +37,14 @@ pub mod viewer;
 
 use anyhow::{Context, Result};
 use shell_escape::escape;
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use crate::claude::auth::session_sign_in;
 use crate::models::session::Session;
+use crate::process::sign_in::SignInEnv;
 
 use super::launch;
 
@@ -121,7 +124,7 @@ const TMUX_TEARDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 /// on. Applied in `tmux_control_command` AFTER `apply_stage_environment`, so
 /// the pin wins over whatever TERM the host forwarded.
 ///
-/// Deliberately NOT passed to `spawn_in_tmux`'s `new-session` call: that
+/// Deliberately NOT applied to `spawn_in_tmux`'s `new-session` call: that
 /// command creates the session the AGENT runs in, a different contract the
 /// wrapper's own `env -i` governs.
 const CONTROL_TERM_OVERRIDE: &[(&str, &str)] = &[("TERM", "dumb")];
@@ -130,7 +133,7 @@ fn run_tmux_command(
     command: &mut Command,
     timeout: Duration,
     operation: impl Into<String>,
-    env_overrides: &[(&str, &str)],
+    env_overrides: &[(&str, OsString)],
 ) -> Result<std::process::Output> {
     crate::process::apply_stage_environment(command);
     for (key, value) in env_overrides {
@@ -234,7 +237,27 @@ fn new_session_argv(socket: &str, session_name: &str, cwd: &Path, command: &Path
 ///
 /// `has-session` here is a SPAWN-TIME success probe only — never a liveness
 /// source (see [`TmuxBackend::is_session_alive`]).
+///
+/// The session gets the variables of [`session_sign_in`].
 pub fn spawn_in_tmux(socket: &str, session_name: &str, cwd: &Path, command: &Path) -> Result<()> {
+    spawn_with_sign_in(socket, session_name, cwd, command, &session_sign_in())
+}
+
+/// [`spawn_in_tmux`] with the sign-in variables given. The `new-session` client
+/// carries them in its environment, which the new server and its pane inherit;
+/// the server then drops them from the environment it gives later commands.
+///
+/// Accepted limit: the new server loads the user's `tmux.conf`, and the pane's
+/// shell reads its startup files, while the variables are in their environment,
+/// so commands those run inherit them. It is the operator's own configuration.
+pub(crate) fn spawn_with_sign_in(
+    socket: &str,
+    session_name: &str,
+    cwd: &Path,
+    command: &Path,
+    sign_in: &SignInEnv,
+) -> Result<()> {
+    let sign_in = sign_in.session_pairs();
     let argv = new_session_argv(socket, session_name, cwd, command);
     let mut command = Command::new("tmux");
     command.args(&argv);
@@ -242,7 +265,7 @@ pub fn spawn_in_tmux(socket: &str, session_name: &str, cwd: &Path, command: &Pat
         &mut command,
         TMUX_SPAWN_TIMEOUT,
         format!("tmux new-session ({socket})"),
-        &[],
+        &sign_in,
     )
     .with_context(|| format!("Failed to spawn tmux new-session on socket '{socket}'"))?;
 
@@ -254,6 +277,15 @@ pub fn spawn_in_tmux(socket: &str, session_name: &str, cwd: &Path, command: &Pat
         output.status.success(),
         &stderr,
     )?;
+
+    // Best effort: the pane holds its own copy by now, and the session works.
+    for (name, _) in &sign_in {
+        let _ = run_tmux_control(
+            &["-L", socket, "set-environment", "-g", "-u", name],
+            TMUX_PROBE_TIMEOUT,
+            format!("tmux set-environment -u {name} ({socket})"),
+        );
+    }
 
     // Best-effort presentation. Never fails the spawn.
     for (option, value) in PRESENTATION_OPTIONS {

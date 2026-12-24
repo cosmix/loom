@@ -90,6 +90,7 @@ pub(crate) fn spawn_daemon(work_dir: &Path, config: &DaemonConfig) -> Result<()>
     let exe = std::env::current_exe().context("cannot locate the running loom binary")?;
     let environment = DaemonEnvironment::capture();
     let mut command = daemon_command(&exe, work_dir, config, &environment);
+    crate::process::sign_in::apply(&mut command);
     let (reader, writer) = std::io::pipe().context("Failed to create the daemon's output pipe")?;
     let stdout = writer
         .try_clone()

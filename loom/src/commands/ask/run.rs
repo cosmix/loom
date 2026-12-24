@@ -86,6 +86,7 @@ pub(crate) struct Worker<'a> {
     pub program: &'a Path,
     pub args: &'a [String],
     pub env: &'a [(&'a str, &'a str)],
+    pub sign_in: bool,
     pub payload: &'a str,
     pub timeout: Duration,
 }
@@ -113,7 +114,7 @@ pub(crate) fn run_worker(worker: &Worker<'_>) -> Result<Finished> {
         bail!("interrupted");
     }
     let scratch = tempfile::TempDir::new().context("failed to create the worker's directory")?;
-    let mut command = build_command(worker, scratch.path())?;
+    let mut command = build_command(worker, scratch.path(), &crate::process::sign_in::current())?;
     let started = Instant::now();
     let child = command
         .spawn()
@@ -140,7 +141,11 @@ pub(crate) fn run_worker(worker: &Worker<'_>) -> Result<Finished> {
     Ok(Finished { stdout, latency_ms })
 }
 
-fn build_command(worker: &Worker<'_>, dir: &Path) -> Result<Command> {
+fn build_command(
+    worker: &Worker<'_>,
+    dir: &Path,
+    sign_in: &crate::process::sign_in::SignInEnv,
+) -> Result<Command> {
     let stdin = payload_file(dir, worker.payload)?;
     let mut command = Command::new(worker.program);
     command
@@ -156,6 +161,9 @@ fn build_command(worker: &Worker<'_>, dir: &Path) -> Result<Command> {
         }
     }
     command.envs(worker.env.iter().copied());
+    if worker.sign_in {
+        sign_in.apply_to(&mut command);
+    }
     Ok(command)
 }
 

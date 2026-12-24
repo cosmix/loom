@@ -241,7 +241,8 @@ fn wrapper_tees_claude_stderr_into_the_session_log() {
     assert!(exec_line.contains(claude_cmd), "{exec_line}");
     assert!(
         exec_line.ends_with(&format!(
-            "2> >(env -i \"${{_loom_env[@]}}\" tee -a {expected_log})"
+            "2> >(exec env -i \"${{_loom_env[@]}}\" tee -a {expected_log}) \
+             9< <(printf '%s\\0' \"${{_loom_sign_in[@]}}\")"
         )),
         "{exec_line}"
     );
@@ -299,9 +300,9 @@ fn wrapper_stderr_capture_survives_execution() {
 }
 
 #[test]
-fn wrapper_executes_with_minimal_environment_and_no_ambient_secret() {
+fn wrapper_executes_with_the_key_and_no_other_ambient_secret() {
     if skip_without_process_substitution(
-        "wrapper_executes_with_minimal_environment_and_no_ambient_secret",
+        "wrapper_executes_with_the_key_and_no_other_ambient_secret",
     ) {
         return;
     }
@@ -309,7 +310,7 @@ fn wrapper_executes_with_minimal_environment_and_no_ambient_secret() {
     let output_path = temp_dir.path().join("stage-environment.txt");
     let output_arg = escape(output_path.display().to_string().into());
     let command = format!("env > {output_arg}");
-    let wrapper = create_wrapper_script(&WrapperSpec {
+    let spec = WrapperSpec {
         work_dir: temp_dir.path(),
         pid_key: "loom-env-stage-session-1",
         stage_id: "env-stage",
@@ -318,12 +319,15 @@ fn wrapper_executes_with_minimal_environment_and_no_ambient_secret() {
         working_dir: None,
         kind: SessionType::Stage,
         context_ceiling_tokens: 150_000,
-    })
-    .unwrap();
+    };
+    // A session given a key, rerun by hand with the key under its usual name.
+    let given = SignInEnv::from_source([("ANTHROPIC_API_KEY", "given-key")]);
+    let wrapper = write_wrapper_script(&spec, false, &WrapperHostEnv::default(), &given).unwrap();
 
     let status = std::process::Command::new("bash")
         .arg(&wrapper)
-        .env("ANTHROPIC_API_KEY", "ambient-secret-canary")
+        .env_remove("LOOM_CLAUDE_API_KEY")
+        .env("ANTHROPIC_API_KEY", "sign-in-key-canary")
         .env("GITHUB_TOKEN", "ambient-secret-canary")
         .status()
         .unwrap();
@@ -334,9 +338,12 @@ fn wrapper_executes_with_minimal_environment_and_no_ambient_secret() {
     assert!(environment.contains("LOOM_STAGE_ID=env-stage"));
     assert!(environment.contains("HOME="));
     assert!(environment.contains("PATH="));
+    assert!(environment.contains("LOOM_CLAUDE_API_KEY=sign-in-key-canary\n"));
     assert!(!environment.contains("ambient-secret-canary"));
     assert!(!environment.contains("ANTHROPIC_API_KEY"));
     assert!(!environment.contains("GITHUB_TOKEN"));
+    let script = fs::read_to_string(&wrapper).unwrap();
+    assert!(!script.contains("sign-in-key-canary"), "{script}");
 }
 
 #[test]

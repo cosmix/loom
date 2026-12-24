@@ -269,3 +269,53 @@ fn enabled_sandbox_never_allows_nested_user_namespaces() {
         .keys()
         .any(|key| key.ends_with("UserNamespaces")));
 }
+
+const SECRET_NAMES: [&str; 5] = [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "ANTHROPIC_CUSTOM_HEADERS",
+    "LOOM_CLAUDE_API_KEY",
+];
+
+#[test]
+fn stage_settings_deny_every_secret_sign_in_variable() {
+    let settings = generate_settings_json(&config());
+    let denied: Vec<_> = settings["sandbox"]["credentials"]["envVars"]
+        .as_array()
+        .expect("an enabled sandbox denies the sign-in variables")
+        .iter()
+        .map(|entry| (entry["name"].as_str(), entry["mode"].as_str()))
+        .collect();
+    let wanted: Vec<_> = SECRET_NAMES.map(|name| (Some(name), Some("deny"))).into();
+    assert_eq!(denied, wanted);
+    assert!(settings.get("apiKeyHelper").is_none());
+}
+
+#[test]
+fn a_disabled_sandbox_emits_no_credentials_block() {
+    let mut config = config();
+    config.enabled = false;
+    assert!(sandbox_settings(&config).get("credentials").is_none());
+}
+
+#[test]
+fn the_api_key_helper_appears_only_with_a_key_and_never_holds_it() {
+    let configured = json!({ "apiKeyHelper": "operator-helper" });
+    for without_key in [
+        SignInEnv::default(),
+        SignInEnv::from_source([("ANTHROPIC_AUTH_TOKEN", "token-value")]),
+    ] {
+        let mut settings = configured.clone();
+        add_api_key_helper(&mut settings, &without_key);
+        assert_eq!(settings, configured);
+    }
+
+    let sign_in = SignInEnv::from_source([("ANTHROPIC_API_KEY", "sk-secret-value")]);
+    let mut settings = generate_settings_json(&config());
+    let mut expected = settings.clone();
+    add_api_key_helper(&mut settings, &sign_in);
+    expected["apiKeyHelper"] = json!(r#"printf %s "$LOOM_CLAUDE_API_KEY""#);
+    assert_eq!(settings, expected);
+    assert!(!settings.to_string().contains("sk-secret-value"));
+}

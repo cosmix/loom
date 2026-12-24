@@ -159,6 +159,7 @@ fn spawn_foreground(claude_path: &Path, cwd: &Path, args: &[String]) -> Result<C
     cmd.stdin(Stdio::inherit());
     cmd.stdout(Stdio::inherit());
     cmd.stderr(Stdio::inherit());
+    crate::process::sign_in::apply(&mut cmd);
     crate::process::spawn_retrying_text_busy(&mut cmd).context("failed to spawn claude")
 }
 

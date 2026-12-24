@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use super::permissions::{permission_mode, tool_denies, ASK_USER_QUESTION};
 use super::{PRE_TOOL_USE, PRE_TOOL_USE_MATCHER};
 use crate::plan_session::kind::SessionKind;
+use crate::process::sign_in::credential_denies;
 
 /// `sandbox.network` keys that open a way out of the sandbox.
 const NETWORK_ESCAPES: [&str; 4] = [
@@ -39,7 +40,8 @@ pub fn assert_planning_settings_for(
 /// Refuse `settings` unless every planning invariant holds: a permission mode of `"auto"` or
 /// `"default"` (never `acceptEdits`, `bypassPermissions` or anything else; callers that know
 /// the session kind use `assert_planning_settings_for`), the bypass lock, the sandbox state
-/// `sandbox` names (`plan.sandbox`): with it on the sandbox switches and no network escape, with
+/// `sandbox` names (`plan.sandbox`): with it on the sandbox switches, the sign-in variable
+/// denies and no network escape, with
 /// it off `/sandbox/enabled` equal to `false`, no `Write(` rule and no `Read(` deny, every required tool deny
 /// plus `AskUserQuestion`, no background worktree isolation, and the guard's `PreToolUse` hook.
 /// Peer-tool denies are optional for pressure sessions (inferred from their
@@ -64,6 +66,7 @@ fn sandbox_pairs(sandbox: bool) -> Vec<(&'static str, Value)> {
             ("/sandbox/failIfUnavailable", json!(true)),
             ("/sandbox/allowUnsandboxedCommands", json!(false)),
             ("/sandbox/autoAllowBashIfSandboxed", json!(false)),
+            ("/sandbox/credentials", credential_denies()),
         ]
     } else {
         vec![("/sandbox/enabled", json!(false))]
@@ -185,6 +188,7 @@ mod tests {
                 "enabled": true, "failIfUnavailable": true,
                 "autoAllowBashIfSandboxed": false, "allowUnsandboxedCommands": false,
                 "network": { "strictAllowlist": true },
+                "credentials": credential_denies(),
             },
             "permissions": {
                 "defaultMode": "default", "disableBypassPermissionsMode": "disable",
@@ -232,6 +236,7 @@ mod tests {
             ("/sandbox/failIfUnavailable", json!(false)),
             ("/sandbox/allowUnsandboxedCommands", json!(true)),
             ("/sandbox/autoAllowBashIfSandboxed", json!(true)),
+            ("/sandbox/credentials", json!({ "envVars": [] })),
             ("/worktree/bgIsolation", json!("worktree")),
         ];
         for (pointer, value) in cases {

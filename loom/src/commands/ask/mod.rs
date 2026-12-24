@@ -167,16 +167,30 @@ fn ask_documents(documents: &[Document], request: &AskRequest) -> Result<WorkerR
         return agy::ask(payload, model, &request.effort, request.timeout);
     };
     let program = lane.binary()?;
-    let finished = run::run_worker(&run::Worker {
-        program: &program,
-        args: &lane.args(model, &request.effort),
-        env: lane.child_env(),
-        payload: &payload,
-        timeout: request.timeout,
-    })?;
+    let args = lane.args(model, &request.effort);
+    let worker = lane_worker(lane, &program, &args, &payload, request.timeout);
+    let finished = run::run_worker(&worker)?;
     let mut reply = lane.parse(&finished.stdout)?;
     reply.latency_ms = finished.latency_ms;
     Ok(reply)
+}
+
+/// The worker process of `lane`. Only Claude's gets the sign-in variables.
+fn lane_worker<'a>(
+    lane: backend::ProcessLane,
+    program: &'a Path,
+    args: &'a [String],
+    payload: &'a str,
+    timeout: Duration,
+) -> run::Worker<'a> {
+    run::Worker {
+        program,
+        args,
+        env: lane.child_env(),
+        sign_in: lane == backend::ProcessLane::Claude,
+        payload,
+        timeout,
+    }
 }
 
 fn answer(root: &Path, args: &AskArgs) -> Result<()> {

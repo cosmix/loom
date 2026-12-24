@@ -41,6 +41,7 @@ fn suppresses_update_check(first_arg: Option<&str>) -> bool {
 }
 
 fn main() -> Result<()> {
+    loom::process::sign_in::take_from_process(); // First: no thread may exist yet.
     let first_arg = std::env::args().nth(1);
     let second_arg = std::env::args_os().nth(2);
 

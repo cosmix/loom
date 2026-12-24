@@ -1,12 +1,108 @@
-//! Static shell text for `build_wrapper_script`: environment allowlist and
-//! PID capture text shared by wrapper rendering.
+//! Static shell text for `build_wrapper_script`: the environment allowlist, the
+//! PID capture and the sign-in hand-over, which a planning session's script
+//! shares.
 
+use super::WrapperSpec;
+use crate::process::sign_in::{SignInEnv, SESSION_KEY_ENV, SIGN_IN_ENV_NAMES};
 use crate::process::AGENT_SESSION_ENV_NAMES;
+
+/// The bash fragments that hand the sign-in variables of the script's own
+/// environment to the claude it execs. No value is in an argument list or a
+/// file, and no process the script starts inherits one. A here-string would put
+/// the values in a temporary file under old bash versions, hence the pipe.
+pub(crate) struct SignInShell {
+    /// Moves the variables out of the environment. It must come before the
+    /// script starts any other process.
+    pub(crate) capture: String,
+    /// The words before the claude command, after `env -i` and its assignments.
+    /// Every step is an `exec`, so the PID stays the script's.
+    pub(crate) relay: &'static str,
+    /// The redirection the relay reads, after the claude command. It must come
+    /// after a redirection that starts a process, or that process inherits the
+    /// pipe.
+    pub(crate) pipe: &'static str,
+}
+
+/// `printf` over an empty array still writes one NUL, hence the emptiness test.
+/// Claude also gets the `PWD` and `SHLVL` this shell exports on its own.
+const SIGN_IN_RELAY: &str = r#""$BASH" --norc --noprofile -c 'while IFS= read -r -d "" p <&9; do [ -n "$p" ] && export "$p"; done; unset p; exec 9<&-; exec "$@"' loom-sign-in"#;
+
+const SIGN_IN_PIPE: &str = r#"9< <(printf '%s\0' "${_loom_sign_in[@]}")"#;
+
+/// Every sign-in variable leaves the environment, so no process the script
+/// starts inherits one. Claude gets those `given` names, and always
+/// [`SESSION_KEY_ENV`], under which a caller may hand the script a key: a shell
+/// startup file or a tmux configuration that exports another name adds nothing.
+pub(super) fn sign_in_shell(given: &SignInEnv) -> SignInShell {
+    let mut taken = vec![SESSION_KEY_ENV];
+    let mut fallback = String::new();
+    for (name, _) in given.session_pairs() {
+        if name == SESSION_KEY_ENV {
+            fallback = key_fallback();
+        } else {
+            taken.push(name);
+        }
+    }
+    let taken = taken.join(" ");
+    let all = SIGN_IN_ENV_NAMES.join(" ");
+    let capture = format!(
+        r#"# Take the sign-in variables out of the environment: claude gets those this
+# session was given, and no other process started here gets any.
+_loom_sign_in=()
+{fallback}for _loom_name in {taken}; do
+    _loom_value="${{!_loom_name}}"
+    if [ -n "$_loom_value" ]; then
+        _loom_sign_in+=("$_loom_name=$_loom_value")
+    fi
+done
+unset {all} {SESSION_KEY_ENV} _loom_value
+
+"#
+    );
+    SignInShell {
+        capture,
+        relay: SIGN_IN_RELAY,
+        pipe: SIGN_IN_PIPE,
+    }
+}
+
+/// For a script rerun by hand, where the key is under its usual name only.
+fn key_fallback() -> String {
+    format!(
+        r#"# A key under its usual name, as in a rerun by hand, goes on under the name
+# that raises no question in claude.
+if [ -z "${{{SESSION_KEY_ENV}:-}}" ]; then
+    {SESSION_KEY_ENV}="${{ANTHROPIC_API_KEY:-}}"
+fi
+"#
+    )
+}
+
+impl WrapperSpec<'_> {
+    /// The fragments that hand the sign-in variables to claude, for the other
+    /// script that execs it (`plan_session::launch::script`).
+    pub(crate) fn sign_in_shell(given: &SignInEnv) -> SignInShell {
+        sign_in_shell(given)
+    }
+}
+
+/// The end of the exec line: the relay that exports the sign-in variables, the
+/// claude command, and its redirections. Their order matters: see
+/// [`SignInShell::pipe`].
+pub(super) fn claude_exec(sign_in: &SignInShell, claude_cmd: &str, stderr_log: &str) -> String {
+    let SignInShell { relay, pipe, .. } = sign_in;
+    format!(
+        r#"{relay} \
+    {claude_cmd} 2> >(exec env -i "${{_loom_env[@]}}" tee -a {stderr_log}) {pipe}"#
+    )
+}
 
 /// Rebuilds the child environment from a minimal host allowlist rather than
 /// inheriting it, so ambient credentials and token-shaped variables never
-/// reach a stage session. The forwarded names are generated from
-/// [`AGENT_SESSION_ENV_NAMES`], so this list and the host-side environment the
+/// reach a stage session. The sign-in variables are the one exception: they
+/// reach claude, and claude alone, through [`sign_in_shell`], because a value
+/// in this list would be an argument of `env`. The forwarded names are generated
+/// from [`AGENT_SESSION_ENV_NAMES`], so this list and the host-side environment the
 /// auth probe runs under cannot drift; HOME and PATH are written separately.
 ///
 /// TERMINFO/TERMINFO_DIRS travel alongside TERM, together with HOME (already
@@ -26,7 +122,8 @@ pub(super) fn env_allowlist() -> String {
     let names = AGENT_SESSION_ENV_NAMES.join(" ");
     format!(
         r#"# Reconstruct the stage environment from a minimal host allowlist. In
-# particular, ambient credentials and token-shaped variables are not inherited.
+# particular, ambient credentials and token-shaped variables are not inherited;
+# only the sign-in variables taken above reach claude.
 _loom_env=(
     "HOME=${{HOME:-}}"
     "PATH=${{PATH:-/usr/bin:/bin}}"
@@ -72,8 +169,13 @@ pub(super) const EXEC_COMMENT: &str = r#"# Loom stages record knowledge through 
 # claude renders its TUI on stdout and prints refusals/fatal errors on
 # stderr; teeing only stderr keeps the pane's TTY intact while preserving
 # claude's last words after the pane is gone. The tee runs under its own
-# `env -i "${_loom_env[@]}"` — the process substitution forks before the
-# `exec env -i` below runs, so without it tee would keep the operator's full
-# host environment for the whole session, readable from /proc/<tee pid>/environ.
+# `exec env -i "${_loom_env[@]}"` — the process substitution forks before the
+# `exec env -i` below runs, so without it tee, or a shell waiting for it, would
+# keep this script's full environment for the whole session, readable from
+# /proc/<pid>/environ.
+#
+# The sign-in variables go through a pipe on descriptor 9 and are exported by a
+# shell that then execs claude: an `env` argument would show them to every
+# process on the host. stderr is redirected first so that tee has no descriptor 9.
 # Replace this process with claude under only the explicit stage contract.
 "#;

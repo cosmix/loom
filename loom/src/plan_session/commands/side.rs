@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 
 use super::list::CommandTable;
 use super::reader::Reader;
+use crate::claude::auth::session_sign_in;
 use crate::fs::safe_fs::{
     safe_open_dirfd, safe_remove_in_workdir, safe_write_with_mode_in_workdir,
 };
@@ -51,8 +52,8 @@ const HEADLESS: [&str; 7] = [
 /// Receives each table the side process yields, on the `side-commands` thread.
 pub type OnTable = Box<dyn FnMut(Arc<CommandTable>) + Send>;
 
-/// What a side process runs: `program` with `args`, exactly `env`, in `cwd`, with `settings`
-/// written to `settings_path` first.
+/// What a side process runs: `program` with `args`, `env` and the sign-in variables alone, in
+/// `cwd`, with `settings` written to `settings_path` first.
 #[derive(Debug, Clone)]
 pub struct SideSpec {
     pub program: PathBuf,
@@ -224,11 +225,14 @@ impl Drop for SideProcess {
 }
 
 /// The spec's command in its own process group, with exactly the spec's environment (none of
-/// the server's own `LOOM_*` variables), stdin and stdout piped and stderr discarded.
+/// the server's own `LOOM_*` variables) and the session's sign-in variables, stdin and stdout
+/// piped and stderr discarded. The variables stay out of [`SideSpec`], whose `Debug` would print
+/// them.
 fn command(spec: &SideSpec) -> Command {
     let mut command = Command::new(&spec.program);
     command.args(&spec.args).env_clear();
     command.envs(spec.env.iter().cloned());
+    command.envs(session_sign_in().session_pairs());
     command.current_dir(&spec.cwd).process_group(0);
     command.stdin(Stdio::piped()).stdout(Stdio::piped());
     command.stderr(Stdio::null());

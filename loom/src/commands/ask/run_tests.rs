@@ -5,12 +5,31 @@ use std::time::{Duration, Instant};
 
 use clap::{CommandFactory, Parser};
 
-use super::{is_scrubbed, run_worker, Finished, Worker, SESSION_VARS, STDOUT_CAP};
+use super::{build_command, is_scrubbed, run_worker, Finished, Worker, SESSION_VARS, STDOUT_CAP};
 use crate::commands::ask::backend::{printable, Backend, ProcessLane};
-use crate::commands::ask::AskArgs;
+use crate::commands::ask::{lane_worker, AskArgs};
 
 const CLAUDE_CAPTURE: &str = include_str!("../../../tests/fixtures/ask/ask-claude.json");
 const CODEX_CAPTURE: &str = include_str!("../../../tests/fixtures/ask/ask-codex.jsonl");
+
+#[test]
+fn only_claude_workers_receive_sign_in() {
+    let sign_in =
+        crate::process::sign_in::SignInEnv::from_source([("ANTHROPIC_API_KEY", "invented-key")]);
+    for (lane, signed_in) in [(ProcessLane::Claude, true), (ProcessLane::Codex, false)] {
+        let dir = tempfile::TempDir::new().unwrap();
+        let worker = lane_worker(lane, Path::new("/bin/sh"), &[], "", Duration::from_secs(1));
+        let command = build_command(&worker, dir.path(), &sign_in).unwrap();
+        let key = command
+            .get_envs()
+            .find(|(name, _)| *name == "ANTHROPIC_API_KEY");
+        assert_eq!(
+            key.and_then(|(_, value)| value),
+            signed_in.then_some(OsStr::new("invented-key")),
+            "{lane:?}"
+        );
+    }
+}
 
 fn shell(script: &str, payload: &str, timeout: Duration) -> anyhow::Result<Finished> {
     let args = ["-c".to_owned(), script.to_owned()];
@@ -18,6 +37,7 @@ fn shell(script: &str, payload: &str, timeout: Duration) -> anyhow::Result<Finis
         program: Path::new("/bin/sh"),
         args: &args,
         env: &[("ASK_TEST_MARK", "1")],
+        sign_in: false,
         payload,
         timeout,
     })

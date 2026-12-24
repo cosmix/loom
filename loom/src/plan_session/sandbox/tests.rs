@@ -97,6 +97,7 @@ fn authoring_settings_match_whole_json_snapshot() -> Result<()> {
             "enabled": true, "failIfUnavailable": true,
             "autoAllowBashIfSandboxed": false, "allowUnsandboxedCommands": false,
             "network": {"strictAllowlist": true},
+            "credentials": crate::process::sign_in::credential_denies(),
             "filesystem": expected_filesystem(&f.root, &f.home, &f.runtime, f.session.path()),
         },
         "permissions": expected_permissions(&f.root, &f.runtime, f.session.path()),

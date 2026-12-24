@@ -11,7 +11,7 @@ use anyhow::{bail, Result};
 use std::path::Path;
 
 use crate::claude::auth::{operator_auth_status, AuthProbe};
-use crate::process::AGENT_SESSION_ENV_NAMES;
+use crate::process::{sign_in::SIGN_IN_ENV_NAMES, AGENT_SESSION_ENV_NAMES};
 
 /// The refusal text for a probe pair, or `None` when the run may proceed. Only
 /// a stage-environment `NotLoggedIn` refuses; the operator probe says why.
@@ -22,15 +22,15 @@ pub(super) fn auth_problem(stage: &AuthProbe, operator: &AuthProbe) -> Option<St
     Some(match operator {
         AuthProbe::LoggedIn { .. } => format!(
             "claude is logged in for your shell but not under the environment stage sessions \
-             receive (HOME, PATH and {}), so stage sessions would start \"Not logged in\"",
-            AGENT_SESSION_ENV_NAMES.join(", ")
+             receive (HOME, PATH, {} and sign-in variables {}), so stage sessions would start \"Not logged in\"",
+            AGENT_SESSION_ENV_NAMES.join(", "), SIGN_IN_ENV_NAMES.join(", ")
         ),
         AuthProbe::NotLoggedIn => {
-            "claude is not logged in; run claude /login, then loom run again".to_string()
+            "claude is not logged in; run claude /login or set ANTHROPIC_API_KEY, then loom run again".to_string()
         }
         AuthProbe::Unknown(reason) => format!(
             "claude is not logged in under the environment stage sessions receive, and the \
-             check of your own shell's login was inconclusive ({reason}); run claude /login, \
+             check of your own shell's login was inconclusive ({reason}); run claude /login or set ANTHROPIC_API_KEY, \
              then loom run again"
         ),
     })
@@ -95,6 +95,7 @@ mod tests {
         let problem = auth_problem(&AuthProbe::NotLoggedIn, &logged_in()).unwrap();
         assert!(problem.contains("stage sessions"), "{problem}");
         assert!(problem.contains("USER"), "{problem}");
+        assert!(problem.contains("ANTHROPIC_API_KEY"), "{problem}");
         assert!(!problem.contains("claude /login"), "{problem}");
     }
 
@@ -103,6 +104,7 @@ mod tests {
         for operator in [AuthProbe::NotLoggedIn, unknown()] {
             let problem = auth_problem(&AuthProbe::NotLoggedIn, &operator).unwrap();
             assert!(problem.contains("claude /login"), "{problem}");
+            assert!(problem.contains("set ANTHROPIC_API_KEY"), "{problem}");
         }
     }
 

@@ -3,13 +3,16 @@
 //! Stage sessions run under the minimal environment of
 //! [`crate::process::agent_session_environment_from`], not the daemon's, so the
 //! probe that matters runs the CLI under that same environment
-//! ([`stage_auth_status`]). The CLI's JSON carries identity (`email`, `orgId`,
+//! ([`stage_auth_status`]), plus the sign-in variables such a session is given
+//! ([`session_sign_in`]). The CLI's JSON carries identity (`email`, `orgId`,
 //! `orgName`); nothing here reads, stores, or prints those fields.
 
+use crate::process::sign_in::{self, SignInEnv};
 use crate::process::{agent_session_environment_from, run_bounded, BoundedOutput};
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 /// Wall-clock bound on one `claude auth status` run.
@@ -52,9 +55,14 @@ pub fn parse_auth_status(stdout: &str, exit_success: bool) -> AuthProbe {
     }
 }
 
-/// Run `claude auth status --json`. `env` of `Some` replaces the environment
-/// with exactly those pairs; `None` inherits the caller's.
-fn run_auth_status(claude_path: &Path, env: Option<Vec<(OsString, OsString)>>) -> AuthProbe {
+/// Run `claude auth status --json` with `sign_in` added to the environment. `env`
+/// of `Some` replaces the environment with exactly those pairs first; `None`
+/// inherits the caller's.
+fn run_auth_status(
+    claude_path: &Path,
+    env: Option<Vec<(OsString, OsString)>>,
+    sign_in: &SignInEnv,
+) -> AuthProbe {
     let mut command = Command::new(claude_path);
     command
         .args(["auth", "status", "--json"])
@@ -62,6 +70,7 @@ fn run_auth_status(claude_path: &Path, env: Option<Vec<(OsString, OsString)>>) -
     if let Some(env) = env {
         command.env_clear().envs(env);
     }
+    sign_in.apply_to(&mut command);
     match run_bounded(&mut command, PROBE_TIMEOUT) {
         Ok(BoundedOutput::Completed(output)) => {
             let stdout = String::from_utf8_lossy(&output.stdout);
@@ -85,23 +94,93 @@ fn run_auth_status(claude_path: &Path, env: Option<Vec<(OsString, OsString)>>) -
 
 /// The login verdict under the environment stage sessions receive.
 pub fn stage_auth_status(claude_path: &Path) -> AuthProbe {
-    stage_auth_status_from(claude_path, std::env::vars_os())
+    stage_auth_status_from(
+        claude_path,
+        with_sign_in(std::env::vars_os(), &session_sign_in()),
+    )
 }
 
-/// [`stage_auth_status`] over an explicit environment source.
+/// `host` followed by the variables of `sign_in`. `main` takes them out of the
+/// process environment, so `host` alone reads as signed out for a key user.
+fn with_sign_in(
+    host: impl IntoIterator<Item = (OsString, OsString)>,
+    sign_in: &SignInEnv,
+) -> impl Iterator<Item = (OsString, OsString)> {
+    let sign_in = sign_in.pairs().into_iter();
+    host.into_iter()
+        .chain(sign_in.map(|(name, value)| (name.into(), value)))
+}
+
+/// [`stage_auth_status`] over an explicit environment source, which includes
+/// the sign-in variables.
 pub(crate) fn stage_auth_status_from<I, K, V>(claude_path: &Path, source: I) -> AuthProbe
 where
     I: IntoIterator<Item = (K, V)>,
     K: Into<OsString>,
     V: Into<OsString>,
 {
-    run_auth_status(claude_path, Some(agent_session_environment_from(source)))
+    let source: Vec<(OsString, OsString)> = source
+        .into_iter()
+        .map(|(name, value)| (name.into(), value.into()))
+        .collect();
+    let sign_in = SignInEnv::from_source(source.iter().cloned());
+    let env = agent_session_environment_from(source);
+    run_auth_status(claude_path, Some(env), &sign_in)
 }
 
-/// The login verdict under the operator's own environment, for telling a
-/// logged-out CLI apart from one that only the stage environment cannot see.
+/// The sign-in variables an unattended or loom-configured session gets.
+///
+/// A login that works without them wins: handing such a session the key would
+/// move it to API billing unasked. The login is probed at most once per process,
+/// and not at all when no variable is held.
+///
+/// The verdict, an inconclusive one included, lasts the whole process, so the
+/// settings and the environment of a session always agree. A long-lived daemon
+/// needs a new `loom run` after the login changes.
+pub fn session_sign_in() -> SignInEnv {
+    static SESSION: OnceLock<SignInEnv> = OnceLock::new();
+    SESSION
+        .get_or_init(|| session_sign_in_from(sign_in::current(), probe_without_sign_in))
+        .clone()
+}
+
+/// The login verdict under the stage environment without any sign-in variable.
+fn probe_without_sign_in() -> AuthProbe {
+    match super::find_claude_path() {
+        Ok(path) => run_auth_status(
+            &path,
+            Some(agent_session_environment_from(std::env::vars_os())),
+            &SignInEnv::default(),
+        ),
+        Err(_) => AuthProbe::Unknown("claude binary not found".to_string()),
+    }
+}
+
+/// [`session_sign_in`] for the variables `held`, with `probe` telling whether
+/// the CLI is logged in without them. An inconclusive probe keeps them, so a
+/// slow one cannot sign out a user who has only a key.
+fn session_sign_in_from(held: SignInEnv, probe: impl FnOnce() -> AuthProbe) -> SignInEnv {
+    if held.is_empty() {
+        return held;
+    }
+    match probe() {
+        AuthProbe::LoggedIn { .. } => SignInEnv::default(),
+        AuthProbe::NotLoggedIn => held,
+        AuthProbe::Unknown(reason) => {
+            tracing::warn!(
+                "cannot tell whether claude is logged in without the sign-in variables \
+                 ({reason}); sessions get them"
+            );
+            held
+        }
+    }
+}
+
+/// The login verdict under the operator's own environment, with the sign-in
+/// variables loom was started with. It tells a logged-out CLI apart from one
+/// that only the stage environment cannot see.
 pub fn operator_auth_status(claude_path: &Path) -> AuthProbe {
-    run_auth_status(claude_path, None)
+    run_auth_status(claude_path, None, &sign_in::current())
 }
 
 #[cfg(test)]
