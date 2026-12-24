@@ -25,7 +25,8 @@ const SESSION_RULES: &str = "\
 - Before writing, read `{KNOWLEDGE}INDEX.md` and the existing sections you would touch. Keep human-written entries. Correct a stale claim with `replace-section` and name the wrong claim in the replacement.
 - Every file except `mistakes.md` and `mistakes/*` states current truth only: no dated headings, no \"was\"/\"used to\" history, no change log. A lesson worth keeping goes into a mistakes topic; the current-state entry links to it instead of retelling it.
 - Tier routing: a finding of about 40 lines or fewer goes into its tier-1 file (architecture, entry-points, patterns, conventions, mistakes, stack, concerns). A larger one goes to `loom knowledge update <category>/<slug>`, plus `loom knowledge annotate <category>/<slug> --blurb \"<at most 80 chars>\"`, plus a 2-4 line summary and link in the tier-1 file.
-- Every claim cites `path:line` evidence that you or a subagent read. Record only durable facts: architecture, entry points, patterns, conventions, stack, real concerns. Leave out anything git history or a quick grep answers.";
+- Every claim cites `path:line` evidence that you or a subagent read. Record only durable facts: architecture, entry points, patterns, conventions, stack, real concerns. Leave out anything git history or a quick grep answers.
+- The sandbox blocks writes to `.loom/`, `.git/hooks/`, `.worktrees/` and `.claude/`; do not try to write there.";
 
 const PROCEDURE: &str = "\
 ## Procedure
@@ -99,9 +100,8 @@ fn completion_instruction(marker: &Path) -> String {
         "AUTONOMOUS RUN: this Claude session was launched by `loom knowledge bootstrap`; no human will end it for you. \
          When the knowledge base is FULLY written (after every subagent has finished) and `loom knowledge check` shows \
          no new structural issue you caused, your FINAL action MUST be to run exactly this shell command and nothing \
-         after it: {}. Do not run it earlier. That path is inside the repo's gitignored `.loom/work/` because the \
-         agent sandbox mounts /tmp read-only; creating this one marker is the sanctioned exception to the rule against \
-         writing under `.loom/work/` directly. Once that file exists the driver closes this session.",
+         after it: {}. Do not run it earlier. That path is in this session's scratch directory, which the sandbox \
+         lets you write. Once that file exists the driver closes this session.",
         crate::pressure::instruction::marker_command(marker)
     )
 }

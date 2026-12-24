@@ -1,3 +1,4 @@
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -6,18 +7,21 @@ use clap::Parser;
 use tempfile::TempDir;
 
 use super::clusters::Cluster;
+use super::confine::Confinement;
 use super::graph::require_snapshot;
 use super::prompt::{self, PlanSummary};
 use super::receipt::{ClusterStatus, RefreshPlan};
 use super::{
-    acquire_run_lock, ensure_loom_ignored, resolve_model_effort, scaffold, tier1_gaps, work_set,
-    WorkItem,
+    acquire_run_lock, ensure_loom_ignored, resolve_model_effort, run_confined, scaffold,
+    tier1_gaps, work_set, Session, WorkItem, BOOTSTRAP_DIR,
 };
 use crate::cli::BootstrapArgs;
 use crate::context::refresh::{SnapshotAction, SnapshotOutcome, SourceGraphCounters};
+use crate::context::store::ContextStore;
 use crate::fs::docs_root::DocsRoot;
 use crate::fs::knowledge::templates::default_content;
 use crate::fs::knowledge::{KnowledgeDir, KnowledgeFile, KnowledgeTarget};
+use crate::orchestrator::terminal::launch::{session_settings_path, OperatorCapsule};
 use crate::user_config::parse_document;
 
 fn cluster(id: &str, files: usize) -> Cluster {
@@ -334,4 +338,139 @@ fn resolve_model_effort_prefers_explicit_flags_over_the_config() {
         resolve_model_effort(&args, &user),
         ("sonnet".to_string(), "high".to_string())
     );
+}
+
+/// A capsule whose files exist, over `/bin/sh` flags that end at once.
+fn fake_capsule(repo: &Path, env: &[(&str, &str)]) -> OperatorCapsule {
+    let session_id = "knowledge-test".to_string();
+    let settings = session_settings_path(&repo.join(".loom/work"), &session_id);
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    std::fs::write(&settings, "{}").unwrap();
+    let scratch_dir = repo.join("scratch");
+    std::fs::create_dir(&scratch_dir).unwrap();
+    OperatorCapsule {
+        session_id,
+        settings_path: settings.display().to_string(),
+        scratch_dir,
+        args: ["-c", "exit 0", "--settings"].map(str::to_string).to_vec(),
+        env: env
+            .iter()
+            .map(|(name, value)| (name.into(), value.into()))
+            .collect(),
+    }
+}
+
+#[test]
+fn the_marker_is_in_the_scratch_directory_and_the_prompt_names_it() {
+    let temp = TempDir::new().unwrap();
+    let confined = Confinement::new(temp.path(), fake_capsule(temp.path(), &[]));
+    let marker = confined.marker();
+    assert_eq!(marker, temp.path().join("scratch/bootstrap.done"));
+
+    let text = prompt::system_prompt(&marker, &DocsRoot::default());
+    let command = crate::pressure::instruction::marker_command(&marker);
+    assert!(text.contains(&command), "{text}");
+    assert!(!text.contains("inside the repo's gitignored"), "{text}");
+    assert!(text.contains("blocks writes to `.loom/`"), "{text}");
+}
+
+#[test]
+fn the_dry_run_command_holds_no_secret_value_and_keeps_the_files() {
+    let temp = TempDir::new().unwrap();
+    let env = [
+        ("HOME", "/home/user"),
+        ("GITHUB_TOKEN", "canary-token"),
+        ("LOOM_CLAUDE_API_KEY", "canary-key"),
+        ("HTTPS_PROXY", "http://user:canary-pw@proxy.example"),
+        ("AWS_REGION", "eu-west-1"),
+        ("LOOM_OPERATOR_CAPSULE", "/repo/capsules/k.settings.json"),
+    ];
+    let capsule = fake_capsule(temp.path(), &env);
+    let settings = capsule.settings_path.clone();
+    let confined = Confinement::new(temp.path(), capsule);
+    let text = confined.dry_run(Path::new("/bin/claude"), &["--model".to_string()]);
+
+    assert!(!text.contains("canary"), "{text}");
+    let root = shell_escape::escape(temp.path().display().to_string().into());
+    assert!(
+        text.starts_with(&format!(
+            "capsule: {settings}\ncd {root} && env -i HOME=/home/user "
+        )),
+        "{text}"
+    );
+    assert!(text.contains("GITHUB_TOKEN=\"$GITHUB_TOKEN\""), "{text}");
+    assert!(
+        text.contains("LOOM_CLAUDE_API_KEY=\"${LOOM_CLAUDE_API_KEY:-$ANTHROPIC_API_KEY}\""),
+        "{text}"
+    );
+    assert!(text.contains("AWS_REGION=eu-west-1"), "{text}");
+    let capsule_path = "LOOM_OPERATOR_CAPSULE=/repo/capsules/k.settings.json";
+    assert!(text.contains(capsule_path), "{text}");
+    assert!(
+        text.ends_with("/bin/claude -c 'exit 0' --settings --model"),
+        "{text}"
+    );
+    assert!(Path::new(&settings).exists());
+    assert!(temp.path().join("scratch").exists());
+}
+
+fn session<'a>(
+    repo_root: &'a Path,
+    docs_root: &'a DocsRoot,
+    knowledge_root: &'a Path,
+    store: &'a ContextStore,
+) -> Session<'a> {
+    Session {
+        repo_root,
+        docs_root,
+        knowledge_root,
+        store,
+        source_revision: "abc123",
+        coverage: "coverage: test",
+    }
+}
+
+#[test]
+fn a_refused_capsule_leaves_no_brief_and_starts_nothing() {
+    let repo = git_repo(None);
+    let root = repo.path();
+    scaffold(root).unwrap();
+    let (knowledge_root, store) = crate::context::retrieve::resolve_roots(root).unwrap();
+    let docs_root = DocsRoot::default();
+    let session = session(root, &docs_root, &knowledge_root, &store);
+    // A stand-in `claude` that would leave a file behind if it were started.
+    let claude = root.join("claude");
+    std::fs::write(&claude, "#!/bin/sh\ntouch started\n").unwrap();
+    std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let args = bootstrap_args(None, None);
+    let refused = Err(anyhow::anyhow!("no capsule"));
+    let error = run_confined(&session, &[], &args, "brief", &claude, refused).unwrap_err();
+
+    assert_eq!(error.to_string(), "no capsule");
+    assert!(!root.join(BOOTSTRAP_DIR).exists());
+    assert!(!root.join("started").exists());
+}
+
+#[test]
+fn a_session_that_ends_without_its_marker_leaves_no_capsule_and_no_receipt() {
+    let repo = git_repo(None);
+    let root = repo.path();
+    let capsule = fake_capsule(root, &[("PATH", "/usr/bin:/bin")]);
+    let settings = capsule.settings_path.clone();
+    let knowledge = scaffold(root).unwrap();
+    let (knowledge_root, store) = crate::context::retrieve::resolve_roots(root).unwrap();
+    let docs_root = DocsRoot::default();
+    let session = session(root, &docs_root, &knowledge_root, &store);
+
+    let confined = Ok(Confinement::new(root, capsule));
+    let args = bootstrap_args(Some("sonnet"), Some("low"));
+    let shell = Path::new("/bin/sh");
+    run_confined(&session, &[], &args, "brief", shell, confined).unwrap();
+
+    assert!(!Path::new(&settings).exists());
+    assert!(!root.join("scratch").exists());
+    assert!(!knowledge.root().join(super::RECEIPT_FILENAME).exists());
+    let left = std::fs::read_dir(root.join(BOOTSTRAP_DIR)).unwrap().count();
+    assert_eq!(left, 0);
 }

@@ -169,3 +169,18 @@ fn nothing_held_runs_no_probe() {
     let session = session_sign_in_from(SignInEnv::default(), || panic!("must not probe"));
     assert!(session.is_empty());
 }
+
+#[test]
+fn the_probe_looks_for_the_login_in_the_moved_config_directory() {
+    let source = [
+        ("HOME", "/home/user"),
+        ("ANTHROPIC_API_KEY", "invented-key"),
+    ]
+    .map(|(name, value)| (OsString::from(name), OsString::from(value)));
+    let moved = probe_environment(source.clone(), Some(Path::new("/moved")));
+    assert!(moved.contains(&("CLAUDE_CONFIG_DIR".into(), "/moved".into())));
+    assert!(!moved.iter().any(|(name, _)| name == "ANTHROPIC_API_KEY"));
+
+    let default = probe_environment(source, None);
+    assert!(!default.iter().any(|(name, _)| name == "CLAUDE_CONFIG_DIR"));
+}

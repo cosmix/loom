@@ -45,7 +45,8 @@ pub(crate) use pid_guard::{
 pub use pid_tracking::{cleanup_stage_files, read_pid_entry, wrapper_script_path};
 pub(crate) use pid_wait::await_session_pid;
 pub(crate) use prepare::{
-    prepare_session_launch, record_daemon_binary, run_host_facts, session_scratch_dir,
+    prepare_operator_capsule, prepare_session_launch, record_daemon_binary, run_host_facts,
+    session_scratch_dir, OperatorCapsule,
 };
 pub use session_log::stderr_log_path;
 // Called from `orchestrator::core::judge_close` on judge close.

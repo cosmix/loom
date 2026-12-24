@@ -8,6 +8,7 @@
 //! clusters that changed since.
 
 mod clusters;
+mod confine;
 mod graph;
 mod prompt;
 mod receipt;
@@ -21,14 +22,13 @@ mod tests_clusters;
 #[path = "tests_receipt.rs"]
 mod tests_receipt;
 
-use std::borrow::Cow;
 use std::path::Path;
 use std::process::ExitStatus;
 
 use anyhow::{bail, Context, Result};
 use colored::Colorize;
 
-use crate::claude::{remove_if_exists, ClaudeOutcome, ExitAction, AGENT_TEAMS_ENV};
+use crate::claude::{remove_if_exists, ClaudeOutcome, ExitAction};
 use crate::cli::BootstrapArgs;
 use crate::context::graph_store::ResolvedGraph;
 use crate::context::store::ContextStore;
@@ -37,6 +37,7 @@ use crate::fs::knowledge::{templates, KnowledgeDir, KnowledgeFile};
 use crate::models::stage::StageType;
 use crate::user_config::UserConfig;
 use clusters::Cluster;
+use confine::Confinement;
 use prompt::PlanSummary;
 use receipt::{ClusterStatus, Receipt, RefreshPlan, RECEIPT_FILENAME};
 use repo::{
@@ -199,44 +200,51 @@ fn current_message(receipt: Option<&Receipt>) -> String {
     }
 }
 
-/// Write the brief, then print the command (`--dry-run`) or run the session.
+/// Find `claude`, confine it, then print the command (`--dry-run`) or run the
+/// session.
 fn launch(
     session: &Session<'_>,
     clusters: &[Cluster],
     args: &BootstrapArgs,
     brief_text: &str,
 ) -> Result<()> {
+    let claude_path = crate::claude::find_claude_path()
+        .context("claude not found; install Claude Code or use --structural-only")?;
+    let confined = Confinement::prepare(session.repo_root);
+    run_confined(session, clusters, args, brief_text, &claude_path, confined)
+}
+
+/// Write the brief and hand it to the confined session. A refused capsule
+/// returns before anything is written.
+fn run_confined(
+    session: &Session<'_>,
+    clusters: &[Cluster],
+    args: &BootstrapArgs,
+    brief_text: &str,
+    claude_path: &Path,
+    confined: Result<Confinement>,
+) -> Result<()> {
+    let confined = confined?;
     let dir = session.repo_root.join(BOOTSTRAP_DIR);
-    let pid = std::process::id();
-    let brief = dir.join(format!("brief-{pid}.md"));
-    let marker = dir.join(format!("claude-{pid}.done"));
+    let brief = dir.join(format!("brief-{}.md", std::process::id()));
     std::fs::create_dir_all(&dir).with_context(|| format!("failed to create {}", dir.display()))?;
     std::fs::write(&brief, brief_text)
         .with_context(|| format!("failed to write brief {}", brief.display()))?;
 
     let (model, effort) = resolve_model_effort(args, &UserConfig::load());
+    let marker = confined.marker();
     let argv = prompt::claude_args(&brief, &marker, &model, &effort, session.docs_root);
     if args.dry_run {
         println!("brief: {}", brief.display());
-        println!("{AGENT_TEAMS_ENV}=1 claude {}", shell_quote_argv(&argv));
+        println!("{}", confined.dry_run(claude_path, &argv));
         return Ok(());
     }
 
-    let outcome = spawn_session(session.repo_root, &argv, &marker);
+    let outcome = confined.run(claude_path, session.repo_root, &argv);
     remove_brief(&brief);
     let outcome = outcome?;
     finalize(session);
     conclude(outcome, session, clusters, &model, &effort)
-}
-
-/// `argv` shell-quoted and space-joined, so the multi-line
-/// `--append-system-prompt` value and the positional prompt can be pasted
-/// into a shell as one command.
-fn shell_quote_argv(argv: &[String]) -> String {
-    argv.iter()
-        .map(|arg| shell_escape::escape(Cow::from(arg.as_str())))
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// The `--model`/`--effort` flags, else the knowledge stage defaults from
@@ -251,12 +259,6 @@ fn resolve_model_effort(args: &BootstrapArgs, user: &UserConfig) -> (String, Str
             .to_string()
     });
     (model, effort)
-}
-
-fn spawn_session(repo_root: &Path, argv: &[String], marker: &Path) -> Result<ClaudeOutcome> {
-    let claude_path = crate::claude::find_claude_path()
-        .context("claude not found; install Claude Code or use --structural-only")?;
-    crate::claude::run_foreground(&claude_path, repo_root, argv, marker)
 }
 
 /// Best-effort: the brief is scratch under the gitignored
