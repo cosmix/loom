@@ -14,6 +14,10 @@
 //! and names no module of its own names the item's module instead: the files
 //! of the spec with the item dropped that define the item.
 //!
+//! A path that reaches a library through a crate name is answered by
+//! [`super::crate_exports`] alone: it binds what the crate exposes there or
+//! stays unbound.
+//!
 //! A name looked up in a module's files that none of them defines may be
 //! re-exported: one of those files binds it with an import of its own (Python
 //! `from .pricing import total as compute_total` in a package `__init__.py`),
@@ -28,11 +32,20 @@ use crate::context::extract::dialect::dialect_for_path;
 use crate::context::graph_store::FileEntry;
 use crate::context::source_graph::{EdgeProvenance, ImportBinding, SourceEdgeKind};
 
+use super::crate_exports::{exposed, glob_exposed};
 use super::rules::{Outcome, Site};
 use super::symbols::declared_in;
 
+#[path = "bindings_crates.rs"]
+mod crates;
+#[path = "bindings_modules.rs"]
+mod modules;
+
+use crates::{declares, found_or_refused, library_ids, unbound_path};
+use modules::{names_module, submodule_call};
+
 /// How many re-exports one lookup follows. A longer chain is a cycle or a gap.
-const MAX_REEXPORT_HOPS: usize = 4;
+pub(super) const MAX_REEXPORT_HOPS: usize = 4;
 
 /// The family whose `References` edges are prototypes: the C and C++
 /// extractors emit one for every function declared without a body.
@@ -65,6 +78,9 @@ pub(super) enum Step {
 pub(super) fn member_call(site: &Site, receiver: &str, keys: &mut BTreeSet<String>) -> Outcome {
     let member = site.edge.symbol.as_str();
     if let Some(binding) = bound_as(site, receiver) {
+        if let Some(ids) = library_ids(site, binding, &[member], keys) {
+            return site.decide(ids, EdgeProvenance::Import);
+        }
         // Nothing found, or an external module, stays a gap: the receiver
         // said where the callee lives.
         let files = module_files(site, binding, site.file, keys);
@@ -80,7 +96,8 @@ pub(super) fn member_call(site: &Site, receiver: &str, keys: &mut BTreeSet<Strin
 /// name: the rest of the spelling is looked up in the files the import names.
 /// An import of a module outside the graph refuses (`use std::io::Error;`
 /// makes `Error::new()` a call into `std`); `Next` when no import binds the
-/// segment or its files do not define the rest.
+/// segment or its files do not define the rest. A spelling that reaches a
+/// library through a crate name is decided here, as [`unbound_path`] says.
 pub(super) fn qualified_import(
     site: &Site,
     segments: &[&str],
@@ -90,13 +107,18 @@ pub(super) fn qualified_import(
         return Step::Next;
     };
     let Some(binding) = bound_as(site, first) else {
-        return Step::Next;
+        return unbound_path(site, segments, keys);
     };
+    if let Some(ids) = library_ids(site, binding, rest, keys) {
+        return found_or_refused(site, ids);
+    }
     let files = match bound_files(site, binding, keys) {
         Ok(files) => files,
         Err(step) => return step,
     };
-    inside(site, binding, &files, &rest.join("::"), keys).map_or(Step::Next, Step::Decided)
+    inside(site, binding, &files, &rest.join("::"), keys)
+        .or_else(|| submodule_call(site, binding, rest, keys))
+        .map_or(Step::Next, Step::Decided)
 }
 
 /// Rule 4 for a bare name an import binds: the imported name (`parse` for
@@ -105,6 +127,9 @@ pub(super) fn named_import(site: &Site, name: &str, keys: &mut BTreeSet<String>)
     let Some(binding) = bound_as(site, name) else {
         return Step::Next;
     };
+    if let Some(ids) = library_ids(site, binding, &[], keys) {
+        return found_or_refused(site, ids);
+    }
     let files = match bound_files(site, binding, keys) {
         Ok(files) => files,
         Err(step) => return step,
@@ -126,6 +151,11 @@ pub(super) fn globs(site: &Site, name: &str, keys: &mut BTreeSet<String>) -> Ste
     let mut placed = Vec::new();
     let mut refused = false;
     for binding in site.entry.imports.iter().filter(|binding| binding.glob) {
+        if let Some(ids) = glob_exposed(site.indexes, &binding.path, site.file, &[name], keys) {
+            refused |= !declares(site, name, keys);
+            hits.extend(site.bare_reachable(ids, keys));
+            continue;
+        }
         let files = module_files(site, binding, site.file, keys);
         if files.is_empty() {
             // Only an unplaceable Rust anchor is exempt from refusing.
@@ -159,6 +189,11 @@ fn glob_member(
     let spelling = format!("{receiver}::{member}");
     let mut hits = BTreeSet::new();
     for binding in site.entry.imports.iter().filter(|binding| binding.glob) {
+        let below = [receiver, member];
+        if let Some(ids) = glob_exposed(site.indexes, &binding.path, site.file, &below, keys) {
+            hits.extend(ids);
+            continue;
+        }
         let files = module_files(site, binding, site.file, keys);
         let symbols = site.symbols();
         hits.extend(symbols.definitions_in_files(site.family(), &spelling, &files, keys));
@@ -236,21 +271,6 @@ fn inside(
     (!ids.is_empty()).then(|| site.decide(ids, EdgeProvenance::Import))
 }
 
-/// Whether a binding of `item` that resolved to `files` names module `item`
-/// itself: a Rust binding whose every file is `item.rs` or `item/mod.rs`.
-fn names_module(site: &Site, item: &str, files: &[String]) -> bool {
-    site.family() == MODULE_IMPORT_FAMILY && files.iter().all(|file| module_of(file) == Some(item))
-}
-
-/// The module a Rust file is: `b` for `a/b.rs` and for `a/b/mod.rs`.
-fn module_of(file: &str) -> Option<&str> {
-    let (dir, name) = file.rsplit_once('/').unwrap_or(("", file));
-    match name {
-        "mod.rs" => dir.rsplit('/').next(),
-        _ => name.strip_suffix(".rs"),
-    }
-}
-
 /// Definitions of `name` in `files`. When none of them defines it, the
 /// non-glob imports those files bind or re-export `name` with are followed, up
 /// to `hops` deep: what such an import names, in the files it names from the
@@ -275,6 +295,10 @@ fn exported(
         };
         let reexports = entry.imports.iter();
         for binding in reexports.filter(|binding| exports(binding, name)) {
+            if let Some(ids) = exposed(site.indexes, &binding.path, file, &[], keys) {
+                found.extend(ids);
+                continue;
+            }
             let next = module_files(site, binding, file, keys);
             let target = binding.name.as_deref().unwrap_or(name);
             found.extend(exported(site, &next, target, hops - 1, keys));

@@ -338,3 +338,116 @@ fn a_scratch_extraction_lists_only_the_working_directory_literally() {
     assert!(whole.graph.files.contains_key("other/c.rs"));
     assert!(whole.graph.files.contains_key("pkg1/b.rs"));
 }
+
+/// Commit a package whose binary calls its library by the package name.
+fn commit_package_with_a_binary(root: &Path) {
+    fs::create_dir_all(root.join("src")).unwrap();
+    for (file, text) in [
+        ("Cargo.toml", "[package]\nname = \"demo\"\n"),
+        ("src/lib.rs", "pub fn run() {}\n"),
+        (
+            "src/main.rs",
+            "use demo::run;\n\nfn main() {\n    run();\n}\n",
+        ),
+    ] {
+        fs::write(root.join(file), text).unwrap();
+        git_ok(root, &["add", file]);
+    }
+    git_ok(root, &["commit", "-m", "package"]);
+}
+
+fn assert_main_calls_run(graph: &ResolvedGraph) {
+    let main = function_named(graph, "src/main.rs", "main");
+    let run = function_named(graph, "src/lib.rs", "run");
+    assert!(
+        graph.edges().any(|edge| edge.kind == SourceEdgeKind::Calls
+            && edge.from == main.id
+            && edge.to == run.id),
+        "no resolved call edge from {} to {}",
+        main.id,
+        run.id
+    );
+}
+
+#[test]
+fn a_call_through_the_package_name_is_bound_over_a_published_base() {
+    let temp = repo_with_published_base();
+    let root = temp.path();
+    commit_package_with_a_binary(root);
+    publish_head_base(root);
+
+    let built = build_for_worktree(root).unwrap();
+
+    assert_eq!(built.degraded, None);
+    assert_main_calls_run(&built.graph);
+}
+
+#[test]
+fn a_call_through_the_package_name_is_bound_without_a_base() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+    TestRepo::builder()
+        .identity("t", "t@t.com")
+        .seed("base.rs", "pub fn helper() {}\n", "seed")
+        .init_in(root);
+    commit_package_with_a_binary(root);
+
+    let built = build_for_worktree(root).unwrap();
+
+    assert!(built.degraded.is_some(), "no base layer is published");
+    assert_main_calls_run(&built.graph);
+}
+
+/// Publish a base and its view for a package whose tool calls the library by
+/// the package name, apply `change`, and compare the relink with a cold build.
+fn assert_relink_equals_cold(manifests: &[(&str, &str)], change: impl FnOnce(&Path)) {
+    let temp = repo_with_published_base();
+    let root = temp.path();
+    let sources = [
+        ("src/lib.rs", "pub fn run() {}\n"),
+        (
+            "tools/gen.rs",
+            "use demo::run;\n\nfn main() {\n    run();\n}\n",
+        ),
+    ];
+    for (file, text) in manifests.iter().chain(&sources) {
+        let path = root.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+        git_ok(root, &["add", file]);
+    }
+    git_ok(root, &["commit", "-m", "package"]);
+    publish_head_base(root);
+    let view_dir = materialize_head_view(root);
+    change(root);
+
+    let relinked = build_for_worktree(root).unwrap();
+    fs::remove_dir_all(&view_dir).unwrap();
+    let cold = build_for_worktree(root).unwrap();
+
+    assert_eq!(relinked, cold);
+}
+
+const DEMO: (&str, &str) = ("Cargo.toml", "[package]\nname = \"demo\"\n");
+const EMPTY: (&str, &str) = ("tools/Cargo.toml", "[workspace]\n");
+
+#[test]
+fn adding_a_manifest_without_bindings_relinks_like_a_cold_build() {
+    assert_relink_equals_cold(&[DEMO], |root| {
+        fs::write(root.join(EMPTY.0), EMPTY.1).unwrap();
+    });
+}
+
+#[test]
+fn removing_a_manifest_without_bindings_relinks_like_a_cold_build() {
+    assert_relink_equals_cold(&[DEMO, EMPTY], |root| {
+        fs::remove_file(root.join(EMPTY.0)).unwrap();
+    });
+}
+
+#[test]
+fn editing_a_manifest_relinks_rust_edges_like_a_cold_build() {
+    assert_relink_equals_cold(&[DEMO], |root| {
+        fs::write(root.join("Cargo.toml"), "[package]\nname = \"other\"\n").unwrap();
+    });
+}

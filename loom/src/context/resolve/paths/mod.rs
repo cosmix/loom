@@ -25,10 +25,13 @@ mod csharp;
 mod ecmascript;
 mod go;
 mod jvm;
+mod packages;
 mod php;
 mod python;
 mod ruby;
 mod rust;
+
+pub(super) use rust::written_path;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -72,12 +75,15 @@ pub(super) struct PathIndex {
     namespaces: BTreeMap<(String, String), BTreeSet<String>>,
     /// File id -> namespaces it declares.
     declared: BTreeMap<String, BTreeSet<String>>,
+    /// The crate names the Cargo manifests declare.
+    packages: packages::Packages,
 }
 
 impl PathIndex {
     pub(super) fn build(graph: &ResolvedGraph) -> Self {
         let mut index = PathIndex::default();
         for (path, entry) in &graph.files {
+            index.packages.add(path, entry);
             for node in &entry.nodes {
                 match node.kind {
                     SourceNodeKind::File => index.add_file(&node.id),

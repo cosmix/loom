@@ -38,6 +38,7 @@ use crate::context::source_graph::{
 };
 use dialect::{dialect_for_path, DialectSpec};
 
+mod cargo_manifest;
 pub mod dialect;
 pub mod lexical;
 
@@ -72,6 +73,7 @@ pub mod typescript;
 mod treesitter;
 
 #[cfg(feature = "source-graph")]
+pub(crate) use cargo_manifest::{is_cargo_manifest, WORKSPACE_ENTRY};
 pub use treesitter::{run_query, QueryHarness};
 
 /// Identity of an extractor build.
@@ -117,8 +119,8 @@ pub struct FileExtraction {
     pub nodes: Vec<SourceNode>,
     pub edges: Vec<SourceEdge>,
     pub coverage: FileCoverage,
-    /// Import bindings the file declares; empty for every file-level
-    /// extraction.
+    /// Import bindings the file declares. A file-level extraction has none,
+    /// except a `Cargo.toml`, whose bindings are the crate names it declares.
     pub imports: Vec<ImportBinding>,
 }
 

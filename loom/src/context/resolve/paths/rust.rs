@@ -1,6 +1,6 @@
 //! Rust module paths.
 //!
-//! Three rules, in order. A path that says where it starts from — `crate::`,
+//! Three rules. A path that says where it starts from — `crate::`,
 //! `self::`, `super::` — is **anchored**: it is joined onto a crate root or onto
 //! the module the citing file belongs to, and only files under that anchor can
 //! match. When the anchor cannot be established, the path stays unresolved.
@@ -12,8 +12,10 @@
 //! `de.rs` of this project, and in a workspace `use log::info;` in one crate is
 //! never another crate's `log.rs`.
 //!
-//! Package names from Cargo manifests are not indexed, so an integration test's
-//! own-package imports cannot be distinguished from external imports.
+//! A path that no local module answers may start with a crate name a Cargo
+//! manifest proves: the citing package's own library or one of its local
+//! dependencies (see [`super::packages`]). It is then read from that library's
+//! directory, and names the library file when nothing below it matches.
 //!
 //! Anchoring is what separates two files of the same name: `crate::codex` is
 //! `<crate root>/codex.rs` and never the `codex.rs` sitting four directories
@@ -24,7 +26,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{directory_of, join, last_segment, prefixes, PathIndex};
+use super::{directory_of, family_of, join, last_segment, prefixes, PathIndex};
 
 const FAMILY: &str = "rust";
 
@@ -47,7 +49,11 @@ pub(super) fn module_files(paths: &PathIndex, spec: &str, from: &str) -> Vec<Str
     let written = written_path(spec);
     let (root, rest) = written.split_once("::").unwrap_or((written, ""));
     if !ANCHORS.contains(&root) {
-        return unanchored(paths, &to_path(written), from);
+        let local = unanchored(paths, &to_path(written), from);
+        if local.is_empty() {
+            return in_library(paths, written, from);
+        }
+        return local;
     }
     anchored(paths, root, &to_path(rest), from)
 }
@@ -55,7 +61,7 @@ pub(super) fn module_files(paths: &PathIndex, spec: &str, from: &str) -> Vec<Str
 /// The path part of an import as written: everything before a brace group, a
 /// glob, or an `as` clause, none of which name a file. A `use` path can arrive
 /// wrapped across lines, so whitespace ends the path too.
-fn written_path(spec: &str) -> &str {
+pub(in crate::context::resolve) fn written_path(spec: &str) -> &str {
     let end = spec
         .find(['{', '*', ' ', '\t', '\n', '\r'])
         .unwrap_or(spec.len());
@@ -101,6 +107,74 @@ fn unanchored(paths: &PathIndex, relative: &str, from: &str) -> Vec<String> {
     matched.sort();
     matched.dedup();
     matched
+}
+
+/// Candidates for a path starting with a crate name: the rest of the path below
+/// that library's directory, else the library file itself.
+fn in_library(paths: &PathIndex, written: &str, from: &str) -> Vec<String> {
+    let Some((library, rest)) = library_of(paths, written, from) else {
+        return Vec::new();
+    };
+    let below = under(paths, directory_of(library), &to_path(rest));
+    if below.is_empty() {
+        return paths.first_exact(FAMILY, &[library.to_string()]);
+    }
+    below
+}
+
+/// The library file the first segment of `written` names, and the rest of the
+/// path. A module `from` declares itself hides the crate of that name, unless
+/// the path starts with `::`.
+fn library_of<'a, 'b>(
+    paths: &'a PathIndex,
+    written: &'b str,
+    from: &str,
+) -> Option<(&'a str, &'b str)> {
+    let external = written.strip_prefix("::");
+    let path = external.unwrap_or(written);
+    let (name, rest) = path.split_once("::").unwrap_or((path, ""));
+    if external.is_none() && paths.packages.declares_module(from, name) {
+        return None;
+    }
+    let library = paths.packages.library_file(from, name, &paths.files)?;
+    Some((library, rest))
+}
+
+impl PathIndex {
+    /// The library file the crate name `name` means in `from`.
+    pub(in crate::context::resolve) fn crate_library(
+        &self,
+        from: &str,
+        name: &str,
+    ) -> Option<&str> {
+        library_of(self, name, from).map(|(library, _)| library)
+    }
+
+    /// The first of `candidates` that is a Rust file of the graph.
+    pub(in crate::context::resolve) fn first_rust_file(
+        &self,
+        candidates: &[String],
+    ) -> Option<String> {
+        self.first_exact(FAMILY, candidates).pop()
+    }
+
+    /// The library file and the rest of the path, for a Rust path that no local
+    /// module answers and that starts with a crate name.
+    pub(in crate::context::resolve) fn through_library<'b>(
+        &self,
+        spec: &'b str,
+        from: &str,
+    ) -> Option<(&str, &'b str)> {
+        let written = written_path(spec.trim());
+        let root = written.split("::").next().unwrap_or(written);
+        if family_of(from) != Some(FAMILY)
+            || ANCHORS.contains(&root)
+            || !unanchored(self, &to_path(written), from).is_empty()
+        {
+            return None;
+        }
+        library_of(self, written, from)
+    }
 }
 
 /// The crate-root directory `file` belongs to: the deepest one holding it.
