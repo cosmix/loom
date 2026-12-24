@@ -6,7 +6,9 @@ Implements: none
 
 The knowledge base lists several hundred open concerns in 47 topics. Ten explorers sorted them, set reviewer nits and accepted limits aside unchecked, and checked the consequential ones against the tree at 7cea5b034. This plan fixes ten that were confirmed there, then removes them from the knowledge base, together with the entries that turned out to be fixed or wrong already.
 
-Five stages run side by side and depend on nothing. Integration-verify and knowledge-distill follow. Depth 1, width 5: `loom run -p 5`. No skeleton stage is needed: no two stages share a file, a type or a registration line.
+It also makes signing in with an API key work everywhere, which the operator requires: see "API key sign-in".
+
+Five stages run side by side and depend on nothing. `confined-launch` follows `api-key-sign-in`, then integration-verify and knowledge-distill. Depth 2, width 5: `loom run -p 5`. No skeleton stage is needed: no two stages that run side by side share a file, a type or a registration line.
 
 ## The ten concerns
 
@@ -23,6 +25,17 @@ Ranked by how often an ordinary user of loom meets them and what each one costs.
 9. **Returned planner text is lost** when the tab drops while it reopens. Unit `returned-input`.
 10. **Swift Testing suites read as zero tests**, so their stages fail. Unit `swift-totals`.
 
+## API key sign-in
+
+An API key in the environment is a supported way to sign in, and nothing in loom may break under it. Today `loom run` refuses to start and the planner is read-only for someone who has only a key, because loom filters the key out of every session and of its own login check. Stage `api-key-sign-in` fixes that, and bootstrap keeps working with every sign-in mode it works with now.
+
+Measured on Claude Code 2.1.357 and tmux 3.6 with invented keys:
+
+- `claude auth status` reports a login for `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN`.
+- An interactive session that finds a new `ANTHROPIC_API_KEY` stops and asks whether to use it, with No selected. The same key supplied through `apiKeyHelper` raises no question and is sent.
+- With a `sandbox.credentials.envVars` deny, an agent's command sees an empty variable; without it, the value.
+- A tmux pane keeps a variable after the server forgets it.
+
 ## Real, and left out
 
 - **Session-writable Cargo cache.** The knowledge base records it as an accepted risk with measured reasons. It is the most serious item left, and reopening it is the operator's decision.
@@ -33,7 +46,11 @@ Ranked by how often an ordinary user of loom meets them and what each one costs.
 
 ## Decisions to review
 
-- Bootstrap refuses a host that cannot supply a capsule, and like every daemon session it no longer sees `ANTHROPIC_API_KEY`, proxy variables or MCP servers. Someone who signs in with an API key alone cannot run it any more, except with `--structural-only`.
+- Bootstrap refuses a host that cannot supply a capsule, except with `--structural-only`, and it no longer loads the operator's MCP servers.
+- Someone with both a working login and a key keeps running stages and the planner on the login, as today. The key is used only when there is no login, so nobody is moved to API billing unasked. `loom pressure` and `loom ask` pass both on, as today.
+- With the sandbox switched off, an agent's commands can read the key, as in any Claude Code session started with one.
+- Bedrock, Vertex and Foundry sign-in through environment variables does not reach stage sessions today and still does not; bootstrap keeps it.
+- The daemon keeps the key it started with: a new key needs a daemon restart.
 - The merge notice comes after a fixed ten minutes, with no setting.
 - loom still never touches uncommitted work: merging around non-overlapping edits is not part of this plan.
 - While the login is expired, Claude counts as having unknown quota for unit placement, as it does today.
@@ -50,11 +67,13 @@ Ranked by how often an ordinary user of loom meets them and what each one costs.
 
 ```mermaid
 graph LR
+    api-key-sign-in --> confined-launch
+    api-key-sign-in --> integration-verify
     operator-visibility --> integration-verify
     reachable-origins --> integration-verify
     owner-disputes --> integration-verify
-    confined-launch --> integration-verify
     review-and-input --> integration-verify
+    confined-launch --> integration-verify
     integration-verify --> knowledge-distill
 ```
 
@@ -62,7 +81,18 @@ graph LR
 
 No knowledge-bootstrap stage: the knowledge base already describes this tree and its check passes with no issue.
 
-### 1. operator-visibility
+### 1. api-key-sign-in
+
+Makes every part of loom that starts Claude work for someone who signs in with an API key, and keeps the key away from builds, tests and the commands agents run.
+
+- `sign-in-core` on opus: the key must reach every claude process and nothing else; a missed path signs a user out or hands the key to a build script, and no ordinary test shows the second.
+- `sign-in-spawns` on codex terra, after `sign-in-core`.
+- `sign-in-sessions` on opus, after `sign-in-core`: the key crosses a tmux server and a shell; a copy left in an argument, a file or a sibling process still starts a working session, so only careful design prevents it.
+- `sign-in-settings` on sonnet, after `sign-in-core`: it is the only thing between an agent's shell and the operator's key, in two settings builders that must agree.
+
+Risk areas and contracts: configuration propagation (stage-probe-sees-an-api-key), untrusted input and process boundaries (held-key-is-never-printed, wrapper-passes-the-key-without-a-copy).
+
+### 2. operator-visibility
 
 Puts the plan overview back into stage signals, tells the operator when a merge waits on them, and stops polling quota with an expired login.
 
@@ -75,7 +105,7 @@ Puts the plan overview back into stage signals, tells the operator when a merge 
 
 Risk areas and contracts: configuration propagation (overview-survives-a-config-table), lifecycle and concurrency (operator-blocks-need-the-operator; the lock races are covered by unit tests of quota-locks), external data (expired-token-is-not-sent).
 
-### 2. reachable-origins
+### 3. reachable-origins
 
 Lets a check from the program entry point pass through the project library, and warns at planning time about an origin that leads nowhere.
 
@@ -86,7 +116,7 @@ Lets a check from the program entry point pass through the project library, and 
 
 Risk areas and contracts: untrusted input (own-package-path-resolves), reachability and rule scope (dead-end-origin-is-reported, origin-the-stage-may-edit-is-silent).
 
-### 3. owner-disputes
+### 4. owner-disputes
 
 Lets one dispute and one verdict correct every wiring check a single rename broke, instead of one dispute per earlier stage.
 
@@ -96,17 +126,6 @@ Lets one dispute and one verdict correct every wiring check a single rename brok
 - `owners-report` on agy helium.
 
 Risk areas and contracts: untrusted input and check-then-use (bad-second-owner-writes-nothing), lifecycle (two-owners-spend-one-dispute, one-accept-amends-both-owners).
-
-### 4. confined-launch
-
-Runs loom knowledge bootstrap under the same restrictions as a stage session, and stops a stage from writing the git configuration of submodules.
-
-- `operator-capsule` on opus: it decides what a session may write and which secrets it sees; a wrong grant passes every ordinary test.
-- `bootstrap-confine` on sonnet, after `operator-capsule`: the completion marker moves out of a directory the capsule denies, and a failed preparation must never fall back to an unconfined session.
-- `submodule-deny` on sonnet: a sandbox boundary where the obvious fix, denying the directory only when it exists, leaves the hole open.
-- `bootstrap-fixtures` on sonnet, after `bootstrap-confine`: a fake Claude must satisfy the capsule probe, a cleared environment and a moved marker at once, which takes iteration on failing tests.
-
-Risk areas and contracts: filesystem paths and symlinks (absent-modules-directory-is-denied), configuration propagation (operator-environment-drops-secrets).
 
 ### 5. review-and-input
 
@@ -118,11 +137,24 @@ Keeps review findings when a scope names an unchanged file, keeps a planner user
 
 Risk areas and contracts: rule scope (unchanged-scope-path-keeps-findings), lifecycle and concurrency (failed-open-keeps-the-text), external data (swift-testing-run-is-counted; the passing form is written from documentation).
 
-### 6. integration-verify
+### 6. confined-launch
 
-The full suite, lint, docs and web build on the merged tree, five functional proofs, three opus reviewers and one logic prober. Brief: `doc/plans/briefs/top-concerns/integration-verify.md`.
+Runs loom knowledge bootstrap under the same restrictions as a stage session, and stops a stage from writing the git configuration of submodules.
 
-### 7. knowledge-distill
+Waits for `api-key-sign-in`: its session must be signed in by what that stage builds.
+
+- `operator-capsule` on opus: it decides what a session may write and which secrets it sees; a wrong grant passes every ordinary test.
+- `bootstrap-confine` on sonnet, after `operator-capsule`: the completion marker moves out of a directory the capsule denies, and a failed preparation must never fall back to an unconfined session.
+- `submodule-deny` on sonnet: a sandbox boundary where the obvious fix, denying the directory only when it exists, leaves the hole open.
+- `bootstrap-fixtures` on sonnet, after `bootstrap-confine`: a fake Claude must satisfy the capsule probe, a cleared environment and a moved marker at once, which takes iteration on failing tests.
+
+Risk areas and contracts: filesystem paths and symlinks (absent-modules-directory-is-denied), lifecycle (bootstrap-refuses-an-unconfinable-claude); sign-in modes are covered by unit tests of operator-capsule and bootstrap-fixtures.
+
+### 7. integration-verify
+
+The full suite, lint, docs and web build on the merged tree, six functional proofs, three opus reviewers and one logic prober. Brief: `doc/plans/briefs/top-concerns/integration-verify.md`.
+
+### 8. knowledge-distill
 
 Deletes the ten concerns once integration-verify has recorded that each fix works, confirms and deletes the entries found stale while planning, and writes what changed into the architecture, conventions and mistakes pages. Nothing about a fix is recorded as a concern. Brief: `doc/plans/briefs/top-concerns/knowledge-distill.md`.
 
@@ -149,6 +181,216 @@ loom:
       allow_local_binding: false
       allow_unix_sockets: []
   stages:
+    - id: api-key-sign-in
+      name: 'API key sign-in'
+      summary: 'Makes every part of loom that starts Claude work for someone who signs in with an API key, and keeps the key away from builds, tests and the commands agents run.'
+      stage_type: standard
+      skills: ["loom-rust"]
+      implementers: ["codex", "claude"]
+      subagent_timeout_secs: 1200
+      working_dir: "."
+      dependencies: []
+      description: |
+        Stage api-key-sign-in of doc/plans/PLAN-top-concerns.md (IN_PROGRESS- once running). The defects, decisions and exact edits are in doc/plans/briefs/top-concerns/: common.md first, then one brief per unit.
+        Use parallel subagents and skills to maximize performance.
+        UNITS: sign-in-core, sign-in-spawns (after sign-in-core), sign-in-sessions (after sign-in-core), sign-in-settings (after sign-in-core). Owned paths are disjoint, or ordered by after. The units compile one crate, so a check can fail on a neighbour's half-made edit: read the failing file before acting on it.
+        PATHS: working_dir is the repository root; every cargo command takes --manifest-path loom/Cargo.toml.
+        PUBLIC SURFACE for the contract writer: process::sign_in with SignInEnv::from_source(source) over (name, value) pairs, SignInEnv::pairs, SignInEnv::session_pairs(&self) -> Vec<(&'static str, OsString)>, which renames ANTHROPIC_API_KEY to LOOM_CLAUDE_API_KEY, and a Debug that prints names only. claude::auth::stage_auth_status_from(claude_path: &Path, source) -> AuthProbe exists today and is pub(crate). The wrapper is generated and run as loom/src/orchestrator/terminal/launch/wrapper/tests.rs and tests_exec_env.rs do it. Tests use invented values and never change the process environment.
+        The contract writer, a companion session, writes the contracts as an agent team, one teammate per contract file; it writes the shared harness first, settles conflicts between teammates, and runs the single freeze.
+        CONTRACT FILES, off limits to every unit and to the stage session: loom/src/claude/key_contract_tests.rs, loom/src/process/sign_in_contract_tests.rs, loom/src/orchestrator/terminal/launch/wrapper/sign_in_contract_tests.rs.
+        INVARIANTS: the sign-in variables are given to claude and to no other process loom starts (claude's own hooks and unsandboxed commands inherit them, and a process keeps its first environment under /proc for the same user); no value is ever in an argument, a file, a log or a Debug output; an unattended session never stops at a question about the key; a login that works without the key keeps being used; a user without any of the variables sees no change, and a configured apiKeyHelper is not replaced; the recorded PID stays that of claude.
+        LEDGER: no unit adds or raises a row in loom/maintainability-baseline.txt; the commit hook may lower one.
+        MEMORY: record mistakes, decisions and surprises via loom memory immediately, subagents too, and a stale-knowledge note for a knowledge section the change contradicts. NEVER loom knowledge in this stage; NEVER Claude Code auto-memory.
+      files:
+        - "loom/src/process/sign_in.rs"
+        - "loom/src/process/sign_in_tests.rs"
+        - "loom/src/process/mod.rs"
+        - "loom/src/main.rs"
+        - "loom/src/claude/auth.rs"
+        - "loom/src/claude/auth_tests.rs"
+        - "loom/src/claude/session.rs"
+        - "loom/src/commands/run/auth_preflight.rs"
+        - "loom/src/daemon/server/launch.rs"
+        - "loom/src/plan_server/run/start.rs"
+        - "loom/src/fs/plan_review/summary.rs"
+        - "loom/src/commands/ask/run.rs"
+        - "loom/src/commands/ask/mod.rs"
+        - "loom/src/commands/ask/run_tests.rs"
+        - "loom/src/daemon/server/launch/tests.rs"
+        - "loom/src/plan_server/run/start/tests.rs"
+        - "loom/src/orchestrator/terminal/tmux/mod.rs"
+        - "loom/src/orchestrator/terminal/launch/wrapper.rs"
+        - "loom/src/orchestrator/terminal/launch/wrapper/script_text.rs"
+        - "loom/src/orchestrator/terminal/launch/wrapper/tests.rs"
+        - "loom/src/orchestrator/terminal/launch/wrapper/tests_exec_env.rs"
+        - "loom/src/plan_session/launch/script.rs"
+        - "loom/src/plan_session/launch_tests.rs"
+        - "loom/src/plan_session/commands/side.rs"
+        - "loom/tests/plan_session_bridge_runtime_contracts/launch.rs"
+        - "loom/src/sandbox/settings/policy.rs"
+        - "loom/src/sandbox/settings/policy/tests.rs"
+        - "loom/src/orchestrator/terminal/launch/session_settings/contents.rs"
+        - "loom/src/plan_session/sandbox/mod.rs"
+        - "loom/src/plan_session/sandbox/assert.rs"
+        - "loom/src/plan_session/sandbox/tests.rs"
+        - "loom/src/plan_session/sandbox/tests_kinds_fixture.rs"
+        - "loom/src/claude/key_contract_tests.rs"
+        - "loom/src/process/sign_in_contract_tests.rs"
+        - "loom/src/orchestrator/terminal/launch/wrapper/sign_in_contract_tests.rs"
+        - "loom/src/claude.rs"
+      units:
+        - id: sign-in-core
+          owns:
+            - "loom/src/process/sign_in.rs"
+            - "loom/src/process/sign_in_tests.rs"
+            - "loom/src/process/mod.rs"
+            - "loom/src/main.rs"
+            - "loom/src/claude/auth.rs"
+            - "loom/src/claude/auth_tests.rs"
+          brief: "doc/plans/briefs/top-concerns/sign-in-core.md"
+          lane: "opus"
+          why: 'the key must reach every claude process and nothing else; a missed path signs a user out or hands the key to a build script, and no ordinary test shows the second'
+          facts: { settled: true, mechanical: false, risk: security }
+          check:
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib process::'
+              timeout_secs: 1800
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib claude::'
+              timeout_secs: 1800
+        - id: sign-in-spawns
+          owns:
+            - "loom/src/claude/session.rs"
+            - "loom/src/commands/run/auth_preflight.rs"
+            - "loom/src/daemon/server/launch.rs"
+            - "loom/src/plan_server/run/start.rs"
+            - "loom/src/fs/plan_review/summary.rs"
+            - "loom/src/commands/ask/run.rs"
+            - "loom/src/commands/ask/mod.rs"
+            - "loom/src/commands/ask/run_tests.rs"
+            - "loom/src/daemon/server/launch/tests.rs"
+            - "loom/src/plan_server/run/start/tests.rs"
+          brief: "doc/plans/briefs/top-concerns/sign-in-spawns.md"
+          after: [sign-in-core]
+          lane: "codex terra"
+          facts: { settled: true, mechanical: false, risk: none }
+          check:
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib commands::run::'
+              timeout_secs: 1800
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib commands::ask::'
+              timeout_secs: 1800
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib daemon::server::'
+              timeout_secs: 1800
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib plan_server::run::'
+              timeout_secs: 1800
+        - id: sign-in-sessions
+          owns:
+            - "loom/src/orchestrator/terminal/tmux/mod.rs"
+            - "loom/src/orchestrator/terminal/launch/wrapper.rs"
+            - "loom/src/orchestrator/terminal/launch/wrapper/script_text.rs"
+            - "loom/src/orchestrator/terminal/launch/wrapper/tests.rs"
+            - "loom/src/orchestrator/terminal/launch/wrapper/tests_exec_env.rs"
+            - "loom/src/plan_session/launch/script.rs"
+            - "loom/src/plan_session/launch_tests.rs"
+            - "loom/src/plan_session/commands/side.rs"
+            - "loom/tests/plan_session_bridge_runtime_contracts/launch.rs"
+          brief: "doc/plans/briefs/top-concerns/sign-in-sessions.md"
+          after: [sign-in-core]
+          lane: "opus"
+          why: 'the key crosses a tmux server and a shell; a copy left in an argument, a file or a sibling process still starts a working session, so only careful design prevents it'
+          facts: { settled: true, mechanical: false, risk: security }
+          check:
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib orchestrator::terminal::'
+              timeout_secs: 1800
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib plan_session::'
+              timeout_secs: 1800
+            - command: 'cargo test --manifest-path loom/Cargo.toml --test plan_session_bridge_runtime_contracts'
+              timeout_secs: 1800
+        - id: sign-in-settings
+          owns:
+            - "loom/src/sandbox/settings/policy.rs"
+            - "loom/src/sandbox/settings/policy/tests.rs"
+            - "loom/src/orchestrator/terminal/launch/session_settings/contents.rs"
+            - "loom/src/plan_session/sandbox/mod.rs"
+            - "loom/src/plan_session/sandbox/assert.rs"
+            - "loom/src/plan_session/sandbox/tests.rs"
+            - "loom/src/plan_session/sandbox/tests_kinds_fixture.rs"
+          brief: "doc/plans/briefs/top-concerns/sign-in-settings.md"
+          after: [sign-in-core]
+          lane: "sonnet"
+          why: 'it is the only thing between an agent''s shell and the operator''s key, in two settings builders that must agree'
+          facts: { settled: true, mechanical: false, risk: security }
+          check:
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib sandbox::'
+              timeout_secs: 1800
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib orchestrator::terminal::launch::'
+              timeout_secs: 1800
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib plan_session::sandbox::'
+              timeout_secs: 1800
+      acceptance:
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib process::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib claude::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib commands::run::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib commands::ask::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib daemon::server::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib plan_server::run::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib orchestrator::terminal::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib plan_session::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --test plan_session_bridge_runtime_contracts'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib sandbox::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib orchestrator::terminal::launch::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib plan_session::sandbox::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --test maintainability'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --test file_shape_contracts'
+          timeout_secs: 1800
+        - command: 'cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings'
+          timeout_secs: 1800
+        - command: 'cargo fmt --manifest-path loom/Cargo.toml --check'
+          timeout_secs: 1800
+      wiring:
+        - source: "loom/src/main.rs"
+          pattern: 'sign_in::take_from_process('
+          literal: true
+          description: 'loom takes the variables out of its own environment at start'
+        - source: "loom/src/claude/session.rs"
+          pattern: 'sign_in::apply('
+          literal: true
+          description: 'a foreground claude gets them back'
+        - source: "loom/src/orchestrator/terminal/tmux/mod.rs"
+          pattern: 'session_pairs('
+          literal: true
+          description: 'a tmux session gets them back'
+      contracts:
+        - id: stage-probe-sees-an-api-key
+          file: "loom/src/claude/key_contract_tests.rs"
+          test: "claude::key_contract_tests::stage_probe_sees_an_api_key"
+          runner: cargo-test
+          scenario: 'runs auth::stage_auth_status_from with a source holding HOME, PATH and an invented ANTHROPIC_API_KEY, over a fake claude that reports logged in only when it sees that variable'
+          rejects: 'a probe environment that filters the key, so loom run refuses a user who signs in with one'
+        - id: held-key-is-never-printed
+          file: "loom/src/process/sign_in_contract_tests.rs"
+          test: "process::sign_in_contract_tests::held_key_is_never_printed"
+          runner: cargo-test
+          scenario: 'formats a SignInEnv built from an invented key with Debug, and renames it with session_pairs'
+          rejects: 'a derived Debug that prints the value, or session_pairs that keep the name ANTHROPIC_API_KEY, which makes an unattended session stop at a question'
+        - id: wrapper-passes-the-key-without-a-copy
+          file: "loom/src/orchestrator/terminal/launch/wrapper/sign_in_contract_tests.rs"
+          test: "orchestrator::terminal::launch::wrapper::sign_in_contract_tests::wrapper_passes_the_key_without_a_copy"
+          runner: cargo-test
+          scenario: 'runs a generated wrapper under bash with an invented LOOM_CLAUDE_API_KEY and GITHUB_TOKEN in its environment and a claude command that writes its own environment and the arguments of its parent processes to a file'
+          rejects: 'a wrapper that drops the key, forwards GITHUB_TOKEN with it, or passes the value as an env -i argument'
+
     - id: operator-visibility
       name: 'Signals, held merges and quota'
       summary: 'Puts the plan overview back into stage signals, tells the operator when a merge waits on them, and stops polling quota with an expired login.'
@@ -699,148 +941,6 @@ loom:
           scenario: 'applies one accepted verdict whose plan_patch has a stages list with a replacement for each of two owners, then applies it again'
           rejects: 'an apply that amends only the first owner, or that amends a list twice on the replay'
 
-    - id: confined-launch
-      name: 'Confined bootstrap and submodules'
-      summary: 'Runs loom knowledge bootstrap under the same restrictions as a stage session, and stops a stage from writing the git configuration of submodules.'
-      stage_type: standard
-      skills: ["loom-rust"]
-      implementers: ["claude"]
-      subagent_timeout_secs: 1200
-      working_dir: "."
-      dependencies: []
-      description: |
-        Stage confined-launch of doc/plans/PLAN-top-concerns.md (IN_PROGRESS- once running). The defects, decisions and exact edits are in doc/plans/briefs/top-concerns/: common.md first, then one brief per unit.
-        Use parallel subagents and skills to maximize performance.
-        UNITS: operator-capsule, bootstrap-confine (after operator-capsule), submodule-deny, bootstrap-fixtures (after bootstrap-confine). Owned paths are disjoint, or ordered by after. The units compile one crate, so a check can fail on a neighbour's half-made edit: read the failing file before acting on it.
-        PATHS: working_dir is the repository root; every cargo command takes --manifest-path loom/Cargo.toml.
-        PUBLIC SURFACE for the contract writer: claude::run_foreground_isolated(claude_path: &Path, cwd: &Path, args: &[String], marker: &Path, env: &[(OsString, OsString)]) -> Result<ClaudeOutcome>, pub(crate). The submodule contract goes through the function that builds the session denies, as loom/src/sandbox/control_surfaces/tests_session_denies.rs does, and reads deny_write and edit for the shared git directory's modules path. Neither contract starts a sandbox.
-        The contract writer, a companion session, writes the contracts as an agent team, one teammate per contract file; it writes the shared harness first, settles conflicts between teammates, and runs the single freeze.
-        CONTRACT FILES, off limits to every unit and to the stage session: loom/src/orchestrator/terminal/launch/operator_contract_tests.rs, loom/src/sandbox/control_surfaces/modules_contract_tests.rs.
-        INVARIANTS: a session never starts unconfined when the capsule cannot be made; no ambient secret reaches the session or the dry-run output; loom pressure starts as before; a linked worktree keeps write access to its own submodule directories; no deny names a path that does not exist.
-        LANE: Claude only, because each unit is a security boundary. The user asked for the cheapest capable tier: one unit is on opus, the others on sonnet.
-        LEDGER: no unit adds or raises a row in loom/maintainability-baseline.txt; the commit hook may lower one.
-        MEMORY: record mistakes, decisions and surprises via loom memory immediately, subagents too, and a stale-knowledge note for a knowledge section the change contradicts. NEVER loom knowledge in this stage; NEVER Claude Code auto-memory.
-      files:
-        - "loom/src/orchestrator/terminal/launch/prepare/operator.rs"
-        - "loom/src/orchestrator/terminal/launch/prepare.rs"
-        - "loom/src/orchestrator/terminal/launch/mod.rs"
-        - "loom/src/claude.rs"
-        - "loom/src/claude/session.rs"
-        - "loom/src/claude/session/stall_tests.rs"
-        - "loom/src/commands/knowledge/bootstrap/mod.rs"
-        - "loom/src/commands/knowledge/bootstrap/confine.rs"
-        - "loom/src/commands/knowledge/bootstrap/prompt.rs"
-        - "loom/src/commands/knowledge/bootstrap/tests.rs"
-        - "loom/src/sandbox/control_surfaces/session_denies.rs"
-        - "loom/src/sandbox/control_surfaces/tests_session_denies.rs"
-        - "loom/tests/integration/knowledge_bootstrap.rs"
-        - "loom/tests/integration/knowledge_bootstrap_support.rs"
-        - "loom/tests/foreground_timeout_contracts.rs"
-        - "loom/src/orchestrator/terminal/launch/operator_contract_tests.rs"
-        - "loom/src/sandbox/control_surfaces/modules_contract_tests.rs"
-        - "loom/src/sandbox/control_surfaces.rs"
-      units:
-        - id: operator-capsule
-          owns:
-            - "loom/src/orchestrator/terminal/launch/prepare/operator.rs"
-            - "loom/src/orchestrator/terminal/launch/prepare.rs"
-            - "loom/src/orchestrator/terminal/launch/mod.rs"
-            - "loom/src/claude.rs"
-            - "loom/src/claude/session.rs"
-            - "loom/src/claude/session/stall_tests.rs"
-          brief: "doc/plans/briefs/top-concerns/operator-capsule.md"
-          lane: "opus"
-          why: 'it decides what a session may write and which secrets it sees; a wrong grant passes every ordinary test'
-          facts: { settled: true, mechanical: false, risk: security }
-          check:
-            - command: 'cargo test --manifest-path loom/Cargo.toml --lib orchestrator::terminal::launch::'
-              timeout_secs: 1800
-            - command: 'cargo test --manifest-path loom/Cargo.toml --lib claude::'
-              timeout_secs: 1800
-        - id: bootstrap-confine
-          owns:
-            - "loom/src/commands/knowledge/bootstrap/mod.rs"
-            - "loom/src/commands/knowledge/bootstrap/confine.rs"
-            - "loom/src/commands/knowledge/bootstrap/prompt.rs"
-            - "loom/src/commands/knowledge/bootstrap/tests.rs"
-          brief: "doc/plans/briefs/top-concerns/bootstrap-confine.md"
-          after: [operator-capsule]
-          lane: "sonnet"
-          why: 'the completion marker moves out of a directory the capsule denies, and a failed preparation must never fall back to an unconfined session'
-          facts: { settled: true, mechanical: false, risk: security }
-          check:
-            - command: 'cargo test --manifest-path loom/Cargo.toml --lib commands::knowledge::bootstrap::'
-              timeout_secs: 1800
-        - id: submodule-deny
-          owns:
-            - "loom/src/sandbox/control_surfaces/session_denies.rs"
-            - "loom/src/sandbox/control_surfaces/tests_session_denies.rs"
-          brief: "doc/plans/briefs/top-concerns/submodule-deny.md"
-          lane: "sonnet"
-          why: 'a sandbox boundary where the obvious fix, denying the directory only when it exists, leaves the hole open'
-          facts: { settled: true, mechanical: false, risk: security }
-          check:
-            - command: 'cargo test --manifest-path loom/Cargo.toml --lib sandbox::'
-              timeout_secs: 1800
-        - id: bootstrap-fixtures
-          owns:
-            - "loom/tests/integration/knowledge_bootstrap.rs"
-            - "loom/tests/integration/knowledge_bootstrap_support.rs"
-            - "loom/tests/foreground_timeout_contracts.rs"
-          brief: "doc/plans/briefs/top-concerns/bootstrap-fixtures.md"
-          after: [bootstrap-confine]
-          lane: "sonnet"
-          why: 'a fake Claude must satisfy the capsule probe, a cleared environment and a moved marker at once, which takes iteration on failing tests'
-          facts: { settled: true, mechanical: false, risk: cross-module }
-          check:
-            - command: 'cargo test --manifest-path loom/Cargo.toml --test integration knowledge_bootstrap'
-              timeout_secs: 1800
-            - command: 'cargo test --manifest-path loom/Cargo.toml --test foreground_timeout_contracts'
-              timeout_secs: 1800
-      acceptance:
-        - command: 'cargo test --manifest-path loom/Cargo.toml --lib orchestrator::terminal::launch::'
-          timeout_secs: 1800
-        - command: 'cargo test --manifest-path loom/Cargo.toml --lib claude::'
-          timeout_secs: 1800
-        - command: 'cargo test --manifest-path loom/Cargo.toml --lib commands::knowledge::bootstrap::'
-          timeout_secs: 1800
-        - command: 'cargo test --manifest-path loom/Cargo.toml --lib sandbox::'
-          timeout_secs: 1800
-        - command: 'cargo test --manifest-path loom/Cargo.toml --test integration knowledge_bootstrap'
-          timeout_secs: 1800
-        - command: 'cargo test --manifest-path loom/Cargo.toml --test foreground_timeout_contracts'
-          timeout_secs: 1800
-        - command: 'cargo test --manifest-path loom/Cargo.toml --test maintainability'
-          timeout_secs: 1800
-        - command: 'cargo test --manifest-path loom/Cargo.toml --test file_shape_contracts'
-          timeout_secs: 1800
-        - command: 'cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings'
-          timeout_secs: 1800
-        - command: 'cargo fmt --manifest-path loom/Cargo.toml --check'
-          timeout_secs: 1800
-      wiring:
-        - source: "loom/src/commands/knowledge/bootstrap/*.rs"
-          pattern: 'run_foreground_isolated('
-          literal: true
-          description: 'bootstrap starts Claude through the isolated launcher'
-        - source: "loom/src/commands/knowledge/bootstrap/*.rs"
-          pattern: 'prepare_operator_capsule('
-          literal: true
-          description: 'bootstrap prepares a capsule'
-      contracts:
-        - id: operator-environment-drops-secrets
-          file: "loom/src/orchestrator/terminal/launch/operator_contract_tests.rs"
-          test: "orchestrator::terminal::launch::operator_contract_tests::operator_environment_drops_secrets"
-          runner: cargo-test
-          scenario: 'runs /bin/sh through claude::run_foreground_isolated with a GITHUB_TOKEN in the parent environment and an explicit env list without it, and has the child write its environment to a file'
-          rejects: 'a launcher that adds the given variables to the inherited environment'
-        - id: absent-modules-directory-is-denied
-          file: "loom/src/sandbox/control_surfaces/modules_contract_tests.rs"
-          test: "sandbox::control_surfaces::modules_contract_tests::absent_modules_directory_is_denied"
-          runner: cargo-test
-          scenario: 'builds the session denies for a linked worktree of a repository that has no submodule and no modules directory'
-          rejects: 'a deny added only when the modules directory already exists, so the session can create it'
-
     - id: review-and-input
       name: 'Reviews, returned text and Swift'
       summary: 'Keeps review findings when a scope names an unchanged file, keeps a planner user''s text until the browser has it, and counts Swift Testing tests.'
@@ -1051,14 +1151,156 @@ loom:
           scenario: 'parses output holding Executed 0 tests and a passing Test run with 2 tests line, exit code 0'
           rejects: 'a parser that reads only the XCTest total and reports that no test ran'
 
+    - id: confined-launch
+      name: 'Confined bootstrap and submodules'
+      summary: 'Runs loom knowledge bootstrap under the same restrictions as a stage session, and stops a stage from writing the git configuration of submodules.'
+      stage_type: standard
+      skills: ["loom-rust"]
+      implementers: ["claude"]
+      subagent_timeout_secs: 1200
+      working_dir: "."
+      dependencies: [api-key-sign-in]
+      description: |
+        Stage confined-launch of doc/plans/PLAN-top-concerns.md (IN_PROGRESS- once running). The defects, decisions and exact edits are in doc/plans/briefs/top-concerns/: common.md first, then one brief per unit.
+        Use parallel subagents and skills to maximize performance.
+        UNITS: operator-capsule, bootstrap-confine (after operator-capsule), submodule-deny, bootstrap-fixtures (after bootstrap-confine). Owned paths are disjoint, or ordered by after. The units compile one crate, so a check can fail on a neighbour's half-made edit: read the failing file before acting on it.
+        PATHS: working_dir is the repository root; every cargo command takes --manifest-path loom/Cargo.toml.
+        PUBLIC SURFACE for the contract writer: the first contract uses only the loom binary, started through loom_command of loom/tests/test_support, which drops the LOOM_ variables; a direct spawn fails binary_spawn_guard. The refusal is a non-zero exit, and the fake claude records no session. The submodule contract goes through the function that builds the session denies, as loom/src/sandbox/control_surfaces/tests_session_denies.rs does, and reads deny_write and edit for the shared git directory's modules path. This stage depends on a merged stage, so a contract must build at the base: name no symbol this stage adds. Neither contract starts a sandbox.
+        The contract writer, a companion session, writes the contracts as an agent team, one teammate per contract file; it writes the shared harness first, settles conflicts between teammates, and runs the single freeze.
+        CONTRACT FILES, off limits to every unit and to the stage session: loom/tests/bootstrap_confinement_contracts.rs, loom/src/sandbox/control_surfaces/modules_contract_tests.rs.
+        INVARIANTS: a session never starts unconfined when the capsule cannot be made; bootstrap works with every sign-in mode that works today, an API key included; no secret reaches the agent's commands or the dry-run output; loom pressure starts as before; a linked worktree keeps write access to its own submodule directories; no deny names a path that does not exist.
+        LANE: Claude only, because each unit is a security boundary. The user asked for the cheapest capable tier: one unit is on opus, the others on sonnet.
+        LEDGER: no unit adds or raises a row in loom/maintainability-baseline.txt; the commit hook may lower one.
+        MEMORY: record mistakes, decisions and surprises via loom memory immediately, subagents too, and a stale-knowledge note for a knowledge section the change contradicts. NEVER loom knowledge in this stage; NEVER Claude Code auto-memory.
+      files:
+        - "loom/src/orchestrator/terminal/launch/prepare/operator.rs"
+        - "loom/src/orchestrator/terminal/launch/prepare.rs"
+        - "loom/src/orchestrator/terminal/launch/mod.rs"
+        - "loom/src/claude.rs"
+        - "loom/src/claude/session.rs"
+        - "loom/src/claude/session/stall_tests.rs"
+        - "loom/src/commands/knowledge/bootstrap/mod.rs"
+        - "loom/src/commands/knowledge/bootstrap/confine.rs"
+        - "loom/src/commands/knowledge/bootstrap/prompt.rs"
+        - "loom/src/commands/knowledge/bootstrap/tests.rs"
+        - "loom/src/sandbox/control_surfaces/session_denies.rs"
+        - "loom/src/sandbox/control_surfaces/tests_session_denies.rs"
+        - "loom/tests/integration/knowledge_bootstrap.rs"
+        - "loom/tests/integration/knowledge_bootstrap_support.rs"
+        - "loom/tests/foreground_timeout_contracts.rs"
+        - "loom/tests/bootstrap_confinement_contracts.rs"
+        - "loom/src/sandbox/control_surfaces/modules_contract_tests.rs"
+        - "loom/src/sandbox/control_surfaces.rs"
+      units:
+        - id: operator-capsule
+          owns:
+            - "loom/src/orchestrator/terminal/launch/prepare/operator.rs"
+            - "loom/src/orchestrator/terminal/launch/prepare.rs"
+            - "loom/src/orchestrator/terminal/launch/mod.rs"
+            - "loom/src/claude.rs"
+            - "loom/src/claude/session.rs"
+            - "loom/src/claude/session/stall_tests.rs"
+          brief: "doc/plans/briefs/top-concerns/operator-capsule.md"
+          lane: "opus"
+          why: 'it decides what a session may write and which secrets it sees; a wrong grant passes every ordinary test'
+          facts: { settled: true, mechanical: false, risk: security }
+          check:
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib orchestrator::terminal::launch::'
+              timeout_secs: 1800
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib claude::'
+              timeout_secs: 1800
+        - id: bootstrap-confine
+          owns:
+            - "loom/src/commands/knowledge/bootstrap/mod.rs"
+            - "loom/src/commands/knowledge/bootstrap/confine.rs"
+            - "loom/src/commands/knowledge/bootstrap/prompt.rs"
+            - "loom/src/commands/knowledge/bootstrap/tests.rs"
+          brief: "doc/plans/briefs/top-concerns/bootstrap-confine.md"
+          after: [operator-capsule]
+          lane: "sonnet"
+          why: 'the completion marker moves out of a directory the capsule denies, and a failed preparation must never fall back to an unconfined session'
+          facts: { settled: true, mechanical: false, risk: security }
+          check:
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib commands::knowledge::bootstrap::'
+              timeout_secs: 1800
+        - id: submodule-deny
+          owns:
+            - "loom/src/sandbox/control_surfaces/session_denies.rs"
+            - "loom/src/sandbox/control_surfaces/tests_session_denies.rs"
+          brief: "doc/plans/briefs/top-concerns/submodule-deny.md"
+          lane: "sonnet"
+          why: 'a sandbox boundary where the obvious fix, denying the directory only when it exists, leaves the hole open'
+          facts: { settled: true, mechanical: false, risk: security }
+          check:
+            - command: 'cargo test --manifest-path loom/Cargo.toml --lib sandbox::'
+              timeout_secs: 1800
+        - id: bootstrap-fixtures
+          owns:
+            - "loom/tests/integration/knowledge_bootstrap.rs"
+            - "loom/tests/integration/knowledge_bootstrap_support.rs"
+            - "loom/tests/foreground_timeout_contracts.rs"
+          brief: "doc/plans/briefs/top-concerns/bootstrap-fixtures.md"
+          after: [bootstrap-confine]
+          lane: "sonnet"
+          why: 'a fake Claude must satisfy the capsule probe, a cleared environment and a moved marker at once, which takes iteration on failing tests'
+          facts: { settled: true, mechanical: false, risk: cross-module }
+          check:
+            - command: 'cargo test --manifest-path loom/Cargo.toml --test integration knowledge_bootstrap'
+              timeout_secs: 1800
+            - command: 'cargo test --manifest-path loom/Cargo.toml --test foreground_timeout_contracts'
+              timeout_secs: 1800
+      acceptance:
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib orchestrator::terminal::launch::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib claude::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib commands::knowledge::bootstrap::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --lib sandbox::'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --test integration knowledge_bootstrap'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --test foreground_timeout_contracts'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --test maintainability'
+          timeout_secs: 1800
+        - command: 'cargo test --manifest-path loom/Cargo.toml --test file_shape_contracts'
+          timeout_secs: 1800
+        - command: 'cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings'
+          timeout_secs: 1800
+        - command: 'cargo fmt --manifest-path loom/Cargo.toml --check'
+          timeout_secs: 1800
+      wiring:
+        - source: "loom/src/commands/knowledge/bootstrap/*.rs"
+          pattern: 'run_foreground_isolated('
+          literal: true
+          description: 'bootstrap starts Claude through the isolated launcher'
+        - source: "loom/src/commands/knowledge/bootstrap/*.rs"
+          pattern: 'prepare_operator_capsule('
+          literal: true
+          description: 'bootstrap prepares a capsule'
+      contracts:
+        - id: bootstrap-refuses-an-unconfinable-claude
+          file: "loom/tests/bootstrap_confinement_contracts.rs"
+          test: "bootstrap_refuses_an_unconfinable_claude"
+          runner: cargo-test
+          scenario: 'runs loom knowledge bootstrap in a small committed repository with a fake claude whose help lists none of the capsule flags and which records every run that is not a help or version query'
+          rejects: 'a bootstrap that starts the session anyway, without loom''s restrictions'
+        - id: absent-modules-directory-is-denied
+          file: "loom/src/sandbox/control_surfaces/modules_contract_tests.rs"
+          test: "sandbox::control_surfaces::modules_contract_tests::absent_modules_directory_is_denied"
+          runner: cargo-test
+          scenario: 'builds the session denies for a linked worktree of a repository that has no submodule and no modules directory'
+          rejects: 'a deny added only when the modules directory already exists, so the session can create it'
+
     - id: integration-verify
       name: 'Integration verification'
-      summary: 'Confirms on the merged tree that all ten fixes work together, the full suite passes and reviewers found nothing open.'
+      summary: 'Confirms on the merged tree that API key sign-in and all ten fixes work together, the full suite passes and reviewers found nothing open.'
       stage_type: integration-verify
       skills: ["loom-rust"]
       implementers: ["claude"]
       working_dir: "."
-      dependencies: [operator-visibility, reachable-origins, owner-disputes, confined-launch, review-and-input]
+      dependencies: [api-key-sign-in, operator-visibility, reachable-origins, owner-disputes, review-and-input, confined-launch]
       description: |
         Final verification of doc/plans/PLAN-top-concerns.md (IN_PROGRESS- once running). Verify that each fix is wired in and works, beyond the tests passing.
         Use parallel subagents and skills to maximize performance.
@@ -1078,7 +1320,7 @@ loom:
       acceptance:
         - command: 'cargo test --manifest-path loom/Cargo.toml --all-targets --no-fail-fast'
           timeout_secs: 3600
-          stdout_contains: ["overview_survives_a_config_table ... ok", "operator_blocks_need_the_operator ... ok", "expired_token_is_not_sent ... ok", "own_package_path_resolves ... ok", "dead_end_origin_is_reported ... ok", "origin_the_stage_may_edit_is_silent ... ok", "bad_second_owner_writes_nothing ... ok", "two_owners_spend_one_dispute ... ok", "one_accept_amends_both_owners ... ok", "operator_environment_drops_secrets ... ok", "absent_modules_directory_is_denied ... ok", "unchanged_scope_path_keeps_findings ... ok", "failed_open_keeps_the_text ... ok", "swift_testing_run_is_counted ... ok"]
+          stdout_contains: ["stage_probe_sees_an_api_key ... ok", "held_key_is_never_printed ... ok", "wrapper_passes_the_key_without_a_copy ... ok", "overview_survives_a_config_table ... ok", "operator_blocks_need_the_operator ... ok", "expired_token_is_not_sent ... ok", "own_package_path_resolves ... ok", "dead_end_origin_is_reported ... ok", "origin_the_stage_may_edit_is_silent ... ok", "bad_second_owner_writes_nothing ... ok", "two_owners_spend_one_dispute ... ok", "one_accept_amends_both_owners ... ok", "unchanged_scope_path_keeps_findings ... ok", "failed_open_keeps_the_text ... ok", "swift_testing_run_is_counted ... ok", "bootstrap_refuses_an_unconfinable_claude ... ok", "absent_modules_directory_is_denied ... ok"]
         - command: 'cargo test --manifest-path loom/Cargo.toml --doc --workspace --all-features -- --test-threads=1'
           timeout_secs: 1200
         - command: 'cargo clippy --manifest-path loom/Cargo.toml --all-targets -- -D warnings'

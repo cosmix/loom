@@ -62,10 +62,11 @@ Checked twice while planning. The line numbers will have moved; find the code by
 - `architecture/source-graph-resolution.md`, path conventions: own-package and local-dependency paths, calls through an imported module, manifests as graph entries.
 - `architecture/plan-lifecycle-and-fields.md` and `architecture/verification-v2-gates.md`: the origin check and when it stays silent; the dropped scope and what an empty scope means.
 - `architecture/adjudication-lifecycle.md`: disputes over several owner stages, the verdict's `stages` form, one budget unit per filing.
-- `architecture/knowledge-hierarchy.md` and `architecture/security-and-isolation.md`: bootstrap's capsule, its environment and marker; the `modules` deny and why the directory is created first. `concerns/sandbox-and-confinement-gaps.md` gets the two residuals as open entries: a worktree's own submodule configuration and git directories nested in a checkout stay writable.
+- `architecture/knowledge-hierarchy.md` and `architecture/security-and-isolation.md`: bootstrap's capsule, its environment and marker; `architecture/execution-containment.md`, the host environment section: the sign-in variables are taken out of every loom process at start and given to `claude` alone, how they cross tmux, the renamed key with its helper and why (an interactive session stops to ask about a new key), the deny that hides them from the agent's commands, and that rotating a key needs a daemon restart. `entry-points/filesystem-and-integration-modules.md`, "Sandbox Settings — ANTHROPIC_API_KEY", says the opposite and is rewritten; `conventions/dispute-and-adjudication.md` names a `SENSITIVE_ENV_KEYS` that does not exist; the `modules` deny and why the directory is created first. `concerns/sandbox-and-confinement-gaps.md` gets the two residuals as open entries: a worktree's own submodule configuration and git directories nested in a checkout stay writable.
 - `architecture/planning-session-bridge.md`: claimed entries and the opened hook.
 - `architecture/test-runner-adapters.md`: how the two Swift totals combine.
 - `conventions/config-plan-and-gate-rules.md`: take a `reachable` origin from `loom map --impact` of a wired sibling; parse a TOML document as `toml::Table` or with `toml::from_str`, never `str::parse::<toml::Value>`.
+- `conventions/config-plan-and-gate-rules.md`: a change to how loom starts Claude is checked against every sign-in mode. The mistake behind it is recorded in `mistakes/plan-scope-and-owner-decisions.md`.
 - `mistakes/`: one entry, in the topic that fits, on the overview lost behind `.ok()?` after a dependency upgrade, with its prevention.
 
 ## D. README
@@ -73,7 +74,8 @@ Checked twice while planning. The line numbers will have moved; find the code by
 - The `MergeBlocked` row: the operator is told after ten minutes.
 - The `reachable` example: `from: "dispatch"`.
 - The dispute section: `--criterion <stage>:<n>`. The same in `skills/loom-usage/SKILL.md`.
-- The `loom knowledge bootstrap` section: it runs in a capsule, refuses a host that cannot supply one, and does not see ambient API keys, proxy variables or MCP servers.
+- The `loom knowledge bootstrap` section: it runs in a capsule, and refuses a host that cannot supply one.
+- Signing in: every supported mode, an API key in the environment included, works for `loom run`, the planner and bootstrap; the key reaches `claude` and not the commands an agent runs in the sandbox.
 
 ## E. Finish
 

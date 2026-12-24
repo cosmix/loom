@@ -14,4 +14,8 @@ Read `common.md` beside this file first. `bootstrap-confine` has finished: `loom
 
 Do not weaken an assertion. If one no longer describes correct behaviour, report it.
 
+Add one test: with `ANTHROPIC_API_KEY` as the only credential, bootstrap starts its fake `claude`, the fake sees `LOOM_CLAUDE_API_KEY`, and neither the settings file nor the arguments hold the value.
+
+**Contract file (never write):** `loom/tests/bootstrap_confinement_contracts.rs`.
+
 **Done:** `cargo test --manifest-path loom/Cargo.toml --test integration knowledge_bootstrap` and `... --test foreground_timeout_contracts` pass. Say which tests skipped here and why.

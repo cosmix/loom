@@ -15,6 +15,8 @@ Read `common.md` beside this file first. `operator-capsule` has finished: `prepa
 
 `loom knowledge update` inside the session writes directly and is allowed: a knowledge session has write access to the knowledge directory. The source-graph cache falls back to memory, and `finalize` saves it afterwards.
 
+Bootstrap must run for someone who has only an API key: `prepare_operator_capsule` supplies it, and nothing here may drop it.
+
 **Tests.** The arguments start with `--settings`; the marker is under the scratch directory and the prompt names that path; a failed preparation leaves no brief and starts nothing; the dry run prints no value of a planted `GITHUB_TOKEN`; cleanup runs when the session ends without its marker.
 
 The integration tests with a fake `claude` belong to `bootstrap-fixtures`, which runs after you: they fail until then.
