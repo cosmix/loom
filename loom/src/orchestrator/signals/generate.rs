@@ -386,3 +386,6 @@ mod missing_allow_write_tests;
 #[cfg(test)]
 #[path = "generate_dependency_findings_tests.rs"]
 mod dependency_findings_tests;
+
+#[cfg(test)]
+mod overview_contract_tests;
