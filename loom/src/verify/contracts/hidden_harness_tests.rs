@@ -275,8 +275,8 @@ fn a_nested_repository_recorded_in_the_index_refuses() {
 fn fill_node_modules(root: &Path) {
     const LISTED: usize = 17 * 1024 * 1024;
     let mut dir = root.join("node_modules");
-    // Long names, so that few files are enough; a path stays below 4096 bytes.
-    while dir.as_os_str().len() < 3500 {
+    // Long names, so that few files are enough; a path stays below `PATH_MAX`.
+    while dir.as_os_str().len() < libc::PATH_MAX as usize - 600 {
         dir.push("d".repeat(200));
     }
     std::fs::create_dir_all(&dir).unwrap();
@@ -401,6 +401,8 @@ fn a_working_directory_inside_a_hidden_directory_is_read() {
     }
 }
 
+// Linux only: APFS refuses a file name that is not UTF-8.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_hidden_directory_whose_name_is_no_text_is_read() {
     let (_tmp, root, base) = worktree(&[]);

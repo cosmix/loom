@@ -160,9 +160,10 @@ fn a_contracts_job_that_dies_partway_ends_the_hold_of_what_failed() {
     let gate = Gate::new(&[("b", "true")]);
     let recorded = gate.record_contracts();
     gate.break_a();
-    // One argument past the kernel's limit: `b` cannot be spawned.
+    // Past the argument limit of Linux (128 KiB each) and of macOS (1 MiB in
+    // all): `b` cannot be spawned.
     update_stage(STAGE, &gate.fx.work_dir, |stage| {
-        stage.contracts[1].test = Some(format!("true #{}", "x".repeat(200_000)));
+        stage.contracts[1].test = Some(format!("true #{}", "x".repeat(2 * 1024 * 1024)));
         Ok(())
     })
     .unwrap();

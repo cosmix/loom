@@ -614,12 +614,27 @@ fn bind_at(args: &[String], flag: &str, path: &Path) -> Option<usize> {
         .rposition(|bind| bind[0] == flag && bind[1] == path && bind[2] == path)
 }
 
-/// Where the macOS profile holds the write rule `verb` for `path`, the last one.
+/// Where the macOS profile names `path` in a `verb` write rule, the last time.
+/// One rule can hold several paths and spellings of them.
 fn write_rule_at(profile: &str, verb: &str, path: &Path) -> Option<usize> {
-    profile.rfind(&format!(
-        "({verb} file-write* (subpath \"{}\"))",
-        path.display()
-    ))
+    let filter = format!("(subpath \"{}\")", path.display());
+    let head = format!("({verb} file-write* (");
+    let in_such_a_rule = |at: &usize| {
+        let before = &profile[..*at];
+        let start = before.rfind("(allow ").max(before.rfind("(deny "));
+        start.is_some_and(|start| profile[start..].starts_with(&head))
+    };
+    let named = profile.match_indices(&filter).map(|(at, _)| at);
+    named.filter(in_such_a_rule).last()
+}
+
+#[test]
+fn a_write_rule_is_found_among_the_paths_one_rule_holds() {
+    let profile = r#"(allow file-read* (subpath "/t"))(allow file-write* (subpath "/s")(subpath "/t"))(deny file-write* (subpath "/t/r"))(allow file-read* (subpath "/t"))"#;
+    let writable = write_rule_at(profile, "allow", Path::new("/t"));
+    assert_eq!(writable, profile.find(r#"(subpath "/t"))(deny"#));
+    assert!(write_rule_at(profile, "deny", Path::new("/t/r")) > writable);
+    assert_eq!(write_rule_at(profile, "deny", Path::new("/t")), None);
 }
 
 #[test]

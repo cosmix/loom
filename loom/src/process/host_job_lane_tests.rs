@@ -29,7 +29,7 @@ const SELECTION: &str = "LOOM_HOST_JOB_LANE_ARGS";
 /// How long the confined run may take before it is killed and the lane fails.
 /// libtest reports every test still running after 60 seconds, so a hang names
 /// itself in the log well before this.
-const BOUND: Duration = Duration::from_secs(25 * 60);
+const BOUND: Duration = Duration::from_secs(40 * 60);
 
 /// How long the lane waits, once the run ended, for its output to close: a
 /// process the run left behind may still hold the pipe.

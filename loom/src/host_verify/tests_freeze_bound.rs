@@ -295,9 +295,11 @@ fn a_confined_contract_cannot_change_the_provision_stamp() {
     let dirs = ensure_freeze_dirs(&cache, &fx.base()).unwrap();
     let stamp = dirs.stamp();
     let written = stamp.display();
+    // Seatbelt's refusals print "operation not permitted", which the freeze
+    // reads as a red for an environment reason: they are discarded.
     let command = format!(
-        "echo x > .git/written; echo x > '{written}'; rm -f '{written}'; \
-         mv '{written}' '{written}.gone'; exit 1"
+        "echo x > .git/written; {{ echo x > '{written}'; rm -f '{written}'; \
+         mv '{written}' '{written}.gone'; }} 2>/dev/null; exit 1"
     );
     update_stage(STAGE, &fx.work_dir, |stage| {
         stage.contracts[0].test = Some(command);
