@@ -8,7 +8,7 @@ This risk is accepted and stays open; no plan addresses it:
 
 - **Shared package caches** stay session-writable and are executed by the operator's own builds.
   Every capsule's `allowWrite` carries `sandbox/package_caches.rs::PACKAGE_MANAGER_CACHE_WRITE_PATHS`:
-  cargo's `registry`, `git` and lock files and rustup's `downloads`, `tmp` and `update-hashes`. Every other package manager writes a per-stage cache (`sandbox/package_caches.rs`). Cargo does not re-verify extracted sources, so
+  cargo's `registry`, `git` and lock files and rustup's `downloads`, `tmp` and `update-hashes`, and two state paths that no build runs (`~/.dart-tool`, `~/.config/flutter/tool_state`). Every other package manager writes a per-stage cache (`sandbox/package_caches.rs`). Cargo does not re-verify extracted sources, so
   an edited `build.rs` under `~/.cargo/registry/src/<registry>/<crate>-<version>/` runs at the
   operator's next host build of any project using that crate. A full copy per
   session is not an option: on the machine where this was measured the cargo registry held

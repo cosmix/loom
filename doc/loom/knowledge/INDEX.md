@@ -39,7 +39,7 @@
 | [daemon-owned-commits](architecture/daemon-owned-commits.md) | How a session's disposition is proven trustworthy | 185 |
 | [directory-structure](architecture/directory-structure.md) | Tree | 50 |
 | [docs-root](architecture/docs-root.md) | Docs root: name rule, resolution, delivery, loom docs move | 52 |
-| [execution-containment](architecture/execution-containment.md) |  | 373 |
+| [execution-containment](architecture/execution-containment.md) |  | 386 |
 | [global-statistics](architecture/global-statistics.md) | Statistics view: reader, routes, wire fixture | 67 |
 | [hook-system](architecture/hook-system.md) |  | 395 |
 | [host-git-routing](architecture/host-git-routing.md) | Which git directory each host git call is pinned to | 30 |
@@ -73,7 +73,7 @@
 | [source-graph](architecture/source-graph.md) |  | 389 |
 | [source-graph-build](architecture/source-graph-build.md) |  | 142 |
 | [source-graph-resolution](architecture/source-graph-resolution.md) |  | 279 |
-| [stage-build-cache](architecture/stage-build-cache.md) | Per-stage cache root: env, seeds, sockets, read roots | 72 |
+| [stage-build-cache](architecture/stage-build-cache.md) | Per-stage cache root: env, seeds, sockets, read roots | 114 |
 | [stage-exit-recording](architecture/stage-exit-recording.md) | Stage exit records | 45 |
 | [stats-export](architecture/stats-export.md) | Export: closed label sets | 12 |
 | [status-data-model](architecture/status-data-model.md) | Fields | 271 |
@@ -145,7 +145,7 @@
 | [briefs-and-bug-reports](mistakes/briefs-and-bug-reports.md) |  | 396 |
 | [cargo-under-confinement](mistakes/cargo-under-confinement.md) | Cargo in sandboxes: audit fetches, cold builds, Seatbelt | 100 |
 | [checkout-identity](mistakes/checkout-identity.md) | Persisted checkout identity: pin path and inode, never st_dev | 13 |
-| [ci-gate-rollout](mistakes/ci-gate-rollout.md) | CI gate rollout slips: untested gates, known-red runs | 164 |
+| [ci-gate-rollout](mistakes/ci-gate-rollout.md) | CI gate rollout slips: untested gates, known-red runs | 174 |
 | [ci-toolchain-and-cargo](mistakes/ci-toolchain-and-cargo.md) |  | 399 |
 | [closed-pipe-panics](mistakes/closed-pipe-panics.md) | println! on a closed stdout panics a server thread | 23 |
 | [codex-lane-rogue-wrapper](mistakes/codex-lane-rogue-wrapper.md) |  | 207 |
@@ -164,7 +164,7 @@
 | [dev-install](mistakes/dev-install.md) | Daemon | 75 |
 | [dispute-guards-delivery](mistakes/dispute-guards-delivery.md) | Host-job hangs, worker collisions, hooks | 141 |
 | [docs-root-delivery](mistakes/docs-root-delivery.md) | Docs root slips: scripted edits, rustfmt, hook dodges | 62 |
-| [doctrine-and-acceptance](mistakes/doctrine-and-acceptance.md) |  | 399 |
+| [doctrine-and-acceptance](mistakes/doctrine-and-acceptance.md) |  | 400 |
 | [failed-test-parsers](mistakes/failed-test-parsers.md) | Partial runs read as complete | 13 |
 | [fixture-replay-waits](mistakes/fixture-replay-waits.md) | Test waits that race async writes | 25 |
 | [gate-pass-reuse-delivery](mistakes/gate-pass-reuse-delivery.md) | State invalidation, restore, HOME race, zero-test filters | 83 |
@@ -291,9 +291,10 @@
 | [rebuild-cleanup-followups](concerns/rebuild-cleanup-followups.md) | Cleanup leftovers | 50 |
 | [review-remediation-followups](concerns/review-remediation-followups.md) | Remediation: open findings | 109 |
 | [runtime-and-session-safety](concerns/runtime-and-session-safety.md) |  | 227 |
-| [sandbox-and-confinement-gaps](concerns/sandbox-and-confinement-gaps.md) |  | 377 |
+| [sandbox-and-confinement-gaps](concerns/sandbox-and-confinement-gaps.md) |  | 378 |
 | [source-graph-known-gaps](concerns/source-graph-known-gaps.md) | Limits | 120 |
 | [source-graph-review-backlog](concerns/source-graph-review-backlog.md) | Todo | 272 |
+| [stage-cache-tool-gaps](concerns/stage-cache-tool-gaps.md) | Tools the stage cache cannot redirect, and what still fails for them | 80 |
 | [stage-exits-and-guards-followups](concerns/stage-exits-and-guards-followups.md) | Exits plan: open items | 79 |
 | [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open gaps and proposed checks | 59 |
 | [state-confinement-gaps](concerns/state-confinement-gaps.md) | Open confinement gaps | 77 |

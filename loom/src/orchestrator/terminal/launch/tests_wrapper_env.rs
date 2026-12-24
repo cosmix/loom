@@ -58,7 +58,7 @@ fn full_host_env() -> WrapperHostEnv {
         hook_path: vec![PathBuf::from("/usr/bin"), PathBuf::from("/bin")],
         boot_id: None,
         session_effort: None,
-        cache_exports: String::new(),
+        cache_exports: Default::default(),
     }
 }
 

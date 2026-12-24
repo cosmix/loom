@@ -65,8 +65,9 @@ a tmux probe on it exits non-zero like "the server is not accepting clients".
 `AGENT_SESSION_ENV_NAMES` is the **single source for the wrapper**: `wrapper/script_text.rs` renders
 its shell loop with `AGENT_SESSION_ENV_NAMES.join(" ")`, and the wrapper writes `HOME` and `PATH`
 itself (`PATH` falls back to `/usr/bin:/bin`). It holds the locale, terminal, display, session and tmux
-names, `TMPDIR`, `SCCACHE_DIR`, `SCCACHE_CACHE_SIZE`, `USER` and `LOGNAME`; the proxy, CA bundle,
-`CARGO_HOME` and `RUSTUP_HOME` names are not forwarded to sessions
+names, `TMPDIR`, `SCCACHE_DIR`, `SCCACHE_CACHE_SIZE`, `USER` and `LOGNAME`; the proxy and CA bundle
+names are not forwarded to sessions, and `CARGO_HOME` and `RUSTUP_HOME` only when
+[accepted](#package-manager-caches-are-granted-to-every-stage)
 ([Three Stage Environment Allowlists](../concerns/sandbox-and-confinement-gaps.md#three-stage-environment-allowlists)).
 Tests require every session name in `STAGE_HOST_ENV_ALLOWLIST` (the half-fix that left `USER` unset
 on the tmux and native spawn paths) and in the daemon list.
@@ -121,36 +122,43 @@ With one `WebFetch` opt-in, unlisted hosts fall to the permission mode (no hook 
 
 ## Package-Manager Caches Are Granted To Every Stage
 
-`sandbox::PACKAGE_MANAGER_CACHE_WRITE_PATHS` (`sandbox/package_caches.rs`) lists the
-Cargo and rustup cache directories, in tilde form: `~/.cargo/registry`, `~/.cargo/git`,
-the three Cargo lock and tracking files, and `~/.rustup/{downloads,tmp,update-hashes}`.
-`sandbox/settings/policy.rs::allow_write_settings` lists the plan's `allow_write` entries
-first, followed by the Cargo and rustup caches. `filesystem_settings` emits this list
-as `sandbox.filesystem.allowWrite` in the session capsule. The
-capsule is their only carrier: nothing merges them into the main checkout's
-`.claude/settings.local.json`. Every other ecosystem (bun, npm, pnpm, yarn, deno, uv, pip,
-go, ccache, sccache, gradle, maven) writes the stage's cache root, which
-`stage_cache/session.rs::apply_session_grant` adds to the same list
-([Stage Build Cache](stage-build-cache.md)); the host caches of those tools are not
-session-writable.
+`sandbox::PACKAGE_MANAGER_CACHE_WRITE_PATHS` (`sandbox/package_caches.rs`) lists, in tilde form, the
+Cargo and rustup caches (`~/.cargo/registry`, `~/.cargo/git`, the three Cargo lock and tracking
+files, `~/.rustup/{downloads,tmp,update-hashes}`) and two state paths no variable moves:
+`~/.dart-tool` and `~/.config/flutter/tool_state`.
+`sandbox/settings/policy.rs::allow_write_settings` emits the plan's `allow_write` entries first and
+then this list as `sandbox.filesystem.allowWrite` in the session capsule, their only carrier: nothing
+merges them into the main checkout's `.claude/settings.local.json`. Every other ecosystem writes the
+stage's cache root, which `stage_cache/session.rs::apply_session_grant` adds to the same list
+([Stage Build Cache](stage-build-cache.md)); the host caches of those tools are not session-writable.
 
-**Cache-only policy.** Only cache directories are listed, never a
-credential-bearing parent: `~/.cargo` as a whole is not granted
-(`~/.cargo/credentials.toml` lives there), nor `~/.rustup/toolchains`, `~/.m2`,
-`~/.gradle` or `~/.config`.
+**Cache-only policy.** Nothing listed holds a credential, an installed executable or a setting that
+names one: not `~/.cargo` as a whole (`~/.cargo/credentials.toml`), `~/.rustup/toolchains`, `~/.m2`,
+`~/.gradle`, `~/.config`, nor `~/.config/flutter`, whose `settings` name the JDK Flutter runs.
 
-**An `allowWrite` directory has to exist at session start:** the sandbox skips an absent one, and
-the session cannot create it. `LaunchHost::write_capsule` creates `~/.cargo/registry` and
-`~/.cargo/git` first (`ensure_cargo_cache_dirs`) on a host with a `~/.cargo` or with `cargo` on
-PATH; cargo needs no more than those two directories (measured with an empty Cargo home under
-bubblewrap). The stage cache root is `ensure()`d the same way. The rustup entries and a plan's own
-`allow_write` entries are not created. A relocation by `CARGO_HOME` or `RUSTUP_HOME` is not
-covered and needs an explicit plan `allow_write` entry.
+**An `allowWrite` path has to exist at session start:** the sandbox skips an absent one, and the
+session cannot create it. `LaunchHost::write_capsule` calls `ensure_cargo_cache_dirs` first, which
+creates what each tool the host uses fails without, and leaves no trace of any other tool:
 
-**Detection rule:** `EROFS` / `Read-only file system` from Cargo or rustup inside a stage
-means one of those two limits, not a code bug. From any other package manager it means the
-command ran outside the stage cache environment (a stage without the wrapper exports) or a
-cache variable was overridden to a path outside the root.
+- Cargo `registry` and `git`, rustup `update-hashes` and `tmp`, on a host with the tool's home or
+  with the tool on `PATH`;
+- `package_caches/tool_state.rs`: `~/.dart-tool` for `dart`, `tool_state` holding `{}` for `flutter`.
+
+The stage cache root is `ensure()`d the same way. A failure to create one warns and never blocks the
+session.
+
+**Relocated homes.** `relocated_homes` reads `CARGO_HOME` and `RUSTUP_HOME` from the daemon's
+environment at each launch. An accepted home gets the same entries granted, its credential files
+denied and its variable exported to the session. A value that is relative, holds a glob character, or
+would widen the session's writes to the repository, the home directory, a control surface, a
+configuration directory or a credential path is refused with a warning, and `DaemonEnvironment::capture`
+drops it before the daemon starts.
+
+**Detection rule:** `EROFS` / `Read-only file system` from Cargo or rustup inside a stage means a
+path outside these entries, not a code bug. From any other package manager it means the
+command ran without the stage cache environment (the session's command script did not precede it), a
+cache variable was overridden to a path outside the root, or the tool is one of the
+[tools without a cache variable](../concerns/stage-cache-tool-gaps.md).
 
 ## The Test Pattern That Makes A Boundary Test Able To Fail
 
@@ -275,9 +283,13 @@ Two more facts from the same pass:
 
 - On Linux and WSL2, a `denyWrite` entry for a path that does not exist yet is still enforced: the
   sandbox mounts a 0-byte read-only placeholder for it while the sandboxed command runs, and the
-  host's empty file can outlive the command. A directory loom denies and later needs is therefore
-  created before the spawn: `session_denies` calls `ensure_denied_dir` (`git/worktree/checks.rs`)
-  for the checkout's `.worktrees` and `.claude`.
+  host's empty file can outlive the command. Below an absent parent the mount point is a read-only
+  directory at the first missing component. The directories loom denies are therefore created before
+  the spawn. `session_denies` calls `ensure_denied_dir` (`git/worktree/checks.rs`) for the checkout's
+  `.worktrees` and `.claude`, a worktree's own `.loom` and `.claude`, and the Git directory's `hooks`.
+  `sandbox/control_surfaces/host_dirs.rs` creates the denied home directories whose parent exists
+  (`ensure_home_dirs`, mode 0700; not the Codex skill directories, and those below `~/.gemini` only where agy is present) and the knowledge directory a
+  read-only session is denied (`ensure_denied_knowledge_dir`). Denied files are not created.
 - `--setting-sources` that excludes a settings source drops that source's `sandbox.filesystem`
   entries, `Edit` rules and `Read` denies from the sandbox — not just its `permissions.*` block.
 
@@ -339,23 +351,24 @@ exit. A refusal against a fake-home path or `.git/hooks`/`.git/config` does not 
 capsule rule is doing the work; both are denied by `srt`'s own built-in defaults regardless of
 loom's rules.
 
-## Missing Grants Are Reported Before the Session Starts
+## Missing Grants Are Created or Reported Before the Session Starts
 
 A plan or stage `allow_write` path that does not exist on the host when a session starts is not
-bound, and a `mkdir` inside the session cannot create it: the directory it would create is the one
-the sandbox skipped, so the call fails with `Read-only file system`. `sandbox::missing_grant_paths`
-(`sandbox/grant_paths.rs`) resolves each absolute or `~/` entry, skips globs and relative entries,
-and returns the ones missing on the host. Both consumers read the merged plan and stage grants:
+bound, and a `mkdir` inside the session fails with `Read-only file system`.
+`Orchestrator::settle_missing_grants` (`orchestrator/core/stage_preflight.rs`), called for knowledge
+and worktree stages before the signal is written, acts on the merged plan and stage grants:
 
-- `sandbox::warn_missing_grants` (`sandbox/grant_paths.rs`) warns once per missing path at
-  spawn, called from `orchestrator/core/spawn_setup.rs::validate_knowledge_sandbox` for knowledge
-  stages and `orchestrator/core/stage_preflight.rs::validate_stage_sandbox` for worktree stages.
-- The stage signal lists them under "Missing on the host, so NOT writable this session" with a
-  stop-and-report instruction, whether or not the stage has deny rules
+- `absent_grant_dirs` and `create_grant_dirs` (`sandbox/grant_create.rs`) create the directories they
+  name. `X/` and `X/**` name a directory; a plain entry does unless its name reads as a file, or is a
+  hidden name directly in the home that is no known tool directory. Left
+  out: relative entries, other globs, `..`, unset variables and control surfaces. Nothing is created
+  in manual mode or on a host the launch checks refuse.
+- `missing_grant_paths` (`sandbox/grant_paths.rs`) finds what is still missing, a file or a directory
+  that could not be created. `warn_missing_grants` logs each one, and the stage signal lists them under
+  "Missing on the host, so NOT writable this session" with a stop-and-report instruction
   (`missing_allow_write_from_merged` in `orchestrator/signals/generate.rs`).
 
-The remedy is always on the host: create the path, then restart the stage's session.
-Package-manager cache paths are not checked here; their own signal note covers them.
+The remedy for those is on the host: create the path, then restart the stage's session.
 
 ## `loom status` Marks the Caller's Own Executing Stage "Orphaned" Inside Its Own Sandbox
 

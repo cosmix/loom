@@ -1,4 +1,4 @@
-//! Contract tests for the stage cache in sessions: the wrapper's exports, the
+//! Contract tests for the stage cache in sessions: the commands' exports, the
 //! session sandbox grant that replaces the host package caches, and the
 //! removal of a stage's root, which never follows a symlink.
 
@@ -23,7 +23,7 @@ const HOST_CACHES: [&str; 5] = [
     "~/.bun/install/cache",
 ];
 
-/// Variables the session wrapper must export, each as `environment` gives it.
+/// Variables the session's commands must get, each as `environment` gives it.
 const SESSION_VARS: [&str; 6] = [
     "GOCACHE",
     "UV_CACHE_DIR",
@@ -47,11 +47,11 @@ fn short_home() -> tempfile::TempDir {
         .unwrap()
 }
 
-/// What `/bin/sh` makes of `exports` as the continuation lines of an
-/// `exec env -i` invocation: the variables the child process receives.
+/// What a child of `/bin/sh` receives after the command exports ran.
 fn evaluated(exports: &str) -> BTreeMap<String, String> {
-    let script = format!("exec /usr/bin/env -i \\\n{exports}    /usr/bin/env\n");
-    let output = Command::new("/bin/sh").arg("-c").arg(&script).output();
+    let script = format!("{exports}/usr/bin/env\n");
+    let mut shell = Command::new("/bin/sh");
+    let output = shell.arg("-c").arg(&script).env_clear().output();
     let output = output.unwrap();
     assert!(
         output.status.success(),
@@ -64,7 +64,7 @@ fn evaluated(exports: &str) -> BTreeMap<String, String> {
 }
 
 #[test]
-fn session_wrapper_exports_the_stage_cache() {
+fn session_commands_get_the_stage_cache() {
     let ((_r, repo), (_t, tree)) = (temp(), temp());
     let home_dir = short_home();
     let worktree = tree.join("work tree");
@@ -80,11 +80,7 @@ fn session_wrapper_exports_the_stage_cache() {
             OsString::from("https://proxy.example"),
         ),
     ]);
-    let exports = wrapper_exports(&cache, &worktree, &host);
-    assert!(
-        exports.lines().all(|line| line.ends_with(" \\")),
-        "{exports}"
-    );
+    let exports = wrapper_exports(&cache, &worktree, &host).commands;
     let exported = evaluated(&exports);
     let session = cache.environment(Consumer::Session, &worktree, &host, None);
     for name in SESSION_VARS {

@@ -4,6 +4,7 @@ use crate::claude::CONFIG_DIR_ENV;
 use crate::fs::work_dir::write_plan_sandbox;
 use crate::plan::schema::FilesystemConfig;
 use crate::process::sign_in::SESSION_KEY_ENV;
+use crate::sandbox::settings::policy::HostVariables;
 use crate::test_stand_in::StandIn;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -222,6 +223,36 @@ fn gateway_secrets_reach_claude_and_not_the_agents_commands() {
             "{name}"
         );
     }
+}
+
+/// A refused value must not reach the session: its caches are not granted.
+#[test]
+fn the_session_gets_the_relocated_tool_homes_loom_accepts_and_no_other() {
+    let mut fixture = fixture();
+    let base = fixture.temp.path().canonicalize().unwrap();
+    let (home, cargo) = (base.join("home"), base.join("opt/cargo"));
+    for dir in [&home, &cargo] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    fixture.host.home = Some(home.clone());
+    let _variables = HostVariables::set(&[("CARGO_HOME", &cargo), ("RUSTUP_HOME", &home)]);
+    let source = [
+        ("CARGO_HOME", cargo.to_str().unwrap()),
+        ("RUSTUP_HOME", home.to_str().unwrap()),
+    ];
+
+    let (capsule, settings) = prepare(&fixture, &source);
+
+    let exported = (OsString::from("CARGO_HOME"), OsString::from(&cargo));
+    assert!(capsule.env.contains(&exported));
+    let refused = capsule.env.iter().any(|(name, _)| name == "RUSTUP_HOME");
+    assert!(!refused);
+    let registry = cargo.join("registry").display().to_string();
+    assert!(lists(
+        &settings,
+        "/sandbox/filesystem/allowWrite",
+        &registry
+    ));
 }
 
 #[test]

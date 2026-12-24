@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use super::CONTINUATION;
 use crate::git::worktree::WorktreeGit;
+use crate::stage_cache::session::SessionExports;
 
 /// Mode bits that let anyone but the owner write a file.
 const GROUP_OR_WORLD_WRITE: u32 = 0o022;
@@ -35,15 +36,15 @@ pub(crate) struct WrapperHostEnv {
     /// `LOOM_SESSION_EFFORT`. `spawn-guard.sh` records it for a subagent that
     /// resolves no effort of its own, since that subagent inherits this one.
     pub session_effort: Option<String>,
-    /// The stage cache's session environment, already rendered as
-    /// continuation lines by `stage_cache::session::wrapper_exports`.
-    pub cache_exports: String,
+    /// The stage cache's variables for the session's commands, and the
+    /// developer tools and relocated tool homes for claude.
+    pub cache_exports: SessionExports,
 }
 
 impl WrapperHostEnv {
     /// Shell-escaped `exec env` assignments, one continuation line each, in
-    /// the shape of the wrapper's other exports; the stage cache's last, so
-    /// its `PATH` replaces the allowlisted one.
+    /// the shape of the wrapper's other exports; those of `cache_exports`
+    /// last, so their `PATH` replaces the allowlisted one.
     pub(super) fn render(&self) -> String {
         let (git_setting_name, git_setting_value) = WorktreeGit::SESSION_GIT_PARAMETERS;
         let hook_path = (!self.hook_path.is_empty()).then(|| {
@@ -77,7 +78,7 @@ impl WrapperHostEnv {
             let assignment = escape(format!("{name}={}", value?).into());
             Some(format!("    {assignment} {CONTINUATION}"))
         })
-        .chain(std::iter::once(self.cache_exports.clone()))
+        .chain(std::iter::once(self.cache_exports.claude.clone()))
         .collect()
     }
 }

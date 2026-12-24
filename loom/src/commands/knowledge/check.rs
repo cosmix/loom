@@ -54,7 +54,7 @@ pub fn check(options: CheckOptions) -> Result<()> {
         reject_write_baseline_conflicts(&options)?;
         return write_baseline(&root, path);
     }
-    if !root.exists() {
+    if !KnowledgeDir::from_root(&root).exists() {
         report_missing_root(&root, options.json)?;
         if options.strict_evidence {
             strict_failure(1, &root);

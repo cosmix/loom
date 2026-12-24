@@ -158,7 +158,7 @@ CI proves selected emitted capsule denies under bubblewrap; it does not exercise
 
 Open boundaries include native file-tool credential coverage in checkout-rooted sessions, broad Git and shared cache grants, spawn-time sibling-directory enumeration, unmeasured tool routes, and bootstrap launches without the shared capsule. Stage capsules deny reads of `~/.codex/auth.json` and writes to `~/.codex/hooks/**`, `~/.codex/hooks.json`, `~/.codex/config.toml`, `~/.codex/AGENTS.md`, `~/.codex/prompts/**`, `~/.codex/loom-skill-catalog/**` and Loom-installed skill directories under `~/.codex/skills/`. Preserve the ban on `Read(...)` permission denies and keep stage environment filtering explicit.
 
-→ [Sandbox and Confinement Gaps](concerns/sandbox-and-confinement-gaps.md), [Agent Rule-Bending Hardening](concerns/agent-rule-bending-hardening.md)
+→ [Sandbox and Confinement Gaps](concerns/sandbox-and-confinement-gaps.md), [Stage Cache Tool Gaps](concerns/stage-cache-tool-gaps.md), [Agent Rule-Bending Hardening](concerns/agent-rule-bending-hardening.md)
 
 A confined command on macOS has no IP networking unless its stage sets `sandbox.network.allow_local_binding`; the opt-in cannot hold binds to loopback. See [macOS Confined IP Networking](concerns/state-confinement-gaps.md#macos-confined-ip-networking-is-off-by-default).
 

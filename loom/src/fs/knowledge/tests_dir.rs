@@ -22,6 +22,20 @@ fn test_knowledge_dir_initialize() {
     }
 }
 
+/// Loom creates the directory empty for a session that is denied writing it.
+#[test]
+fn an_empty_directory_is_no_knowledge_base_and_gets_an_index() {
+    let temp = TempDir::new().unwrap();
+    let knowledge = KnowledgeDir::new(temp.path()).unwrap();
+    fs::create_dir_all(knowledge.root()).unwrap();
+    assert!(!knowledge.exists());
+
+    knowledge.initialize().unwrap();
+
+    assert!(knowledge.exists());
+    assert!(knowledge.index_path().is_file());
+}
+
 #[test]
 fn test_knowledge_append() {
     let temp = TempDir::new().unwrap();

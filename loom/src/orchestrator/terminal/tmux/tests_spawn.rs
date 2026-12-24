@@ -2,6 +2,7 @@
 
 use super::socket::tests::{TmuxServerGuard, TmuxTmpDirGuard};
 use super::*;
+use crate::fs::permissions::scratch_home::ScratchHome;
 use crate::models::session::SessionType;
 use crate::models::stage::Stage;
 use crate::models::worktree::Worktree;
@@ -291,6 +292,7 @@ fn a_failed_spawn_aborts_and_leaves_no_pid_file() {
     // wiring, and the positive control below records which one ran. The third,
     // `try_mark_running` failing, needs a session already past `Spawning` and
     // is not reachable from here.
+    let _home = ScratchHome::set(); // a launch creates the denied directories below HOME
     let work = tempfile::TempDir::new().unwrap();
     // `remote_control::resolve` otherwise runs `claude --version` and memoizes
     // the verdict for the whole test PROCESS — this test must neither execute

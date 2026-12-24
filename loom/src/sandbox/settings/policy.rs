@@ -11,6 +11,11 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+// `sandbox::package_caches` is private to `sandbox`; launches reach it from here.
+#[cfg(test)]
+pub(crate) use crate::sandbox::package_caches::tests::HostVariables;
+pub(crate) use crate::sandbox::package_caches::{refused_homes, relocated_homes, RelocatedHomes};
+
 /// Credential paths every session must deny, including the host Codex credential.
 pub(crate) fn mandatory_deny_read() -> Vec<&'static str> {
     CREDENTIAL_DENY_READ_PATHS
@@ -170,6 +175,7 @@ fn push_unique(into: &mut Vec<String>, path: &str) {
 }
 
 /// Plan write grants followed by the package-manager caches every stage can use.
+/// Caches below a relocated home are in the config already ([`RelocatedHomes::apply`]).
 fn allow_write_settings(config: &MergedSandboxConfig) -> Vec<String> {
     let mut allow_write: Vec<String> = Vec::new();
     for path in config

@@ -102,6 +102,7 @@ pub(super) fn fixture() -> Fixture {
         // SAFETY: `getuid` has no preconditions and cannot fail.
         uid: unsafe { libc::getuid() },
         home: Some(home.clone()),
+        loom_user_dir: Some(home.join(".loom")),
     };
     Fixture {
         _temp: temp,

@@ -5,8 +5,10 @@
 use std::path::Path;
 
 use chrono::{Duration, Utc};
+use serial_test::serial;
 use tempfile::TempDir;
 
+use crate::fs::permissions::scratch_home::ScratchHome;
 use crate::fs::session_files::save_session;
 use crate::fs::stage_store::{load_stage, save_stage};
 use crate::git::get_or_create_worktree;
@@ -85,7 +87,9 @@ fn write_ahead_record(work_dir: &Path, stage_id: &str) -> (Session, std::path::P
 }
 
 #[test]
+#[serial]
 fn a_failed_spawn_keeps_the_branch_commits_index_and_untracked_files() {
+    let _home = ScratchHome::set();
     let repo = repo();
     let root = repo.path();
     let worktree = get_or_create_worktree("s", root, Some("main"), None).unwrap();

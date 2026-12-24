@@ -68,6 +68,10 @@ fn authoring_denies_feature_locks_and_missing_archived_bundles() -> Result<()> {
         assert!(!deny.contains(&edit(&f.root, rel)), "{rel}");
     }
     assert!(!os.contains(&json!(f.root.join("doc/plans/alpha/briefs/w"))));
+    // A sandbox leaves a file on the host where a denied directory is absent.
+    for rel in ["doc/plans/alpha/briefs/q", "doc/plans/beta/archive"] {
+        assert!(f.root.join(rel).is_dir(), "{rel}");
+    }
     Ok(())
 }
 

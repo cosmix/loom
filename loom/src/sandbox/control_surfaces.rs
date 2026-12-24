@@ -14,9 +14,11 @@ use std::path::{Component, Path, PathBuf};
 
 use super::PACKAGE_MANAGER_CACHE_WRITE_PATHS;
 
+mod host_dirs;
 mod session_denies;
 mod session_denies_contracts;
 
+pub(crate) use host_dirs::{ensure_denied_knowledge_dir, ensure_dir_below};
 pub(crate) use session_denies::{session_denies, DenyInputs, SessionDenies};
 pub(crate) use session_denies_contracts::{deny_contract_paths, ContractPaths};
 

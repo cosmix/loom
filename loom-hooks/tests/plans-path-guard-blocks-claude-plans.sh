@@ -18,6 +18,7 @@ ABS_HOOK="$(cd "$(dirname "$0")/.." && pwd)/plans-path-guard.sh"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-plans-guard.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/repo/docs/loom/knowledge"
+printf '# Index\n' >"$TMP/repo/docs/loom/knowledge/INDEX.md"
 (cd "$TMP/repo" && git init -q)
 set +e
 ERR=$(cd "$TMP/repo" && echo "$INPUT" | env -u LOOM_DOCS_ROOT bash "$ABS_HOOK" 2>&1 >/dev/null)

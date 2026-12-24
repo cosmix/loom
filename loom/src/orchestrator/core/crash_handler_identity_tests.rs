@@ -8,6 +8,7 @@
 //! and working — two agents in one worktree.
 
 use super::Orchestrator;
+use crate::fs::permissions::scratch_home::ScratchHome;
 use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
@@ -216,6 +217,7 @@ fn files_under(dir: &Path) -> std::collections::BTreeSet<std::path::PathBuf> {
 #[test]
 #[serial]
 fn a_fast_fail_crash_writes_no_file_under_the_work_dir() {
+    let _home = ScratchHome::set();
     let temp = tempfile::tempdir().unwrap();
     let work_dir = temp.path().join(".loom").join("work");
     let stage = executing_stage(&work_dir, "session-fast");

@@ -297,6 +297,34 @@ fn a_checkout_session_finds_every_directory_it_is_denied() {
 }
 
 #[test]
+fn a_worktree_session_finds_every_directory_it_is_denied() {
+    for placeholder in [false, true] {
+        let (_tmp, repo) = repo_with_two_worktrees();
+        let own = repo.join(".worktrees").join("s1");
+        let dirs = [
+            own.join(".loom"),
+            own.join(".claude"),
+            repo.join(".git/hooks"),
+        ];
+        for dir in &dirs {
+            if dir.exists() {
+                std::fs::remove_dir_all(dir).unwrap();
+            }
+            if placeholder {
+                std::fs::write(dir, "").unwrap();
+            }
+        }
+
+        let denies = repo_denies(&repo, Some(&own)).unwrap();
+
+        for dir in &dirs {
+            assert!(dir.is_dir(), "{} ({placeholder})", dir.display());
+            assert!(has(&denies.deny_write, dir.to_str().unwrap()), "{denies:?}");
+        }
+    }
+}
+
+#[test]
 fn a_checkout_session_keeps_a_file_with_content_and_a_linked_directory() {
     let repo = crate::test_git::TestRepo::builder().create();
     let target = TempDir::new().unwrap();
@@ -308,6 +336,39 @@ fn a_checkout_session_keeps_a_file_with_content_and_a_linked_directory() {
 
     assert_eq!(std::fs::read_to_string(&worktrees).unwrap(), "a file");
     assert_eq!(std::fs::read_link(&claude).unwrap(), target.path());
+}
+
+/// The sandbox holds a deny on an absent path with a mount point, so a directory
+/// that cannot be created stops no session.
+#[test]
+fn a_denied_directory_that_cannot_be_created_is_still_denied() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_tmp, repo) = repo_with_two_worktrees();
+    let own = repo.join(".worktrees").join("s1");
+    let read_only = |dir: &Path, on: bool| {
+        let mode = if on { 0o555 } else { 0o755 };
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    for (parent, names, worktree) in [
+        (repo.join(".git"), vec!["hooks"], Some(own.as_path())),
+        (own.clone(), vec![".loom", ".claude"], Some(own.as_path())),
+        (repo.clone(), vec![".claude"], None),
+    ] {
+        repo_denies(&repo, worktree).unwrap(); // Creates what still refuses a spawn.
+        let dirs: Vec<PathBuf> = names.iter().map(|name| parent.join(name)).collect();
+        for dir in &dirs {
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+        read_only(&parent, true);
+        let denies = repo_denies(&repo, worktree);
+        read_only(&parent, false);
+
+        let denies = denies.unwrap();
+        for dir in &dirs {
+            assert!(!dir.exists(), "{}: is the test run as root?", dir.display());
+            assert!(has(&denies.deny_write, dir.to_str().unwrap()), "{denies:?}");
+        }
+    }
 }
 
 #[test]

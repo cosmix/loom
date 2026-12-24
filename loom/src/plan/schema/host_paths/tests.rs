@@ -37,8 +37,27 @@ fn g1_flags_tmp_root_variants() {
 }
 
 #[test]
+#[serial_test::serial]
+fn g1_judges_the_expanded_entry() {
+    let home = TempDir::new().unwrap();
+    std::env::set_var("LOOM_TEST_EPHEMERAL_ROOT", "/tmp/loom-host-paths");
+    for entry in [
+        "${LOOM_TEST_EPHEMERAL_ROOT}/x",
+        "$LOOM_TEST_EPHEMERAL_ROOT/x/**",
+    ] {
+        let (stage, allow) = stage_grants(&[entry]);
+        let errors = host_path_errors(&stage, &allow, Some(home.path()));
+        assert_eq!(errors.len(), 1, "{entry}: {errors:?}");
+        assert!(
+            errors[0].contains("does not survive a reboot"),
+            "{errors:?}"
+        );
+    }
+}
+
+#[test]
 fn g1_leaves_relative_and_non_tmp_grants_clean() {
-    for entry in ["target/**", "tmp/x"] {
+    for entry in ["target/**", "tmp/x", "src/routes/$postId.tsx"] {
         let (stage, allow) = stage_grants(&[entry]);
         assert!(host_path_errors(&stage, &allow, None).is_empty(), "{entry}");
     }
@@ -53,21 +72,51 @@ fn g1_leaves_relative_and_non_tmp_grants_clean() {
 /// stays quiet even though the `TempDir` backing the home lives under
 /// `/tmp`.
 #[test]
-fn g2_flags_missing_home_relative_grant() {
+fn g2_flags_missing_grants_loom_does_not_create() {
     let home = TempDir::new().unwrap();
-    let (stage, allow) = stage_grants(&["~/grant"]);
+    for entry in ["~/.npmrc", "~/.claude/agents", "~/.claude/agents/**"] {
+        let (stage, allow) = stage_grants(&[entry]);
 
-    let errors = host_path_errors(&stage, &allow, Some(home.path()));
+        let errors = host_path_errors(&stage, &allow, Some(home.path()));
 
-    assert_eq!(errors.len(), 1, "{errors:?}");
-    assert!(errors[0].contains("does not exist on this host"));
+        assert_eq!(errors.len(), 1, "{entry}: {errors:?}");
+        assert!(errors[0].contains("does not exist on this host"));
+    }
+}
+
+#[test]
+fn g2_flags_a_grant_with_an_unset_variable() {
+    for entry in [
+        "~/${LOOM_TEST_UNSET}/x",
+        "${LOOM_TEST_UNSET}/x",
+        "/srv/$LOOM_TEST_UNSET",
+    ] {
+        let (stage, allow) = stage_grants(&[entry]);
+
+        let errors = host_path_errors(&stage, &allow, None);
+
+        assert_eq!(errors.len(), 1, "{entry}: {errors:?}");
+        assert!(errors[0].contains("not set"), "{errors:?}");
+    }
+}
+
+#[test]
+fn g2_accepts_a_missing_directory_that_loom_creates() {
+    let home = TempDir::new().unwrap();
+    for entry in ["~/grant", "~/.cache/tool/", "~/store.d/**"] {
+        let (stage, allow) = stage_grants(&[entry]);
+
+        let errors = host_path_errors(&stage, &allow, Some(home.path()));
+
+        assert!(errors.is_empty(), "{entry}: {errors:?}");
+    }
 }
 
 #[test]
 fn g2_clean_once_home_relative_grant_exists() {
     let home = TempDir::new().unwrap();
-    std::fs::create_dir_all(home.path().join("grant")).unwrap();
-    let (stage, allow) = stage_grants(&["~/grant"]);
+    std::fs::write(home.path().join(".npmrc"), "").unwrap();
+    let (stage, allow) = stage_grants(&["~/.npmrc"]);
 
     assert!(host_path_errors(&stage, &allow, Some(home.path())).is_empty());
 }

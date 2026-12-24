@@ -52,6 +52,16 @@
 
 **Fix:** [Stage Build Cache](../architecture/stage-build-cache.md#host-seeds-come-from-looms-own-environment).
 
+## Stage Cache Variables Reached Unsandboxed Hooks and Gate Jobs
+
+**What happened:** the wrapper's `exec env -i` line gave claude every stage cache variable, among them `PERL5LIB` and `GEM_HOME`. Hooks inherit claude's environment and run outside the sandbox, so a module a session planted in the cache would have run there. The same variables let a planted `Test/More.pm` end a failing criterion of a host job with exit 0, and `turbo run test` replay the session's result.
+
+**Why:** each variable was judged by the session command that needed it. Who else inherits it, and that the session can write the directory it names, was not asked.
+
+**Prevention:** for every variable that names a session-writable directory, list the processes that receive it (claude, hooks, workers, host jobs) and ask whether any program loads code, reads configuration or reports a stored result from there.
+
+**Fix:** the variables go only into the script that precedes the session's sandboxed commands, and `stage_cache/host_jobs.rs` restricts a host job's set; a test lists what stays shared. See [Stage Build Cache](../architecture/stage-build-cache.md#what-a-sessions-commands-get-beside-claudes-environment).
+
 ## One sccache Socket in the Shared Root Let a Host Job Reach the Session's Server
 
 **What happened:** the first design put every consumer's socket in the stage cache root (`s.sock`, `w.sock`, `h.sock`) and relied on Seatbelt granting `h.sock` alone. Review found that bubblewrap cannot filter path-based Unix sockets and binds the whole root for Linux host jobs and workers, so a host job could connect to the session's server, which runs compilers outside the host job's confinement. macOS provisioning's blanket outbound allow reached it too.

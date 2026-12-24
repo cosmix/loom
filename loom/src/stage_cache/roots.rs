@@ -2,7 +2,9 @@
 //! environment names as read-only seeds, and toolchains installed under HOME.
 
 use super::install_roots::install_roots;
+use super::seeding::Seeding;
 use super::writable::Writable;
+use super::{managed_tools, scripting_tools};
 use crate::fs::permissions::state_root::{
     CODEX_AUTH_DENY_READ_PATH, CREDENTIAL_DENY_READ_PATHS, CREDENTIAL_FILE_DENY_READ_PATHS,
 };
@@ -12,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 /// Toolchain install roots below HOME that version managers and global
 /// package installs write; `PATH` symlinks often point into them.
-const TOOLCHAIN_ROOTS: [&str; 14] = [
+const TOOLCHAIN_ROOTS: [&str; 20] = [
     ".local/bin",
     ".local/pipx",
     "go/bin",
@@ -27,6 +29,13 @@ const TOOLCHAIN_ROOTS: [&str; 14] = [
     ".pyenv/versions",
     ".jdks",
     ".deno/bin",
+    // Hex keeps its keys in `.hex`, RubyGems its own in `.gem`.
+    ".mix/archives",
+    ".mix/elixir",
+    ".rbenv/versions",
+    ".rvm/rubies",
+    ".rvm/gems",
+    ".julia/juliaup",
 ];
 
 /// System-wide install roots, readable whenever they exist.
@@ -110,13 +119,19 @@ fn fits_a_list(path: &Path) -> bool {
 /// seed whose path reaches one of the command's `writable` roots, as named or
 /// at any symlink hop, is left out (`Seeds::resolve`).
 pub fn seed_read_roots(host_env: &BTreeMap<String, OsString>, writable: &[&Path]) -> Vec<PathBuf> {
-    let seeds = Seeds::resolve(host_env, &Writable::new(writable));
+    let writable = Writable::new(writable);
+    let seeds = Seeds::resolve(host_env, &writable);
     let mut roots = Vec::new();
     for seed in [seeds.go, seeds.ccache, seeds.maven, seeds.gradle]
         .into_iter()
         .flatten()
     {
         push_canonical(&mut roots, &seed);
+    }
+    for tool_seeds in [managed_tools::seeds, scripting_tools::seeds] {
+        for seed in Seeding::resolve(tool_seeds, host_env, &writable).granted(tool_seeds) {
+            push_canonical(&mut roots, &seed);
+        }
     }
     roots
 }
@@ -257,7 +272,7 @@ fn outermost(roots: Vec<PathBuf>) -> Vec<PathBuf> {
 }
 
 /// An absolute `HOME` from `host_env`.
-fn home(host_env: &BTreeMap<String, OsString>) -> Option<PathBuf> {
+pub(super) fn home(host_env: &BTreeMap<String, OsString>) -> Option<PathBuf> {
     absolute(host_env, "HOME")
 }
 
@@ -272,7 +287,7 @@ fn absolute(host_env: &BTreeMap<String, OsString>, name: &str) -> Option<PathBuf
 /// Every credential path the default deny-read list names below HOME
 /// (`sandbox_config::default_deny_read`), plus the codex credential, each as
 /// written and, when it exists, resolved through symlinks.
-fn credential_paths(home: &Path) -> Vec<PathBuf> {
+pub(super) fn credential_paths(home: &Path) -> Vec<PathBuf> {
     let canonical_home = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
     let names = CREDENTIAL_DENY_READ_PATHS
         .into_iter()
@@ -294,7 +309,7 @@ fn credential_paths(home: &Path) -> Vec<PathBuf> {
 }
 
 /// Whether `path` is, lies inside or contains one of `credentials`.
-fn exposes_credentials(path: &Path, credentials: &[PathBuf]) -> bool {
+pub(super) fn exposes_credentials(path: &Path, credentials: &[PathBuf]) -> bool {
     let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     credentials.iter().any(|credential| {
         [path, canonical.as_path()]

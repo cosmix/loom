@@ -197,6 +197,7 @@ fn prose_roots_default_to_the_projects_docs_root() {
     std::fs::create_dir_all(&work).expect("create work dir");
     std::fs::write(work.join("config.toml"), "[docs]\nroot = \"docs\"\n").expect("write config");
     std::fs::create_dir_all(root.path().join("docs/loom/knowledge")).expect("create docs tree");
+    std::fs::write(root.path().join("docs/loom/knowledge/INDEX.md"), "").expect("write index");
 
     assert_eq!(
         RetrievalConfig::load(root.path()).prose_roots,

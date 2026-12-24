@@ -14,9 +14,14 @@ pub mod base_checkout;
 pub mod cleanup;
 mod developer;
 mod environment;
+mod host_jobs;
 mod install_roots;
+mod managed_tools;
 mod roots;
+mod scripting_tools;
+mod seeding;
 pub mod session;
+mod tool_path;
 mod writable;
 
 #[cfg(test)]
@@ -40,9 +45,11 @@ mod writable_tests;
 
 pub use developer::DeveloperTools;
 pub use environment::{
-    drop_credentialed_proxies, go_proxy, goproxy_has_userinfo, host_env_from, host_env_from_process,
+    drop_credentialed_proxies, go_proxy, goproxy_has_userinfo, host_env_from,
+    host_env_from_process, tool_host_names,
 };
 pub use roots::{seed_read_roots, toolchain_read_roots};
+pub use tool_path::TOOL_PATH_ENV;
 
 use anyhow::{Context, Result};
 use nix::dir::Dir;
@@ -170,7 +177,14 @@ impl StageCache {
     /// swapped for a symlink (the root itself is the stage's to write).
     pub fn ensure(&self) -> Result<PathBuf> {
         let parents: Vec<&str> = self.parents.iter().map(String::as_str).collect();
-        self.ensure_below(&parents)
+        let root = self.ensure_below(&parents)?;
+        // A base run's cache serves host jobs alone, which use a private one.
+        if parents == PARENTS {
+            if let Err(error) = ensure_sbt_tmp(&root) {
+                tracing::warn!("sbt will fail in this stage: {error:#}");
+            }
+        }
+        Ok(root)
     }
 
     /// The root's name, shared by the directories kept for this stage
@@ -209,6 +223,19 @@ impl StageCache {
         }
         Ok(path)
     }
+}
+
+/// Create `sbt/tmp` below `root`, the `java.io.tmpdir` of a session's or
+/// worker's sbt: the JVM does not. The root is the stage's to write, so this
+/// follows no link, and a failure is no reason to refuse the root.
+fn ensure_sbt_tmp(root: &Path) -> Result<()> {
+    let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    let root_dir = Dir::open(root, flags, Mode::empty())
+        .with_context(|| format!("open {}", root.display()))?;
+    let path = root.join("sbt");
+    let sbt = open_owned(root_dir.as_fd(), "sbt", &path)?;
+    open_owned(sbt.as_fd(), "tmp", &path.join("tmp"))?;
+    Ok(())
 }
 
 /// The per-user cache directory below HOME: `Library/Caches` on macOS,

@@ -69,7 +69,8 @@ check_symlinked_docs_loom() {
 check_docs_tree_walk() {
 	local repo="$TMP/docs-tree/repo"
 	make_repo "$repo"
-	mkdir -p "$repo/docs/loom/knowledge" "$repo/sub dir"
+	mkdir -p "$repo/docs/loom/knowledge" "$repo/doc" "$repo/sub dir"
+	printf '# Index\n' >"$repo/docs/loom/knowledge/INDEX.md"
 	expect_root "repo root resolves the docs tree" docs "$(_loom_docs_root "$repo")"
 	expect_root "subdirectory with a space walks up to the docs tree" docs "$(_loom_docs_root "$repo/sub dir")"
 }
@@ -78,7 +79,18 @@ check_two_trees_fall_back_to_doc() {
 	local repo="$TMP/two-trees/repo"
 	make_repo "$repo"
 	mkdir -p "$repo/doc/loom/knowledge" "$repo/docs/loom/knowledge"
+	printf '# Index\n' | tee "$repo/doc/loom/knowledge/INDEX.md" >"$repo/docs/loom/knowledge/INDEX.md"
 	expect_root "two loom trees resolve to doc" doc "$(_loom_docs_root "$repo")"
+}
+
+# An empty tree is one loom created ahead of a denied session, not a docs root.
+check_empty_tree_is_ignored() {
+	local repo="$TMP/empty-tree/repo"
+	make_repo "$repo"
+	mkdir -p "$repo/doc/loom/knowledge" "$repo/docs/loom/knowledge"
+	printf 'x\n' >"$repo/docs/loom/knowledge/.hidden"
+	expect_root "an empty doc tree beside a filled docs tree" docs "$(_loom_docs_root "$repo")"
+	expect_root "the same from a subdirectory" docs "$(_loom_docs_root "$repo/doc")"
 }
 
 check_relative_path_without_repo() {
@@ -91,7 +103,8 @@ check_relative_path_without_repo() {
 check_unsafe_override_ignored() {
 	local repo="$TMP/override/repo"
 	make_repo "$repo"
-	mkdir -p "$repo/docs/loom/knowledge"
+	mkdir -p "$repo/docs/loom/knowledge" "$repo/doc"
+	printf '# Index\n' >"$repo/docs/loom/knowledge/INDEX.md"
 	expect_root "unsafe LOOM_DOCS_ROOT=doc. is ignored" docs "$(LOOM_DOCS_ROOT='doc.' _loom_docs_root "$repo")"
 }
 
@@ -108,6 +121,7 @@ check_accepted_names
 check_symlinked_docs_loom
 check_docs_tree_walk
 check_two_trees_fall_back_to_doc
+check_empty_tree_is_ignored
 check_relative_path_without_repo
 check_unsafe_override_ignored
 check_valid_override_wins_over_scan

@@ -363,7 +363,9 @@ mod tests {
         let remap = docs_root_remap_line(&DocsRoot::parse("docs")?).expect("docs remaps");
         for (name, expected_remap) in [("docs", true), ("doc", false)] {
             let repo = tempfile::tempdir()?;
-            std::fs::create_dir_all(repo.path().join(name).join("loom/knowledge"))?;
+            let knowledge = repo.path().join(name).join("loom/knowledge");
+            std::fs::create_dir_all(&knowledge)?;
+            std::fs::write(knowledge.join("INDEX.md"), "# Index\n")?;
             let work_dir = repo.path().join(".loom/work");
             let path = generate_merge_signal(&session, &stage, "stage", "main", &[], &work_dir)?;
             let signal = std::fs::read_to_string(path)?;

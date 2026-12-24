@@ -2,7 +2,9 @@
 //! cache root, layered over read-only host seeds where the tool supports it.
 
 use super::roots::Seeds;
+use super::seeding::Seeding;
 use super::writable::Writable;
+use super::{host_jobs, managed_tools, scripting_tools, tool_path};
 use super::{Consumer, DeveloperTools, StageCache};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -38,6 +40,21 @@ pub(super) const HOST_ENV_NAMES: [&str; 9] = [
     "GOPROXY",
     "GOFLAGS",
 ];
+
+/// The host variables the tool modules read beside `HOST_ENV_NAMES`: cache
+/// locations, never a value that can hold a secret. The daemon's environment
+/// keeps each one (`daemon/server/environment.rs`).
+pub fn tool_host_names() -> impl Iterator<Item = &'static str> {
+    managed_tools::HOST_NAMES
+        .iter()
+        .chain(scripting_tools::HOST_NAMES)
+        .copied()
+}
+
+/// Whether the stage cache reads `name` from the host environment.
+pub(super) fn is_host_name(name: &str) -> bool {
+    HOST_ENV_NAMES.contains(&name) || tool_host_names().any(|tool| tool == name)
+}
 
 /// Whether any entry of a `GOPROXY` list (separated by `,` or `|`) has userinfo
 /// in its authority, the part between `scheme://` and the next `/`; also reads
@@ -82,8 +99,9 @@ pub fn drop_credentialed_proxies(command: &mut std::process::Command) {
     }
 }
 
-/// The `HOST_ENV_NAMES` of `vars`; a name that is not UTF-8 is skipped, and a
-/// `GOPROXY` with URL userinfo is dropped so the default chain applies.
+/// The variables of `vars` the cache reads (`is_host_name`); a name that is
+/// not UTF-8 is skipped, and a `GOPROXY` with URL userinfo is dropped so the
+/// default chain applies.
 pub fn host_env_from<I>(vars: I) -> BTreeMap<String, OsString>
 where
     I: IntoIterator<Item = (OsString, OsString)>,
@@ -91,15 +109,15 @@ where
     vars.into_iter()
         .filter_map(|(name, value)| {
             let name = name.into_string().ok()?;
-            let wanted = HOST_ENV_NAMES.contains(&name.as_str());
+            let wanted = is_host_name(&name);
             let credential = name == "GOPROXY" && goproxy_has_userinfo(&value);
             (wanted && !credential).then_some((name, value))
         })
         .collect()
 }
 
-/// This process's `HOST_ENV_NAMES`: every consumer's seeds resolve from loom's
-/// own environment, never from a confined command's filtered one.
+/// This process's variables the cache reads: every consumer's seeds resolve
+/// from loom's own environment, never from a confined command's filtered one.
 pub fn host_env_from_process() -> BTreeMap<String, OsString> {
     host_env_from(std::env::vars_os())
 }
@@ -215,7 +233,8 @@ impl StageCache {
         developer: Option<&DeveloperTools>,
     ) -> BTreeMap<String, OsString> {
         let mut vars = Vars(BTreeMap::new());
-        let seeds = Seeds::resolve(host_env, &Writable::new(&[&self.root, worktree_root]));
+        let writable = Writable::new(&[&self.root, worktree_root]);
+        let seeds = Seeds::resolve(host_env, &writable);
         for (name, child) in ROOT_DIRS {
             vars.set(name, self.root.join(child));
         }
@@ -235,15 +254,51 @@ impl StageCache {
         if let Some(socket) = self.sccache_socket(consumer) {
             vars.set("SCCACHE_SERVER_UDS", socket);
         }
+        if let Some(dir) = self.runtime_dir(consumer) {
+            vars.set("XDG_RUNTIME_DIR", dir);
+        }
         self.maven(&mut vars, seeds.maven.as_deref());
         if let Some(seed) = seeds.gradle {
             vars.set("GRADLE_RO_DEP_CACHE", seed);
         }
         vars.set("GRADLE_OPTS", GRADLE_IN_PROCESS_OPTS);
+        self.tools(&mut vars, consumer, host_env, &writable);
         if let Some(developer) = developer {
             developer_tools(&mut vars, developer, host_env.get("PATH"));
         }
         vars.0
+    }
+
+    /// The variables of the tool modules, for a host job without what lets the
+    /// session decide its outcome ([`host_jobs`]).
+    fn tools(
+        &self,
+        vars: &mut Vars,
+        consumer: Consumer,
+        host_env: &BTreeMap<String, OsString>,
+        writable: &Writable,
+    ) {
+        let managed = Seeding::resolve(managed_tools::seeds, host_env, writable);
+        managed_tools::set(&mut vars.0, &self.root, &managed);
+        let scripting = Seeding::resolve(scripting_tools::seeds, host_env, writable);
+        scripting_tools::set(&mut vars.0, &self.root, &scripting);
+        match consumer {
+            Consumer::Session => tool_path::set(&mut vars.0, &self.root),
+            Consumer::HostJob => {
+                host_jobs::restrict(&mut vars.0, &self.root, self.socket_dir.as_deref())
+            }
+            Consumer::Worker => {}
+        }
+    }
+
+    /// `XDG_RUNTIME_DIR` for a host job or worker on Linux, whose boundary
+    /// hides the host's: sbt creates its boot socket's directory there, and
+    /// .NET 10 its named mutexes. claude's own process keeps the host's, which
+    /// loom's relay hook derives the scratch root from; a session's commands
+    /// get theirs from `launch::wrapper::command_env`.
+    fn runtime_dir(&self, consumer: Consumer) -> Option<&Path> {
+        let hidden = cfg!(target_os = "linux") && consumer != Consumer::Session;
+        self.socket_dir.as_deref().filter(|_| hidden)
     }
 
     /// The sccache server socket `consumer` starts, omitted when it would not

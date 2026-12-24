@@ -66,9 +66,13 @@ fn test_cleanup_stage_files() {
     })
     .unwrap();
 
-    assert!(wrapper_script_path(work_dir, pid_key).exists());
+    let scripts = [
+        wrapper_script_path(work_dir, pid_key),
+        command_env_path(work_dir, pid_key),
+    ];
+    assert!(scripts.iter().all(|script| script.exists()));
     cleanup_stage_files(work_dir, pid_key);
-    assert!(!wrapper_script_path(work_dir, pid_key).exists());
+    assert!(!scripts.iter().any(|script| script.exists()));
 }
 
 #[test]

@@ -1,9 +1,12 @@
 //! Minimal environment inherited by the long-lived daemon process.
 
 use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::fs::work_dir::WorkDir;
 use crate::git::signing::SIGNING_ENV_NAMES;
+use crate::sandbox::settings::policy::refused_homes;
 
 const HOST_ENV_ALLOWLIST: &[&str] = &[
     "HOME",
@@ -66,7 +69,8 @@ const HOST_ENV_ALLOWLIST: &[&str] = &[
     // also places the stage cache root, so the daemon and the CLI resolve the
     // same one. `GOPROXY` and `GOFLAGS` are forwarded too; the capture
     // drops a `GOPROXY` with URL userinfo. `MAVEN_OPTS` stays out: it can
-    // carry proxy passwords.
+    // carry proxy passwords. The locations its tool modules read are added by
+    // `is_allowed` (`stage_cache::tool_host_names`).
     "GOPATH",
     "GOMODCACHE",
     "CCACHE_DIR",
@@ -74,6 +78,11 @@ const HOST_ENV_ALLOWLIST: &[&str] = &[
     "XDG_CACHE_HOME",
     "GOPROXY",
     "GOFLAGS",
+    // The Rust tool homes, whose caches sessions are granted
+    // (`sandbox::package_caches`). [`DaemonEnvironment::capture`] drops a value
+    // loom refuses to grant.
+    "CARGO_HOME",
+    "RUSTUP_HOME",
 ];
 
 const LOOM_CONTROL_ALLOWLIST: &[&str] = &["LOOM_HOOKS_DIR"];
@@ -84,8 +93,46 @@ pub(super) struct DaemonEnvironment {
 }
 
 impl DaemonEnvironment {
+    /// The daemon hands its tool homes to criteria and workers, which may read all
+    /// of a `RUSTUP_HOME`, so a home refused for sessions never enters it: every
+    /// process it starts uses the default home instead.
     pub(super) fn capture() -> Self {
-        Self::capture_from(std::env::vars_os())
+        let (environment, refused) = Self::capture_accepted();
+        for variable in refused {
+            eprintln!(
+                "Warning: ignoring {variable}: loom keeps no tool home in the directory it names"
+            );
+        }
+        environment
+    }
+
+    /// The captured environment and the names of the tool home variables left out.
+    fn capture_accepted() -> (Self, Vec<&'static str>) {
+        let mut environment = Self::capture_from(std::env::vars_os());
+        let refused = environment.drop_refused_homes(
+            dirs::home_dir().as_deref(),
+            &project_root(),
+            crate::relay::scratch_root_from_env().ok().as_deref(),
+        );
+        (environment, refused)
+    }
+
+    /// Drop each tool home variable `refused_homes` names, or every one when
+    /// `home` or `scratch_root` is unknown, and return the dropped names.
+    fn drop_refused_homes(
+        &mut self,
+        home: Option<&Path>,
+        repo_root: &Path,
+        scratch_root: Option<&Path>,
+    ) -> Vec<&'static str> {
+        let value = |name: &str| {
+            let (_, value) = self.variables.iter().find(|(key, _)| key == name)?;
+            Some(value.clone())
+        };
+        let refused = refused_homes(value, home, repo_root, scratch_root);
+        self.variables
+            .retain(|(key, _)| !refused.iter().any(|name| key == name));
+        refused
     }
 
     /// Start `command` from an empty environment holding only the captured
@@ -123,7 +170,16 @@ fn is_credential_proxy(key: &OsString, value: &OsString) -> bool {
 /// The allowlisted subset of this process's environment: exactly what the
 /// daemon child is started with.
 pub(crate) fn daemon_environment_pairs() -> Vec<(OsString, OsString)> {
-    DaemonEnvironment::capture().variables
+    DaemonEnvironment::capture_accepted().0.variables
+}
+
+/// The project `loom run` starts the daemon for, which inherits this directory.
+fn project_root() -> PathBuf {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    WorkDir::new(&cwd)
+        .ok()
+        .and_then(|work_dir| work_dir.main_project_root())
+        .unwrap_or(cwd)
 }
 
 /// A variable the daemon child receives. The signing variables reach the
@@ -134,169 +190,12 @@ fn is_allowed(key: &OsStr) -> bool {
         .iter()
         .chain(LOOM_CONTROL_ALLOWLIST)
         .chain(&SIGNING_ENV_NAMES)
+        .copied()
+        .chain(crate::stage_cache::tool_host_names())
         .any(|allowed| key == OsStr::new(allowed))
         || key.as_encoded_bytes().starts_with(b"LC_")
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn secret_canaries_and_privileged_loom_values_are_not_captured() {
-        let environment = DaemonEnvironment::capture_from([
-            ("HOME", "/safe/home"),
-            ("PATH", "/usr/bin:/bin"),
-            ("LC_MESSAGES", "en_GB.UTF-8"),
-            ("TERM", "xterm-256color"),
-            ("TERMINFO", "/home/user/.local/kitty.app/lib/kitty/terminfo"),
-            ("TERMINFO_DIRS", "/usr/share/terminfo:/etc/terminfo"),
-            ("HTTP_PROXY", "http://proxy.internal:8080"),
-            ("HTTPS_PROXY", "http://proxy.internal:8080"),
-            ("NO_PROXY", "localhost,127.0.0.1"),
-            ("LOOM_ADMIN_TOKEN", "secret-canary"),
-            ("LOOM_ADMIN_PROOF", "secret-canary"),
-            ("LOOM_STAGE_ID", "ambient-stage"),
-            ("AWS_SECRET_ACCESS_KEY", "secret-canary"),
-            ("GITHUB_TOKEN", "secret-canary"),
-        ]);
-        let keys: Vec<&OsStr> = environment
-            .variables
-            .iter()
-            .map(|(key, _)| key.as_os_str())
-            .collect();
-
-        assert!(keys.contains(&OsStr::new("HOME")));
-        assert!(keys.contains(&OsStr::new("PATH")));
-        assert!(keys.contains(&OsStr::new("LC_MESSAGES")));
-        assert!(keys.contains(&OsStr::new("TERM")));
-        // See the HOST_ENV_ALLOWLIST comment above: TERM without its
-        // terminfo location is half a contract.
-        assert!(keys.contains(&OsStr::new("TERMINFO")));
-        assert!(keys.contains(&OsStr::new("TERMINFO_DIRS")));
-        // The quota poller's outbound HTTP requests need these to honor a
-        // proxied network from inside the daemon's stripped environment.
-        assert!(keys.contains(&OsStr::new("HTTP_PROXY")));
-        assert!(keys.contains(&OsStr::new("HTTPS_PROXY")));
-        assert!(keys.contains(&OsStr::new("NO_PROXY")));
-        assert!(!keys.contains(&OsStr::new("LOOM_ADMIN_TOKEN")));
-        assert!(!keys.contains(&OsStr::new("LOOM_ADMIN_PROOF")));
-        assert!(!keys.contains(&OsStr::new("LOOM_STAGE_ID")));
-        assert!(!keys.contains(&OsStr::new("AWS_SECRET_ACCESS_KEY")));
-        assert!(!keys.contains(&OsStr::new("GITHUB_TOKEN")));
-    }
-
-    #[test]
-    fn rust_log_and_sccache_variables_are_captured() {
-        let environment = DaemonEnvironment::capture_from([
-            ("RUST_LOG", "loom=debug"),
-            ("SCCACHE_DIR", "/safe/home/.cache/sccache"),
-            ("SCCACHE_CACHE_SIZE", "10G"),
-            ("LOOM_SCCACHE", "/opt/homebrew/bin/sccache"),
-            ("RUSTC_WRAPPER", "/opt/homebrew/bin/sccache"),
-            ("LOOM_HOME", "/safe/home/.loom"),
-            ("LOOM_UNLISTED_SETTING", "ambient"),
-        ]);
-        let keys: Vec<&OsStr> = environment
-            .variables
-            .iter()
-            .map(|(key, _)| key.as_os_str())
-            .collect();
-
-        for listed in [
-            "RUST_LOG",
-            "SCCACHE_DIR",
-            "SCCACHE_CACHE_SIZE",
-            "LOOM_SCCACHE",
-            "RUSTC_WRAPPER",
-            "LOOM_HOME",
-        ] {
-            assert!(keys.contains(&OsStr::new(listed)), "{listed} is captured");
-        }
-        assert!(!keys.contains(&OsStr::new("LOOM_UNLISTED_SETTING")));
-    }
-
-    #[test]
-    fn signing_variables_reach_the_daemon_child_but_never_a_stage_environment() {
-        let source = [
-            ("HOME", "/safe/home"),
-            ("GNUPGHOME", "/safe/home/.gnupg"),
-            ("SSH_AUTH_SOCK", "/run/user/1000/ssh-agent.sock"),
-            ("XDG_CONFIG_HOME", "/safe/home/.config"),
-            ("GIT_CONFIG_GLOBAL", "/safe/home/.gitconfig"),
-        ];
-        let environment = DaemonEnvironment::capture_from(source);
-        let keys: Vec<&OsStr> = environment
-            .variables
-            .iter()
-            .map(|(key, _)| key.as_os_str())
-            .collect();
-        for (name, _) in source {
-            assert!(
-                keys.contains(&OsStr::new(name)),
-                "{name} reaches the daemon"
-            );
-        }
-        for (name, _) in daemon_environment_pairs() {
-            assert!(is_allowed(&name), "{name:?} is outside the allowlist");
-        }
-
-        let stage_source = &source[..3];
-        let mut command = Command::new("true");
-        crate::process::apply_stage_environment_from(&mut command, stage_source.iter().copied());
-        let stage: Vec<&OsStr> = command.get_envs().map(|(key, _)| key).collect();
-        assert_eq!(stage, vec![OsStr::new("HOME")]);
-
-        let session = crate::process::agent_session_environment_from(stage_source.iter().copied());
-        for (name, _) in &session {
-            assert!(
-                !SIGNING_ENV_NAMES
-                    .iter()
-                    .any(|signing| name.as_os_str() == OsStr::new(signing)),
-                "{name:?} reaches a stage session"
-            );
-        }
-    }
-
-    #[test]
-    fn build_cache_settings_are_captured_and_maven_opts_is_not() {
-        let forwarded = [
-            "GOPATH",
-            "GOMODCACHE",
-            "CCACHE_DIR",
-            "GRADLE_USER_HOME",
-            "XDG_CACHE_HOME",
-            "GOPROXY",
-            "GOFLAGS",
-        ];
-        for name in forwarded {
-            assert!(is_allowed(OsStr::new(name)), "{name} is forwarded");
-        }
-        assert!(
-            !is_allowed(OsStr::new("MAVEN_OPTS")),
-            "MAVEN_OPTS can carry a proxy password"
-        );
-    }
-
-    #[test]
-    fn a_goproxy_with_userinfo_is_not_captured() {
-        let captured = |proxy: &str| {
-            DaemonEnvironment::capture_from([("GOPROXY", proxy)])
-                .variables
-                .len()
-        };
-        assert_eq!(captured("https://user:secret@proxy.example,direct"), 0);
-        assert_eq!(captured("user:token@proxy.example,direct"), 0);
-        assert_eq!(captured("https://proxy.example/a@b,direct"), 1);
-    }
-
-    #[test]
-    fn every_agent_session_variable_survives_the_daemon_capture() {
-        for name in crate::process::AGENT_SESSION_ENV_NAMES {
-            assert!(
-                is_allowed(OsStr::new(name)),
-                "{name} reaches stage sessions but the daemon drops it"
-            );
-        }
-    }
-}
+#[path = "environment_tests.rs"]
+mod tests;

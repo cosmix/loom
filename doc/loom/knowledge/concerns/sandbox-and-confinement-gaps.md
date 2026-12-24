@@ -23,17 +23,18 @@ has the full contents):
 | `process/environment.rs` `AGENT_SESSION_ENV_NAMES`  | Rust `&[&str]` | stage agent sessions: `wrapper/script_text.rs` renders its `exec env -i` shell loop from it |
 | `daemon/server/environment.rs` `HOST_ENV_ALLOWLIST` | Rust `&[&str]` | the daemon child                                                                            |
 
-One constant now drives the wrapper, and tests pin every session name into the other two lists, so
+One constant drives the wrapper, and tests pin every session name into the other two lists, so
 the lists cannot drift apart silently. What remains is a deliberate gap: sessions do
 not receive the proxy variables, the CA bundle locations (`SSL_CERT_FILE`, `SSL_CERT_DIR`,
-`NIX_SSL_CERT_FILE`), `CARGO_HOME` or `RUSTUP_HOME`, although plan-authored commands do, and no
-list forwards `CLAUDE_CONFIG_DIR`.
+`NIX_SSL_CERT_FILE`), although plan-authored commands do, and no list forwards `CLAUDE_CONFIG_DIR`.
+`CARGO_HOME` and `RUSTUP_HOME` reach a session through `package_caches.rs::relocated_homes`, when accepted.
 
-The stage cache variables are a fourth route that bypasses these lists: `stage_cache/session.rs::wrapper_exports` appends them to the wrapper's `exec env -i` line, and the daemon list keeps the nine names the cache reads (`stage_cache/environment.rs::HOST_ENV_NAMES`), among them `GOPROXY` and `GOFLAGS` ([Stage Build Cache](../architecture/stage-build-cache.md)). A credential-bearing `GOPROXY` is dropped when the cache reads it, but it still sits in the daemon's own environment, inherited by `Inherit` commands and the tmux server ([open suggestion](state-confinement-gaps.md#open-reviewer-suggestions-from-the-stage-cache-plan)).
+The stage cache variables are a fourth route that bypasses these lists: `stage_cache/session.rs::wrapper_exports` puts them in the script that precedes a session's Bash commands, never in claude's own environment, and the daemon list keeps the names the cache reads (`stage_cache/environment.rs::HOST_ENV_NAMES` and `tool_host_names`), among them `GOPROXY` and `GOFLAGS` ([Stage Build Cache](../architecture/stage-build-cache.md)). A credential-bearing `GOPROXY` is dropped when the cache reads it, but it still sits in the daemon's own environment, inherited by `Inherit` commands and the tmux server ([open suggestion](state-confinement-gaps.md#open-reviewer-suggestions-from-the-stage-cache-plan)).
 
 **Concrete failure mode:** on a host behind a corporate proxy, a plan-authored acceptance command
 can fetch and a stage agent session cannot, and the symptom is a network failure inside the agent
-with no error pointing at an env allowlist. A relocated `CARGO_HOME` hides the same way.
+with no error pointing at an env allowlist. A `CARGO_HOME` refused at launch hides the same way,
+except for a warning in the daemon log.
 
 **Fix when needed:** add the names to `AGENT_SESSION_ENV_NAMES` (the wrapper follows) and keep the
 subset tests green.
@@ -58,9 +59,9 @@ Two gaps from PLAN-loom-state-confinement were accepted, not closed:
   in practice — a deny always wins over an allow, and the sandbox resolves symlinks before
   applying either — but the filter itself does not detect the symlink.
 - **Shared package-manager caches stay writable** (`sandbox::PACKAGE_MANAGER_CACHE_WRITE_PATHS`).
-  `~/.rustup/toolchains` and `~/.local/share/uv` are not granted, but the cargo, bun, npm, pnpm,
-  yarn, deno, uv, pip and go caches are one directory shared by every concurrent session and read
-  by the operator's own builds. [State Confinement Gaps](state-confinement-gaps.md) has the
+  `~/.rustup/toolchains` is not granted, but the cargo caches, rustup's download directories and
+  Dart's and Flutter's state files are shared by every concurrent session, and the operator's own
+  builds read the cargo ones. Every other tool writes the stage's cache. [State Confinement Gaps](state-confinement-gaps.md) has the
   consequence. The gap is open: no plan makes them per-session.
 
 ## No `Read(...)` Deny Rule May Exist in Any Settings File

@@ -23,6 +23,7 @@ fn docs_root_entry(repo: &Path) -> Value {
 fn config_note_on_mismatch() {
     let repo = TempDir::new().expect("temp repo");
     std::fs::create_dir_all(repo.path().join("doc/loom/knowledge")).expect("knowledge tree");
+    std::fs::write(repo.path().join("doc/loom/knowledge/INDEX.md"), "# Index\n").expect("index");
     let config = repo.path().join(".loom/work/config.toml");
     std::fs::create_dir_all(config.parent().expect("parent")).expect("work dir");
     std::fs::write(&config, "[docs]\nroot = \"docs\"\n").expect("project config");

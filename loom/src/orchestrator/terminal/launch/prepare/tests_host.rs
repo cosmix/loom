@@ -65,6 +65,27 @@ fn a_relative_home_refuses_the_spawn_and_loom_run() {
     }
 }
 
+/// A loom binary or `PATH` entry below a relocated cache must be refused.
+#[test]
+fn the_caches_below_a_relocated_cargo_home_are_writable_roots() {
+    let temp = TempDir::new().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let cargo = base.join("opt/cargo");
+    let _variables =
+        crate::sandbox::settings::policy::HostVariables::set(&[("CARGO_HOME", &cargo)]);
+
+    let roots = writable_roots(
+        &base.join("repo/.loom/work"),
+        &base.join("repo"),
+        &base.join("scratch"),
+        Some(&base.join("home")),
+        &crate::fs::docs_root::DocsRoot::default(),
+    );
+
+    assert!(roots.contains(&cargo.join("registry")), "{roots:?}");
+    assert!(!roots.contains(&cargo), "{roots:?}");
+}
+
 /// A stage's cache root is a session-writable root: an operator `PATH` entry
 /// above it (`~/.cache`) must not get a deny that beats the root's `allowWrite`.
 #[test]

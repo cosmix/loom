@@ -47,20 +47,21 @@ fi
 
 # Fail open (no output) unless this checkout holds something to retrieve from.
 # The walk upward mirrors `WorkDir::new`, which looks for `.loom/work` the
-# way git looks for `.git`; `doc/loom/knowledge/` and
+# way git looks for `.git`; a `doc/loom/knowledge/` that holds something and
 # `.loom/cache/context-v1/` are the other two roots the delegate can answer
-# out of (a mapped source graph needs no knowledge tree). Pure bash directory
-# tests, no subprocesses - this runs on every prompt in every repository, so
-# it must stay close to free.
+# out of (a mapped source graph needs no knowledge tree). Pure bash tests, no
+# subprocesses - this runs on every prompt in every repository, so it must
+# stay close to free.
 has_retrievable_context() {
 	if [[ -d "${LOOM_WORK_DIR:-}" ]]; then
 		return 0
 	fi
-	local dir="$PWD" root
+	local dir="$PWD" root held
 	root=$(_loom_docs_root "$PWD")
 	while [[ -n "$dir" ]]; do
+		held=("$dir/$root/loom/knowledge"/*)
 		if [[ -d "$dir/.loom/work" ]] ||
-			[[ -d "$dir/$root/loom/knowledge" ]] ||
+			[[ -e "${held[0]:-}" ]] ||
 			[[ -d "$dir/.loom/cache/context-v1" ]]; then
 			return 0
 		fi

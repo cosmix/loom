@@ -233,8 +233,8 @@ on positive evidence of death.
 
 ## A `setup` Line Cannot Create a Sandbox Grant (2026-09-13)
 
-A path in `sandbox.filesystem.allow_write` is bound only if it already exists on the host when the
-session starts. A stage `setup` command such as `mkdir -p /tmp/<dir>` for that path runs inside the
+A path in `sandbox.filesystem.allow_write` is bound only if it exists on the host when the session
+starts; loom creates the absent directories a grant names before that. A stage `setup` command such as `mkdir -p /tmp/<dir>` for that path runs inside the
 same sandbox: if the directory is missing it fails with `Read-only file system`, and if it exists
 it does nothing. The line can only hurt, and because setup is prepended to every criterion it takes
 all of them down with it.
@@ -244,23 +244,24 @@ stage's session starts and record that prerequisite in the plan prose". A prose 
 missed by the next plan (`PLAN-loom-efficiency-and-acceptance`, four stalled stages), and the
 directory is never needed: the stage sandbox already sets `$TMPDIR` to a writable directory outside
 the repository. Drop the grant, the `TMPDIR=` override and the `setup` line. `loom plan verify`
-rejects all three, plus any absolute grant missing on the host and any `mkdir`, `touch` or output
-redirect aimed outside the worktree (`loom/src/plan/schema/host_paths.rs`,
-`loom/src/plan/schema/host_paths/commands.rs`).
+rejects all three, plus any absent grant that loom does not create at spawn (a file, a control
+surface, a path with an unset variable) and any `mkdir`, `touch` or output
+redirect aimed outside the worktree (`loom/src/plan/schema/host_paths.rs`, `loom/src/plan/schema/host_paths/commands.rs`).
 
 **Recurrence and the two fixes that shipped (2026-09-19):** four stages of one plan (`hook-guards`,
 `knowledge-hygiene`, `plan-verification`, `retrieval-and-measurement`) each started with every
 acceptance criterion failing `mkdir: Read-only file system` on a `TMPDIR=/tmp/loom-efficiency-checks`
 grant that did not exist on the host, and each spent a session diagnosing it. Detection is the same
 every time: every criterion fails at once with `Read-only file system` on the plan's own allow_write
-path. The fix lives in surfaces that ship, not in this repository's prose or in the daemon: `loom plan
-verify` rejects an absent or ephemeral absolute grant (`plan/schema/host_paths.rs`), and the stage
-signal's sandbox section lists each grant missing at spawn under "Missing on the host, so NOT
+path. The fix lives in surfaces that ship, not in this repository's prose. The daemon creates the absent
+directories a grant names before the session starts (`sandbox/grant_create.rs`), `loom plan verify`
+rejects an ephemeral grant and an absent one loom does not create (`plan/schema/host_paths.rs`), and
+the stage signal's sandbox section lists each grant missing at spawn under "Missing on the host, so NOT
 writable this session" (`signals/generate.rs` `missing_allow_write_from_merged`,
-`signals/format/sandbox_section.rs`). Do NOT make the daemon create the missing directory: a
-fix for a loom behaviour must ship in the binary, `skills/`, `CLAUDE.md.template` or `loom-hooks/`
-(a rule in this repository's knowledge tree reaches only this repository, and loom's users build
-other projects), and it must not widen what the daemon writes on the host.
+`signals/format/sandbox_section.rs`). The daemon creates only what a
+grant names, never a file or a control surface. A fix for a loom behaviour must ship in the binary,
+`skills/`, `CLAUDE.md.template` or `loom-hooks/`: a rule in this repository's knowledge tree reaches
+only this repository, and loom's users build other projects.
 
 ## A Finished Plan Was Committed Under an Ignored `DONE-` Name (2026-09-13)
 

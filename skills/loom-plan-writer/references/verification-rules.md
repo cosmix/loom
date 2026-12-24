@@ -51,7 +51,8 @@ command enters `acceptance`:
    header says so). Read such a header before writing `--all-targets` into a gate.
 5. **Scratch directories and `HOME` — enforced by `loom plan verify`.** It rejects a bare
    `mktemp -d`, `HOME=` assigned from a variable or substitution, a `TMPDIR=<absolute path>`
-   override, a literal `/tmp/` path or grant, an absolute grant missing on the host, and a
+   override, a literal `/tmp/` path or grant, a grant missing on the host that loom does not
+   create at stage start (a file, a control surface, a path with an unset variable), and a
    `mkdir`, `touch` or redirect aimed outside the worktree (logged: a criterion with `HOME=""`
    "passed" by writing the operator's real `~/.loom/config.toml`). Write
    `H=$(mktemp -d "${TMPDIR:-/tmp}/<name>.XXXXXX") && [ -n "$H" ] && ...`. Repair at run time

@@ -21,7 +21,8 @@ use std::path::{Path, PathBuf};
 use crate::fs::safe_fs;
 use crate::models::session::SessionType;
 use crate::sandbox::control_surfaces::{
-    deny_contract_paths, session_denies, ContractPaths, ControlSurfaces, DenyInputs, SessionDenies,
+    deny_contract_paths, ensure_denied_knowledge_dir, session_denies, ContractPaths,
+    ControlSurfaces, DenyInputs, SessionDenies,
 };
 use crate::sandbox::MergedSandboxConfig;
 use crate::validation::validate_id;
@@ -110,6 +111,7 @@ pub(super) fn write_session_capsule(request: &CapsuleRequest<'_>) -> Result<Stri
     let approved = crate::fs::permissions::approved::approved_rules(&state_root, request.surfaces);
     let worktree = worktree_rooted.then_some(cwd.as_path());
     let denies = capsule_denies(request, hooks_dir, &repo_root, &state_root, worktree)?;
+    create_denied_dirs(request, &repo_root, &cwd)?;
     let hidden_sockets = host_sockets::hidden_sockets(request, &cwd, &repo_root, &state_root);
     let settings = contents::capsule_settings(&contents::CapsuleInputs {
         kind: request.kind,
@@ -136,6 +138,17 @@ pub(super) fn write_session_capsule(request: &CapsuleRequest<'_>) -> Result<Stri
             path.display()
         )
     })
+}
+
+/// Create the home and knowledge directories the capsule denies writing: the
+/// sandbox leaves an empty file on the host for one that is absent.
+fn create_denied_dirs(request: &CapsuleRequest<'_>, repo_root: &Path, cwd: &Path) -> Result<()> {
+    request
+        .surfaces
+        .ensure_home_dirs(crate::agy::find_agy_path().is_ok());
+    let docs_root = crate::fs::docs_root::docs_root_for(repo_root)?;
+    ensure_denied_knowledge_dir(cwd, &docs_root, &request.sandbox.filesystem.deny_write);
+    Ok(())
 }
 
 /// Whether `cwd` lies in `repo_root` outside its `.worktrees` directory.

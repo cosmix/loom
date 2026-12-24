@@ -16,8 +16,9 @@ mod ref_store;
 
 use ref_store::deny_reflogs_and_packed_refs;
 
+use super::host_dirs::try_ensure_denied_dir;
 use super::{home_surfaces, push_unique, surface_path, GLOB_CHARS};
-use crate::git::worktree::{ensure_denied_dir, partition_admin_dirs};
+use crate::git::worktree::partition_admin_dirs;
 
 /// Where a session runs, and what else its capsule denies.
 pub(crate) struct DenyInputs<'a> {
@@ -54,7 +55,9 @@ pub(crate) struct SessionDenies {
 /// directories of the worktrees that exist now
 /// ([`deny_worktree_admin_dirs`]), and by location the worktree's own
 /// `.loom` and `.claude`, or from the checkout its `.worktrees` and
-/// `.claude`, each created first when absent.
+/// `.claude`, each created first when absent; a failure to create one is logged
+/// and its deny stands. The home directory's surfaces are
+/// created by [`super::ControlSurfaces::ensure_home_dirs`].
 ///
 /// An `executable_dirs` entry that is an ancestor of, or equal to, the
 /// repository root, the stage worktree, or any other session-writable root
@@ -85,15 +88,20 @@ pub(crate) fn session_denies(inputs: &DenyInputs<'_>) -> Result<SessionDenies> {
         Some(worktree) => {
             // The relative `Edit(.loom/**)` above already binds the file tools here.
             let own_state = worktree.join(".loom");
+            let own_claude = worktree.join(".claude");
+            if worktree.is_dir() {
+                try_ensure_denied_dir(&own_state);
+                try_ensure_denied_dir(&own_claude);
+            }
             push_unique(&mut denies.deny_write, literal(&own_state)?.to_string());
-            denies.absolute(&worktree.join(".claude"), true)?;
+            denies.absolute(&own_claude, true)?;
             denies.relative(".claude");
         }
         None => {
             for dir in [".worktrees", ".claude"] {
                 let path = repo.join(dir);
                 if repo.is_dir() {
-                    ensure_denied_dir(&path)?;
+                    try_ensure_denied_dir(&path);
                 }
                 denies.absolute(&path, true)?;
                 denies.relative(dir);
@@ -137,7 +145,12 @@ fn deny_git_controls(denies: &mut SessionDenies, inputs: &DenyInputs<'_>) -> Res
         .as_ref()
         .and_then(|git| git.common_dir_path())
         .unwrap_or(&pointer);
-    denies.absolute(&git_control.join("hooks"), true)?;
+    let hooks = git_control.join("hooks");
+    if git_control.is_dir() {
+        // Absent under an empty `init.templateDir`; hook installers need a directory.
+        try_ensure_denied_dir(&hooks);
+    }
+    denies.absolute(&hooks, true)?;
     denies.absolute(&git_control.join("config"), false)?;
     denies.absolute(&git_control.join("config.worktree"), false)?;
     deny_modules_dir(denies, git_control)?;

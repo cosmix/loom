@@ -10,7 +10,9 @@ use std::{fs, path::Path};
 
 use crate::fs::state_dir::resolve_state_dir;
 use crate::models::stage::StageStatus;
-use crate::orchestrator::terminal::launch::{cleanup_stage_files, tracking_and_pid_key};
+use crate::orchestrator::terminal::launch::{
+    cleanup_stage_files, read_pid_entry, tracking_and_pid_key,
+};
 use crate::orchestrator::terminal::tmux::reap_sockets;
 pub(super) use crate::orchestrator::terminal::tmux::SessionReapMode;
 
@@ -56,11 +58,23 @@ fn cleanup_terminal_tombstones(work_dir: &Path, mode: SessionReapMode) -> Result
         }
 
         if let Some((_, pid_key)) = tracking_and_pid_key(&session) {
+            // A running session's commands still read the script removed here.
+            if mode == SessionReapMode::OrphansOnly && may_be_running(work_dir, &pid_key) {
+                continue;
+            }
             cleanup_stage_files(work_dir, &pid_key);
         }
     }
 
     Ok(())
+}
+
+/// Whether the session's recorded process is alive, or cannot be told from one
+/// that is.
+fn may_be_running(work_dir: &Path, pid_key: &str) -> bool {
+    use crate::process::{verify_process_identity, IdentityStatus};
+    read_pid_entry(work_dir, pid_key)
+        .is_some_and(|entry| verify_process_identity(entry) != IdentityStatus::Dead)
 }
 
 fn read_session_for_tombstone_cleanup(path: &Path) -> Option<crate::models::session::Session> {
@@ -311,6 +325,16 @@ mod tests {
         running_session.assign_to_stage("running-stage".to_string());
         write_session_tombstones(&work_dir, &sessions_dir, &finished_session);
         write_session_tombstones(&work_dir, &sessions_dir, &running_session);
+        // Its stage was skipped while its process still runs.
+        let mut live_session = Session::new();
+        live_session.assign_to_stage(finished_stage.id.clone());
+        write_session_tombstones(&work_dir, &sessions_dir, &live_session);
+        crate::orchestrator::terminal::launch::write_test_pid_identity(
+            &work_dir,
+            &live_session,
+            std::process::id(),
+        )
+        .unwrap();
         clean_sessions(repo_root.path(), SessionReapMode::OrphansOnly).unwrap();
 
         assert_eq!(
@@ -318,5 +342,6 @@ mod tests {
             (false, false)
         );
         assert_eq!(tombstones_exist(&work_dir, &running_session), (true, true));
+        assert_eq!(tombstones_exist(&work_dir, &live_session), (true, true));
     }
 }

@@ -162,18 +162,18 @@ pub fn build_settings(
         hosted,
         own: own_dir(inputs)?,
     };
+    let permissions = permissions::permissions(&build)?; // creates directories layer 1 lists
     let sandbox = sandbox_layer(&build)?;
-    let pressure = matches!(build.target, Target::Pressure { .. });
     let mut settings = json!({
         "sandbox": sandbox,
-        "permissions": permissions::permissions(&build)?,
+        "permissions": permissions,
         "worktree": { "bgIsolation": "none" },
         "hooks": permissions::hooks(&build, extra_hooks)?,
         // The planner shows background work itself, so the loom-ui plugin's panel and commands
         // stay off in every planner session (`<name>@skills-dir` is the plugin's id).
         "enabledPlugins": { "loom-ui@skills-dir": false },
     });
-    if pressure || build.scope.peer_tools() {
+    if matches!(build.target, Target::Pressure { .. }) || build.scope.peer_tools() {
         // Top-level setting: keep teammates in-process so the bridge watches every pane (section 11).
         settings["teammateMode"] = json!("in-process");
     }

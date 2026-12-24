@@ -285,7 +285,8 @@ fn capsule_args(host: &LaunchHost, settings_path: &str) -> Result<Vec<String>> {
 }
 
 /// The minimal session environment, the host facts loom's hooks read, the
-/// capsule's path, the provider and the sign-in variables. No `LOOM_STAGE_ID`,
+/// capsule's path, the cargo and rustup homes whose caches the capsule grants,
+/// the provider and the sign-in variables. No `LOOM_STAGE_ID`,
 /// `LOOM_SESSION_ID` or `LOOM_WORK_DIR`: with them the stage hooks would treat
 /// the session as a stage's.
 fn session_environment(
@@ -305,6 +306,12 @@ fn session_environment(
     }
     env.push(("LOOM_DOCS_ROOT".into(), docs_root.name().into()));
     env.push((CAPSULE_ENV.into(), settings_path.into()));
+    let relocated = host.relocated_homes();
+    env.extend(
+        relocated
+            .exports()
+            .map(|(name, value)| (name.into(), value.into())),
+    );
     env.extend(provider);
     let sign_in = sign_in.session_pairs().into_iter();
     env.extend(sign_in.map(|(name, value)| (name.into(), value)));

@@ -19,6 +19,7 @@ use crate::fs::safe_fs::safe_open_dirfd;
 use crate::fs::safe_read::{is_not_found, list_dir_no_follow, EntryKind};
 use crate::planning::kinds::is_feature_name;
 use crate::planning::paths::{symlink_component, LockReason};
+use crate::sandbox::control_surfaces::ensure_dir_below;
 
 const LOOM: &str = "loom";
 const SUMMARIES: &str = "summaries";
@@ -146,9 +147,22 @@ fn allow_write(build: &Build<'_>) -> Result<Vec<PathBuf>> {
     Ok(allow)
 }
 
+/// Create the denied directory `rel` and its missing parents. The OS sandbox holds an absent
+/// one with a mount point it makes on the host: a file where the project needs a directory, a
+/// read-only directory at the first missing parent, or a failed command below another deny. A
+/// failure is logged and the session starts. Without the OS sandbox nothing is created.
+pub(super) fn ensure_denied(build: &Build<'_>, rel: &Path) {
+    if !build.inputs.sandbox {
+        return;
+    }
+    if let Err(error) = ensure_dir_below(build.inputs.project_root, rel) {
+        tracing::warn!(error = %format!("{error:#}"), "could not create a directory that the session is denied");
+    }
+}
+
 /// Every top-level entry but the docs root, then the existing locked set collapsed to
-/// directories. A hosted session denies the docs root too, listed even before it exists so Bash cannot create it; the
-/// file tools are outside the OS sandbox, so the guard alone decides their document writes.
+/// directories. A hosted session denies the docs root too, created first when absent; the file
+/// tools are outside the OS sandbox, so the guard alone decides their document writes.
 fn authoring(build: &Build<'_>) -> Result<Vec<PathBuf>> {
     let mut deny = Vec::new();
     let docs = build.tree.docs();
@@ -158,6 +172,7 @@ fn authoring(build: &Build<'_>) -> Result<Vec<PathBuf>> {
         &mut deny,
     )?;
     if build.hosted {
+        ensure_denied(build, docs.path());
         deny.push(docs.path().to_path_buf());
     }
     deny.extend(build.locked.locked_paths());

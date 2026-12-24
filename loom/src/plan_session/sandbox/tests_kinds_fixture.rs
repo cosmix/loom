@@ -115,7 +115,7 @@ pub(super) fn expected_filesystem(
             root.join(".claude"), root.join(".git"), root.join(".loom"),
             root.join("README.md"), root.join("doc/plans/IN_PROGRESS-PLAN-b.md"),
             root.join("doc/plans/REVIEW-PLAN-b.md"), root.join("doc/plans/archive"),
-            root.join("doc/plans/briefs/b"), root.join("loom"),
+            root.join("doc/plans/briefs/b"), root.join("doc/plans/briefs/c"), root.join("loom"),
         ],
         "allowWrite": [rt.claims, rt.drafts, rt.summaries_lock, plan_lock_dir().unwrap()],
         "denyRead": expected_read_denies(root, home, rt),

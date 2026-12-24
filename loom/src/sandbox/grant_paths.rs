@@ -15,7 +15,7 @@ const GLOB_METACHARACTERS: [char; 4] = ['*', '?', '[', '{'];
 /// inside the writable worktree, so never "missing" in the sense this module
 /// cares about), or a `~/...` entry with no home directory to resolve
 /// against.
-fn resolve_grant_path(entry: &str, home: Option<&Path>) -> Option<PathBuf> {
+pub(super) fn resolve_grant_path(entry: &str, home: Option<&Path>) -> Option<PathBuf> {
     if entry.chars().any(|c| GLOB_METACHARACTERS.contains(&c)) {
         return None;
     }
@@ -39,7 +39,8 @@ fn resolve_grant_path(entry: &str, home: Option<&Path>) -> Option<PathBuf> {
 /// not created, and a `mkdir` issued from inside the session cannot fix it —
 /// the directory it would create is exactly the one the sandbox declined to
 /// bind. This is the check that surfaces the gap before spawn, instead of
-/// leaving it to be discovered as an unexplained `Read-only file system`.
+/// leaving it to be discovered as an unexplained `Read-only file system`. A
+/// spawn creates the directories among them first (`super::grant_create`).
 pub fn missing_grant_paths(allow_write: &[String], home: Option<&Path>) -> Vec<String> {
     let mut missing = Vec::new();
     for raw in allow_write {
@@ -47,7 +48,9 @@ pub fn missing_grant_paths(allow_write: &[String], home: Option<&Path>) -> Vec<S
         if entry.is_empty() {
             continue;
         }
-        let Some(resolved) = resolve_grant_path(entry, home) else {
+        // `X/**` grants the directory X, which has to exist as any other grant's.
+        let named = entry.strip_suffix("/**").unwrap_or(entry);
+        let Some(resolved) = resolve_grant_path(named, home) else {
             continue;
         };
         if !resolved.exists() && !missing.iter().any(|m| m == entry) {
@@ -58,7 +61,8 @@ pub fn missing_grant_paths(allow_write: &[String], home: Option<&Path>) -> Vec<S
 }
 
 /// Warn once per stage spawn about every `allow_write` grant that will not be
-/// bound because its path is missing on the host. Plan grants only — never
+/// bound because its path is missing on the host: a file, or a directory loom
+/// did not create. Plan grants only — never
 /// [`super::PACKAGE_MANAGER_CACHE_WRITE_PATHS`], which several platforms
 /// never populate for a given manager and already carries its own signal-side
 /// note (`append_package_cache_note`).
@@ -67,9 +71,10 @@ pub fn warn_missing_grants(config: &MergedSandboxConfig, stage_id: &str) {
         tracing::warn!(
             stage_id = %stage_id,
             path = %path,
-            "sandbox.filesystem.allow_write names a path that does not exist on this host; \
-             the session sandbox will not bind it, and a mkdir inside the session cannot \
-             create it. Create the path on the host before this stage's session starts."
+            "sandbox.filesystem.allow_write names a path that does not exist on this host and \
+             that loom did not create; the session sandbox will not bind it, and the session \
+             cannot create it. Create the file or directory on the host before this stage's \
+             session starts."
         );
     }
 }
@@ -115,7 +120,7 @@ pub(crate) fn is_inside_cwd(entry: &str, cwd: &Path) -> bool {
 /// `path` with its longest existing ancestor canonicalized and the missing
 /// tail re-appended, so a path that does not exist yet still resolves.
 /// `None` when no ancestor canonicalizes or the missing tail ends in `..`.
-fn resolve_through_symlinks(path: &Path) -> Option<PathBuf> {
+pub(super) fn resolve_through_symlinks(path: &Path) -> Option<PathBuf> {
     let mut missing = Vec::new();
     let mut current = path;
     loop {
@@ -225,7 +230,23 @@ mod tests {
 
     #[test]
     fn glob_entries_are_skipped() {
-        assert!(missing_grant_paths(&["/tmp/does-not-exist/**".to_string()], None).is_empty());
+        for entry in ["/does-not-exist/*", "/does-not-exist*/**", "gone/**", "/**"] {
+            assert!(
+                missing_grant_paths(&[entry.to_string()], None).is_empty(),
+                "{entry}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_grant_of_everything_below_a_directory_needs_that_directory() {
+        let home = TempDir::new().unwrap();
+        let entry = "~/store/**".to_string();
+        let missing = || missing_grant_paths(std::slice::from_ref(&entry), Some(home.path()));
+        assert_eq!(missing(), vec![entry.clone()]);
+
+        std::fs::create_dir(home.path().join("store")).unwrap();
+        assert!(missing().is_empty());
     }
 
     #[test]

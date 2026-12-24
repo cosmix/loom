@@ -128,6 +128,7 @@ fn repair_strips_knowledge_denies_naming_any_docs_root() {
     let claude_dir = root.path().join(".claude");
     fs::create_dir_all(&claude_dir).unwrap();
     fs::create_dir_all(root.path().join("docs/loom/knowledge")).unwrap();
+    fs::write(root.path().join("docs/loom/knowledge/INDEX.md"), "").unwrap();
     let path = claude_dir.join("settings.local.json");
     fs::write(
         &path,

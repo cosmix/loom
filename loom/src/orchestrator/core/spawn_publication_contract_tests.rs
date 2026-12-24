@@ -4,8 +4,10 @@
 
 use std::path::Path;
 
+use serial_test::serial;
 use tempfile::TempDir;
 
+use crate::fs::permissions::scratch_home::ScratchHome;
 use crate::fs::session_files::save_session;
 use crate::fs::stage_store::{load_stage, save_stage};
 use crate::git::get_or_create_worktree;
@@ -69,7 +71,9 @@ fn stage(id: &str, status: StageStatus, session: Option<&str>) -> Stage {
 /// A retry's worktree whose only work is a staged edit and an untracked file
 /// (no commit ahead of `main`) survives a failed backend spawn intact.
 #[test]
+#[serial]
 fn a_failed_spawn_keeps_staged_and_untracked_work() {
+    let _home = ScratchHome::set();
     let repo = repo();
     let root = repo.path();
     let main_tip = git(root, &["rev-parse", "main"]);

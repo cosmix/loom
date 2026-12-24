@@ -4,6 +4,7 @@
 use super::host::{hook_path_entries, LaunchHost};
 use super::*;
 use crate::fs::permissions::install_loom_hooks_to;
+use crate::fs::permissions::scratch_home::ScratchHome;
 use crate::fs::work_dir::{write_plan_sandbox, write_remote_control_config};
 use crate::orchestrator::terminal::launch::capsule::CapsuleSupport;
 use crate::orchestrator::terminal::launch::session_settings_path;
@@ -12,6 +13,7 @@ use crate::plan::schema::{FilesystemConfig, SandboxConfig};
 use crate::remote_control::{RemoteControlConfig, RemoteControlMode};
 use crate::sandbox::preflight::{HostFacts, SandboxPreflightRefusal};
 use serde_json::Value;
+use serial_test::serial;
 use std::os::unix::fs::PermissionsExt;
 use tempfile::TempDir;
 
@@ -73,6 +75,7 @@ pub(super) fn fixture() -> Fixture {
         scratch_root,
         uid: current_uid(),
         home: None,
+        loom_user_dir: None,
     };
     Fixture {
         temp,
@@ -136,6 +139,25 @@ pub(super) fn capsule_of(fixture: &Fixture, session: &Session) -> Value {
 
 #[path = "tests_launch_capsule_refusal.rs"]
 mod refusal_tests;
+
+/// The denied agy roots are created where the host facts say, never below the
+/// process's own `HOME`.
+#[test]
+#[serial]
+fn a_launch_creates_the_agy_root_below_the_hosts_loom_directory_only() {
+    let home = ScratchHome::set();
+    let mut fixture = fixture();
+    let loom_dir = fixture.temp.path().join("loom-home");
+    for dir in [&loom_dir, &home.path().join(".loom")] {
+        std::fs::create_dir(dir).unwrap();
+    }
+    fixture.host.loom_user_dir = Some(loom_dir.clone());
+
+    launch(&fixture, SessionType::Stage);
+
+    assert!(loom_dir.join("agy").is_dir());
+    assert!(!home.path().join(".loom/agy").exists());
+}
 
 #[test]
 fn an_ultracode_stage_session_launches_with_the_workflow_tool_and_no_other_kind_does() {

@@ -15,7 +15,9 @@ use crate::fs::permissions::state_root::RIPGREP_CONFIG_FILE;
 use crate::models::session::SessionType;
 use crate::process::sign_in::SignInEnv;
 use anyhow::{Context, Result};
-use script_text::{claude_exec, env_allowlist, pid_capture, sign_in_shell, EXEC_COMMENT};
+use script_text::{
+    claude_exec, env_allowlist, pid_capture, resource_limit_env, sign_in_shell, EXEC_COMMENT,
+};
 use shell_escape::escape;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -100,11 +102,17 @@ fn write_wrapper_script(
     create_wrappers_dir(spec.work_dir)?;
     create_logs_dir(spec.work_dir)?;
     create_pid_dir(spec.work_dir)?;
+    let command_env = command_env::write(
+        spec.work_dir,
+        spec.pid_key,
+        &host_env.cache_exports.commands,
+    )?;
 
     let wrapper_path = wrapper_script_path(spec.work_dir, spec.pid_key);
     let host_pid_file = pid_file_path(spec.work_dir, spec.pid_key);
     let script = build_wrapper_script(&WrapperInput {
         work_dir: spec.work_dir,
+        command_env: &command_env,
         host_pid_file: &host_pid_file,
         stage_id: spec.stage_id,
         session_id: spec.session_id,
@@ -216,13 +224,18 @@ fn kind_env(kind: SessionType, working_dir: Option<&Path>) -> (String, String) {
 /// file: `loom run --foreground` runs no daemon, publishes no tokens and no
 /// config, and an rg pointed at a missing config prints an error on every
 /// call. The host's own `RIPGREP_CONFIG_PATH` is deliberately absent from
-/// `ENV_ALLOWLIST`.
-fn work_dir_env(work_dir: &Path) -> String {
+/// `ENV_ALLOWLIST`. `CLAUDE_ENV_FILE` names `command_env`, the script
+/// that runs ahead of each of the session's Bash commands.
+fn work_dir_env(work_dir: &Path, command_env: &Path) -> String {
     let work_dir = absolute(work_dir);
     let mut block = format!(
         "    {} {CONTINUATION}",
         escape(format!("LOOM_WORK_DIR={}", work_dir.display()).into())
     );
+    block.push_str(&format!(
+        "    {} {CONTINUATION}",
+        escape(format!("CLAUDE_ENV_FILE={}", absolute(command_env).display()).into())
+    ));
     let ripgrep_config = work_dir.join(RIPGREP_CONFIG_FILE);
     if ripgrep_config.is_file() {
         block.push_str(&format!(
@@ -231,53 +244,6 @@ fn work_dir_env(work_dir: &Path) -> String {
         ));
     }
     block
-}
-
-/// Upper clamp applied to `CLAUDE_CODE_AUTO_COMPACT_WINDOW` before export.
-/// The installed binary re-clamps to `[1, 1_000_000]` and then again to the
-/// model's own context window, so only this upper bound needs applying here
-/// — no lower clamp is required.
-const AUTO_COMPACT_WINDOW_MAX_TOKENS: u32 = 1_000_000;
-
-/// `CLAUDE_CODE_AUTO_COMPACT_WINDOW` is 1.5x the session's resolved context
-/// ceiling, clamped to [`AUTO_COMPACT_WINDOW_MAX_TOKENS`].
-///
-/// Intended ordering for a session that never hands off on its own: the
-/// harness's own context-budget hook instruction fires at 1.0x the ceiling,
-/// the daemon's kill at 1.25x, and this Claude Code compaction trigger at
-/// 1.5x — effectively unreachable in practice, with `pre-compact.sh`'s
-/// block-then-allow hook as the true last resort.
-fn auto_compact_window_tokens(context_ceiling_tokens: u32) -> u32 {
-    let scaled = (u64::from(context_ceiling_tokens) * 3) / 2;
-    scaled.min(u64::from(AUTO_COMPACT_WINDOW_MAX_TOKENS)) as u32
-}
-
-/// The three shell-quoted `exec env` assignments that bound and observe a
-/// session's resource usage, rendered together as one block. Split out of
-/// `build_wrapper_script` purely to keep that function under the line-count
-/// cap, the way `kind_env` and `cd_section` already factor out other parts
-/// of that same script.
-///
-/// BASH_MAX_TIMEOUT_MS: lets a foregrounded `loom subagents watch --timeout
-/// 3600` run to completion inside a session without the harness's own
-/// Bash-call timeout cutting it off first.
-///
-/// BASH_MAX_OUTPUT_LENGTH: truncates a bare `git show`, an unpiped `rg`, or
-/// a `cat` of a large file at the PROCESS boundary rather than letting it
-/// enter the session's context whole. The installed Claude Code binary's
-/// resolver for this env var takes (name, env, default=30000, cap=150000)
-/// with NO LOWER CLAMP, so 12000 is honored as given — the default is
-/// 30000, never 150,000.
-///
-/// CLAUDE_CODE_AUTO_COMPACT_WINDOW: see `auto_compact_window_tokens`.
-fn resource_limit_env(context_ceiling_tokens: u32) -> String {
-    let auto_compact_window = auto_compact_window_tokens(context_ceiling_tokens);
-    format!(
-        r#"    "BASH_MAX_TIMEOUT_MS=3600000" \
-    "BASH_MAX_OUTPUT_LENGTH=12000" \
-    "CLAUDE_CODE_AUTO_COMPACT_WINDOW={auto_compact_window}" \
-"#
-    )
 }
 
 /// Shell-escaped absolute path to this session's stderr capture log, used in
@@ -310,6 +276,7 @@ fn sccache_env(rustc_wrapper_allowed: bool) -> String {
 
 struct WrapperInput<'a> {
     work_dir: &'a Path,
+    command_env: &'a Path,
     host_pid_file: &'a Path,
     stage_id: &'a str,
     session_id: &'a str,
@@ -333,6 +300,7 @@ fn pid_owner(stage_id: &str, kind: SessionType) -> String {
 fn build_wrapper_script(input: &WrapperInput<'_>) -> String {
     let WrapperInput {
         work_dir,
+        command_env,
         host_pid_file,
         stage_id,
         session_id,
@@ -350,15 +318,14 @@ fn build_wrapper_script(input: &WrapperInput<'_>) -> String {
     let session_env = escape(format!("LOOM_SESSION_ID={session_id}").into());
     let session_type_env = escape(format!("LOOM_SESSION_TYPE={kind}").into());
     let stage_env = escape(format!("LOOM_STAGE_ID={stage_id}").into());
-    let work_dir_env = work_dir_env(work_dir);
+    let work_dir_env = work_dir_env(work_dir, command_env);
     let pid_file = escape(absolute_target(host_pid_file).display().to_string().into());
     let owner = escape(pid_owner(stage_id, kind).into());
     let pid_capture = pid_capture(&pid_file, &owner);
     let stderr_log = stderr_log_escaped(work_dir, session_id);
     let claude_exec = claude_exec(&sign_in, claude_cmd, &stderr_log);
     let resource_limit_env = resource_limit_env(context_ceiling_tokens);
-    let sccache_env = sccache_env(rustc_wrapper_allowed);
-    let host_env = host_env.render();
+    let host_env = sccache_env(rustc_wrapper_allowed) + &host_env.render();
     let env_allowlist = env_allowlist();
     format!(
         r#"#!/bin/bash
@@ -376,11 +343,12 @@ exec env -i "${{_loom_env[@]}}" \
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1" \
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1" \
     "CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=loom" \
-{resource_limit_env}{sccache_env}{host_env}{merge_session_env}{worktree_path_env}    {claude_exec}
+{resource_limit_env}{host_env}{merge_session_env}{worktree_path_env}    {claude_exec}
 "#
     )
 }
 
+mod command_env;
 mod host_env;
 mod script_text;
 

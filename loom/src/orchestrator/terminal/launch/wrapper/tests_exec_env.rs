@@ -4,6 +4,7 @@ use crate::orchestrator::terminal::tmux::{run_tmux_control, spawn_with_sign_in};
 use crate::plan_session::tmux_io::tests::{real_tmux, wait_until};
 use crate::process::sandbox_probe::skip_without_process_substitution;
 use crate::process::sign_in::SignInEnv;
+use crate::stage_cache::session::SessionExports;
 use serial_test::serial;
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
@@ -52,18 +53,22 @@ fn wrapper_exec_environment_keeps_user_and_drops_secrets() {
     assert!(!stdout.contains("canary"), "{stdout}");
 }
 
-/// The stage cache's exports follow the allowlisted `PATH` in the `env -i`
-/// list, so the exported `PATH` (developer tools first on macOS) is the one
-/// the session gets, and the cache variables reach it.
+/// claude's exports follow the allowlisted `PATH` in the `env -i` list, so the
+/// exported `PATH` (developer tools first on macOS) is the one it gets. The
+/// commands' exports do not reach it.
 #[test]
-fn the_stage_cache_exports_override_the_allowlisted_path() {
-    if skip_without_process_substitution("the_stage_cache_exports_override_the_allowlisted_path") {
+fn claudes_exports_override_the_allowlisted_path_and_the_commands_stay_out() {
+    if skip_without_process_substitution(
+        "claudes_exports_override_the_allowlisted_path_and_the_commands_stay_out",
+    ) {
         return;
     }
     let temp_dir = TempDir::new().unwrap();
     let host_env = WrapperHostEnv {
-        cache_exports: "    PATH=/developer/bin:/usr/bin \\\n    GOCACHE=/cache/go-build \\\n"
-            .to_string(),
+        cache_exports: SessionExports {
+            claude: "    PATH=/developer/bin:/usr/bin \\\n    SDKROOT=/sdk \\\n".to_string(),
+            commands: "export GOCACHE=/cache/go-build\n".to_string(),
+        },
         ..Default::default()
     };
     let wrapper = create_session_wrapper_script(
@@ -95,7 +100,8 @@ fn the_stage_cache_exports_override_the_allowlisted_path() {
     let lines: Vec<&str> = stdout.lines().collect();
     assert!(lines.contains(&"PATH=/developer/bin:/usr/bin"), "{stdout}");
     assert!(!lines.contains(&"PATH=/usr/bin:/bin"), "{stdout}");
-    assert!(lines.contains(&"GOCACHE=/cache/go-build"), "{stdout}");
+    assert!(lines.contains(&"SDKROOT=/sdk"), "{stdout}");
+    assert!(!stdout.contains("GOCACHE"), "{stdout}");
 }
 
 /// Stands in for claude: its environment NUL-separated, its PID, and its last

@@ -57,6 +57,12 @@ pub fn wrapper_script_path(work_dir: &Path, pid_key: &str) -> PathBuf {
     wrappers_dir(work_dir).join(format!("{pid_key}-wrapper.sh"))
 }
 
+/// The script claude runs ahead of every Bash command of the session
+/// (`wrapper::command_env`).
+pub fn command_env_path(work_dir: &Path, pid_key: &str) -> PathBuf {
+    wrappers_dir(work_dir).join(format!("{pid_key}-env.sh"))
+}
+
 pub type PidEntry = crate::process::ProcessIdentity;
 
 /// Read the PID (and optional start-time) from a PID file.
@@ -104,9 +110,10 @@ pub fn remove_pid_file(work_dir: &Path, pid_key: &str) {
     let _ = fs::remove_file(path);
 }
 
+/// Remove the wrapper script and the command script beside it.
 pub fn remove_wrapper_script(work_dir: &Path, pid_key: &str) {
-    let path = wrapper_script_path(work_dir, pid_key);
-    let _ = fs::remove_file(path);
+    let _ = fs::remove_file(wrapper_script_path(work_dir, pid_key));
+    let _ = fs::remove_file(command_env_path(work_dir, pid_key));
 }
 
 pub fn cleanup_stage_files(work_dir: &Path, pid_key: &str) {

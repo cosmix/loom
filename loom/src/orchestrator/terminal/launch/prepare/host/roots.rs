@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use super::absolute;
 use crate::fs::docs_root::DocsRoot;
 use crate::sandbox::control_surfaces::{session_writable_roots, WritableRootInputs};
+use crate::sandbox::settings::policy::relocated_homes;
 use crate::stage_cache::StageCache;
 
 /// The stage's cache root, not yet created. Test builds keep it inside the
@@ -27,7 +28,8 @@ pub(super) fn resolve_stage_cache(
 }
 
 /// Every root a session could write, over every stage in the plan (their
-/// merged `allowWrite` entries and each stage's cache root).
+/// merged `allowWrite` entries and each stage's cache root), with the caches below
+/// a relocated cargo or rustup home.
 pub(super) fn writable_roots(
     work_dir: &Path,
     repo_root: &Path,
@@ -49,6 +51,9 @@ pub(super) fn writable_roots(
             crate::sandbox::merge_config(&plan, &stage.sandbox, stage.stage_type, docs_root);
         crate::sandbox::expand_paths(&mut merged);
         allow_write.extend(merged.filesystem.allow_write);
+    }
+    if let Some(home) = home {
+        allow_write.extend(relocated_homes(home, repo_root, scratch_root).allow_write());
     }
     let tmpdir = std::env::var_os("TMPDIR").map(PathBuf::from);
     let mut roots = session_writable_roots(&WritableRootInputs {

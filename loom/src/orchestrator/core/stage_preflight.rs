@@ -9,16 +9,23 @@ use crate::models::failure::FailureType;
 use crate::models::session::Session;
 use crate::models::stage::Stage;
 use crate::orchestrator::busy::{self, BusyOp};
+use crate::orchestrator::terminal::launch::run_host_facts;
 use crate::orchestrator::tick::Phase;
+use crate::sandbox::preflight::require_confined_host;
+use crate::sandbox::{
+    absent_grant_dirs, create_grant_dirs, warn_missing_grants, GrantSite, MergedSandboxConfig,
+};
 use crate::verify::goal_backward::VerificationGap;
 use anyhow::{Context, Result};
+use std::path::{Path, PathBuf};
 /// Helpers shared by the worktree spawn path. Write-ahead session handling,
 /// live-session adoption, and Blocked-transition cleanup live in
 /// `session_lifecycle.rs`, and the spawn tail that calls these in
 /// `stage_spawn.rs`; this impl keeps what is specific to the spawn sequence.
 impl Orchestrator {
     /// Merge, validate and expand this stage's sandbox config at spawn time.
-    /// Writes nothing:
+    /// Then creates the directories it grants ([`Self::settle_missing_grants`]).
+    /// Writes no settings:
     /// the capsule (`launch/session_settings.rs`) carries the resolved
     /// settings into the session, not `T/.claude/settings.local.json`.
     ///
@@ -46,8 +53,50 @@ impl Orchestrator {
                 return false;
             }
         };
-        crate::sandbox::warn_missing_grants(&merged_sandbox, stage_id);
+        self.settle_missing_grants(&merged_sandbox, stage_id, &self.stage_worktree(stage_id));
         true
+    }
+
+    fn stage_worktree(&self, stage_id: &str) -> PathBuf {
+        self.config.repo_root.join(".worktrees").join(stage_id)
+    }
+
+    /// Create the absent directories `sandbox` grants a session in `cwd`, then
+    /// warn about every grant still missing. Runs before the signal is written,
+    /// which lists what is missing.
+    ///
+    /// Creates nothing in manual mode, which starts no session, or on a host the
+    /// launch is about to refuse.
+    pub(super) fn settle_missing_grants(
+        &self,
+        sandbox: &MergedSandboxConfig,
+        stage_id: &str,
+        cwd: &Path,
+    ) {
+        let home = dirs::home_dir();
+        let site = GrantSite {
+            cwd,
+            work_dir: &self.config.work_dir,
+            home: home.as_deref(),
+        };
+        let absent = absent_grant_dirs(sandbox, &site);
+        if !absent.is_empty() && !self.config.manual_mode {
+            match self.require_launchable_host() {
+                Ok(()) => create_grant_dirs(&absent, &site, stage_id),
+                Err(error) => tracing::warn!(
+                    %stage_id,
+                    %error,
+                    "no granted directory was created: the launch checks refuse this host"
+                ),
+            }
+        }
+        warn_missing_grants(sandbox, stage_id);
+    }
+
+    /// The host checks a launch repeats before it writes anything.
+    fn require_launchable_host(&self) -> Result<()> {
+        let facts = run_host_facts(&self.config.work_dir)?;
+        Ok(require_confined_host(&facts)?)
     }
 
     /// Require the Claude Code hooks directory to exist for a stage spawn.
@@ -98,7 +147,7 @@ impl Orchestrator {
         let merged =
             crate::sandbox::preflight::resolve_spawn_policy(&self.config.sandbox_config, stage)
                 .context("invalid sandbox config at spawn")?;
-        crate::sandbox::warn_missing_grants(&merged, &stage.id);
+        self.settle_missing_grants(&merged, &stage.id, &self.stage_worktree(&stage.id));
         install_required_hooks(find_hooks_dir(), &stage.id)
     }
 

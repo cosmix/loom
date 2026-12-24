@@ -66,7 +66,10 @@ fn docs_root_rejects_unsafe_names() {
 #[test]
 fn existing_tree_wins_over_preference() {
     let repo = TempDir::new().expect("temp repo");
-    mkdirs(repo.path(), "doc/loom/knowledge");
+    write(
+        &repo.path().join("doc/loom/knowledge/INDEX.md"),
+        "# Index\n",
+    );
     let preference = root("docs");
 
     let resolved = resolve_docs_root(repo.path(), Some(&preference)).expect("resolve");
@@ -83,8 +86,14 @@ fn existing_tree_wins_over_preference() {
 #[test]
 fn two_trees_is_a_conflict() {
     let repo = TempDir::new().expect("temp repo");
-    mkdirs(repo.path(), "doc/loom/knowledge");
-    mkdirs(repo.path(), "docs/loom/knowledge");
+    write(
+        &repo.path().join("doc/loom/knowledge/INDEX.md"),
+        "# Index\n",
+    );
+    write(
+        &repo.path().join("docs/loom/knowledge/INDEX.md"),
+        "# Index\n",
+    );
 
     let err = match resolve_docs_root(repo.path(), None) {
         Ok(resolved) => panic!("two trees must conflict, got {resolved:?}"),

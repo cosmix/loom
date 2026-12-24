@@ -44,9 +44,13 @@ impl KnowledgeDir {
         &self.root
     }
 
-    /// Check if the knowledge directory exists
+    /// Whether the project has a knowledge base. An empty directory is none:
+    /// loom creates one for a session that is denied writing there.
     pub fn exists(&self) -> bool {
-        self.root.exists()
+        match fs::read_dir(&self.root) {
+            Ok(mut entries) => entries.next().is_some(),
+            Err(_) => self.root.exists(),
+        }
     }
 
     /// Check if the knowledge directory has any meaningful content
@@ -78,9 +82,9 @@ impl KnowledgeDir {
 
     /// Initialize the knowledge directory with default files.
     ///
-    /// Write `INDEX.md` when creating a fresh directory.
+    /// Write `INDEX.md` when the directory is absent or empty.
     pub fn initialize(&self) -> Result<()> {
-        let fresh = !self.root.exists();
+        let fresh = !self.exists();
         if fresh {
             fs::create_dir_all(&self.root).context("Failed to create knowledge directory")?;
         }

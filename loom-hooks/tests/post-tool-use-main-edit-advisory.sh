@@ -121,6 +121,7 @@ expect_silent "a 1-line code edit after only exempt paths"
 # is an ordinary code directory.
 DWT="$TMP/dwt"
 mkdir -p "$DWT/docs/loom/knowledge" "$DWT/doc" "$DWT/.git"
+printf '# Index\n' >"$DWT/docs/loom/knowledge/INDEX.md"
 run_in_docs_wt() {
 	local session="$1" file="$2"
 	local saved="$WT"

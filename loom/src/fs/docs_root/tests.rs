@@ -97,7 +97,10 @@ fn missing_preference_directory_is_the_fallback() {
 #[test]
 fn tree_without_preference_is_no_mismatch() {
     let repo = TempDir::new().expect("temp repo");
-    fs::create_dir_all(repo.path().join("docs/loom/knowledge")).expect("create tree");
+    write(
+        &repo.path().join("docs/loom/knowledge/INDEX.md"),
+        "# Index\n",
+    );
 
     let resolved = resolve_docs_root(repo.path(), None).expect("resolve");
 
@@ -110,12 +113,47 @@ fn tree_without_preference_is_no_mismatch() {
 #[test]
 fn tree_matching_preference_is_no_mismatch() {
     let repo = TempDir::new().expect("temp repo");
-    fs::create_dir_all(repo.path().join("docs/loom/knowledge")).expect("create tree");
+    write(
+        &repo.path().join("docs/loom/knowledge/INDEX.md"),
+        "# Index\n",
+    );
 
     let resolved = resolve_docs_root(repo.path(), Some(&root("docs"))).expect("resolve");
 
     assert_eq!(resolved.source, DocsRootSource::Tree);
     assert!(!resolved.mismatch);
+}
+
+/// Loom creates `<root>/loom/knowledge` empty for a session that is denied it.
+#[test]
+fn an_empty_knowledge_directory_does_not_hold_a_later_choice_back() {
+    let repo = TempDir::new().expect("temp repo");
+    fs::create_dir_all(repo.path().join("doc/loom/knowledge")).expect("create empty tree");
+    write(
+        &repo.path().join(".loom/work/config.toml"),
+        "[docs]\nroot = \"docs\"\n",
+    );
+
+    assert_eq!(docs_root_for(repo.path()).expect("root"), root("docs"));
+
+    // The retried stage's session has its own empty directory by now.
+    fs::create_dir_all(repo.path().join("docs/loom/knowledge")).expect("create empty tree");
+    assert_eq!(docs_root_for(repo.path()).expect("root"), root("docs"));
+}
+
+#[test]
+fn an_empty_tree_beside_a_pulled_one_is_no_conflict() {
+    let repo = TempDir::new().expect("temp repo");
+    fs::create_dir_all(repo.path().join("doc/loom/knowledge")).expect("create empty tree");
+    write(
+        &repo.path().join("docs/loom/knowledge/INDEX.md"),
+        "# Index\n",
+    );
+
+    let resolved = resolve_docs_root(repo.path(), None).expect("resolve");
+
+    assert_eq!(resolved.root, root("docs"));
+    assert_eq!(resolved.source, DocsRootSource::Tree);
 }
 
 #[test]
@@ -149,7 +187,10 @@ fn symlinked_unrelated_entry_is_skipped() {
     let outside = TempDir::new().expect("outside dir");
     fs::create_dir_all(outside.path().join("loom/knowledge")).expect("outside tree");
     symlink(outside.path(), repo.path().join("elsewhere")).expect("symlink");
-    fs::create_dir_all(repo.path().join("doc/loom/knowledge")).expect("create tree");
+    write(
+        &repo.path().join("doc/loom/knowledge/INDEX.md"),
+        "# Index\n",
+    );
 
     let resolved = resolve_docs_root(repo.path(), None).expect("resolve");
 

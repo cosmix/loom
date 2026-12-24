@@ -5,6 +5,7 @@
 
 mod config;
 pub(crate) mod control_surfaces;
+mod grant_create;
 mod grant_paths;
 mod host_sockets;
 mod merge_resolver;
@@ -17,6 +18,9 @@ pub use config::{
     default_mode_for, detect_path_escape, expand_env_vars, expand_paths, expand_tilde,
     knowledge_access, knowledge_write_glob, merge_config, merge_config_for, validate_config,
     KnowledgeAccess, MergedSandboxConfig, PathEscapeAttempt,
+};
+pub(crate) use grant_create::{
+    absent_grant_dirs, create_grant_dirs, spawn_creates_grant, GrantSite,
 };
 pub use grant_paths::{missing_grant_paths, warn_missing_grants};
 pub(crate) use host_sockets::{

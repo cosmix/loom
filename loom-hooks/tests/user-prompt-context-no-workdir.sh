@@ -57,14 +57,26 @@ run_in_repo() {
 			bash "$HOOK" >/dev/null) || true
 	[[ -e "$TMP/invoked" ]]
 }
-mkdir -p "$TMP/control" "$TMP/docs-repo/docs/loom/knowledge"
+mkdir -p "$TMP/control" "$TMP/empty-repo/docs/loom/knowledge" "$TMP/docs-repo/docs/loom/knowledge"
+printf '# Index\n' >"$TMP/docs-repo/docs/loom/knowledge/INDEX.md"
+(cd "$TMP/empty-repo" && git init -q)
 (cd "$TMP/control" && git init -q)
 (cd "$TMP/docs-repo" && git init -q)
 if run_in_repo "$TMP/control"; then
 	echo "SKIP: the temp dir sits inside a loom checkout"
+elif run_in_repo "$TMP/empty-repo"; then
+	echo "FAIL: an empty docs/loom/knowledge directory was taken for a knowledge tree"
+	exit 1
 elif ! run_in_repo "$TMP/docs-repo"; then
 	echo "FAIL: a docs/loom/knowledge repository was not found by the upward walk"
 	exit 1
+else
+	# A checkout path that reads as a glob pattern is still a literal path.
+	mv "$TMP/docs-repo" "$TMP/[app]"
+	if ! run_in_repo "$TMP/[app]"; then
+		echo "FAIL: the walk took a checkout path with brackets for a pattern"
+		exit 1
+	fi
 fi
 
 echo "PASS"

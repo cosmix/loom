@@ -148,7 +148,9 @@ mod tests {
             let repo = tempfile::tempdir()?;
             let mut worktree = super::super::tests::create_test_worktree();
             worktree.path = repo.path().join("worktree");
-            std::fs::create_dir_all(worktree.path.join(name).join("loom/knowledge"))?;
+            let knowledge = worktree.path.join(name).join("loom/knowledge");
+            std::fs::create_dir_all(&knowledge)?;
+            std::fs::write(knowledge.join("INDEX.md"), "# Index\n")?;
             let work_dir = repo.path().join(".loom/work");
             let signal = generate_signal(&session, &stage, &worktree, &[], None, None, &work_dir)?;
             let signal = std::fs::read_to_string(signal)?;

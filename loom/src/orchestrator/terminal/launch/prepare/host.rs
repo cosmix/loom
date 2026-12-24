@@ -24,6 +24,7 @@ use crate::sandbox::control_surfaces::{ContractPaths, ControlSurfaces};
 use crate::sandbox::preflight::{
     find_executable, python_hook_scripts, HostFacts, SandboxPreflightRefusal,
 };
+use crate::sandbox::settings::policy::{relocated_homes, RelocatedHomes};
 use crate::stage_cache::StageCache;
 
 mod roots;
@@ -44,6 +45,8 @@ pub(super) struct LaunchHost {
     /// The operator's uid, which every verified path must be owned by.
     pub(super) uid: u32,
     pub(super) home: Option<PathBuf>,
+    /// Where loom keeps its own user files: `~/.loom` unless `LOOM_HOME` moves it.
+    pub(super) loom_user_dir: Option<PathBuf>,
 }
 
 impl LaunchHost {
@@ -66,6 +69,7 @@ impl LaunchHost {
             scratch_root,
             uid,
             home,
+            loom_user_dir: crate::user_config::loom_user_dir().ok(),
         })
     }
 
@@ -111,19 +115,21 @@ impl LaunchHost {
     pub(super) fn write_capsule(&self, launch: &CapsuleLaunch<'_>) -> Result<String> {
         // The OS sandbox denies only paths that exist when the session starts, so the agy roots
         // are created first; a failure never blocks the session.
-        if let Err(error) = crate::agy::home::ensure_agy_roots(
-            dirs::home_dir().as_deref(),
-            crate::user_config::loom_user_dir().ok().as_deref(),
-        ) {
+        if let Err(error) =
+            crate::agy::home::ensure_agy_roots(self.home.as_deref(), self.loom_user_dir.as_deref())
+        {
             tracing::warn!(%error, "could not create the agy roots that sessions deny");
         }
-        self.ensure_cargo_caches();
+        let relocated = self.relocated_homes();
+        self.ensure_cargo_caches(&relocated);
+        let mut sandbox = launch.sandbox.clone();
+        relocated.apply(&mut sandbox);
         let contracts = &launch.stage.contracts;
         let contract_files: Vec<String> = contracts.iter().map(|c| c.file.clone()).collect();
         write_session_capsule(&CapsuleRequest {
             kind: launch.kind,
             session_id: launch.session_id,
-            sandbox: launch.sandbox,
+            sandbox: &sandbox,
             cwd: launch.cwd,
             work_dir: launch.work_dir,
             repo_root: &self.repo_root,
@@ -144,15 +150,28 @@ impl LaunchHost {
         })
     }
 
-    /// Create the cargo caches the capsule grants, for the same reason as
-    /// [`LaunchHost::stage_cache`]; a failure never blocks the session.
-    fn ensure_cargo_caches(&self) {
+    /// The cargo and rustup homes the daemon's environment moves.
+    pub(super) fn relocated_homes(&self) -> RelocatedHomes {
+        self.home
+            .as_deref()
+            .map(|home| relocated_homes(home, &self.repo_root, &self.scratch_root))
+            .unwrap_or_default()
+    }
+
+    /// Create the cargo and rustup caches the capsule grants, for the same reason
+    /// as [`LaunchHost::stage_cache`]; a failure never blocks the session.
+    fn ensure_cargo_caches(&self, relocated: &RelocatedHomes) {
         let Some(home) = self.home.as_deref() else {
             return;
         };
-        let installed = which::which("cargo").is_ok();
-        if let Err(error) = crate::sandbox::ensure_cargo_cache_dirs(home, installed) {
-            tracing::warn!(%error, "could not create the cargo caches that sessions may write");
+        for variable in &relocated.refused {
+            tracing::warn!(
+                "ignoring {variable}: sessions may not write below the directory it names"
+            );
+        }
+        let installed = |program: &str| which::which(program).is_ok();
+        for error in crate::sandbox::ensure_cargo_cache_dirs(home, relocated, installed) {
+            tracing::warn!("could not create a cache that sessions may write: {error:#}");
         }
     }
 
@@ -165,7 +184,8 @@ impl LaunchHost {
     }
 
     /// The wrapper's `LOOM_SCRATCH_DIR`, `LOOM_BIN`, `LOOM_HOOK_PATH` and
-    /// `LOOM_BOOT_ID`, and the stage cache exports for `cwd` (sccache socket in the scratch dir).
+    /// `LOOM_BOOT_ID`, and the stage cache exports for `cwd` (sccache socket in the scratch dir)
+    /// followed by the relocated tool homes the capsule grants.
     pub(super) fn wrapper_env(
         &self,
         scratch_dir: PathBuf,
@@ -174,8 +194,11 @@ impl LaunchHost {
     ) -> Result<WrapperHostEnv> {
         let host_env = crate::stage_cache::host_env_from_process();
         let cache = cache.clone().with_socket_dir(&scratch_dir);
+        let mut cache_exports =
+            crate::stage_cache::session::wrapper_exports(&cache, cwd, &host_env);
+        cache_exports.push_str(&self.relocated_homes().wrapper_exports());
         Ok(WrapperHostEnv {
-            cache_exports: crate::stage_cache::session::wrapper_exports(&cache, cwd, &host_env),
+            cache_exports,
             scratch_dir: Some(scratch_dir),
             docs_root: Some(
                 crate::fs::docs_root::docs_root_for(&self.repo_root)?

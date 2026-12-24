@@ -1,24 +1,24 @@
-//! `wrapper_exports` escaping and the session grant. The frozen contract tests
+//! `wrapper_exports` escaping, who receives what, and the session grant. The frozen contract tests
 //! (`session_contract_tests.rs`) cover the exported variables themselves.
 
 use super::*;
 use std::os::unix::ffi::OsStringExt;
 use std::process::Command;
 
-use crate::stage_cache::environment::HOST_ENV_NAMES;
+use crate::stage_cache::environment::is_host_name;
 use crate::stage_cache::host_env_from_process;
 
 fn cache_in(home: &Path) -> StageCache {
     StageCache::resolve(home, "alpha", home, None).unwrap()
 }
 
-/// The variables `/bin/sh`, started in `cwd`, gives a child of an
-/// `exec env -i` line made of `exports`.
+/// The variables a child of `/bin/sh`, started in `cwd`, gets after the
+/// command exports ran.
 fn evaluated(exports: &str, cwd: &Path) -> BTreeMap<String, String> {
-    let script = format!("exec /usr/bin/env -i \\\n{exports}    /usr/bin/env\n");
     let output = Command::new("/bin/sh")
         .arg("-c")
-        .arg(&script)
+        .arg(format!("{exports}/usr/bin/env\n"))
+        .env_clear()
         .current_dir(cwd)
         .output();
     let stdout = String::from_utf8(output.unwrap().stdout).unwrap();
@@ -38,12 +38,24 @@ fn a_value_with_shell_metacharacters_reaches_the_session_unchanged() {
         .path()
         .join("it's a $tree $(touch pwned) `touch pwned` \"q\" ; & | *");
 
-    let exports = wrapper_exports(&cache, &worktree, &host);
+    let exports = wrapper_exports(&cache, &worktree, &host).commands;
     let exported = evaluated(&exports, home.path());
 
     assert!(exported["GOFLAGS"].starts_with(hostile), "{exports}");
     assert_eq!(exported["CCACHE_BASEDIR"], worktree.display().to_string());
     assert!(!home.path().join("pwned").exists());
+}
+
+/// Off macOS claude gets nothing, there the developer tools of the operator.
+#[test]
+fn no_variable_that_names_the_root_is_claudes_own() {
+    let home = tempfile::tempdir().unwrap();
+    let cache = cache_in(home.path());
+    let exports = wrapper_exports(&cache, home.path(), &BTreeMap::new());
+    let root = cache.root().display().to_string();
+    assert!(exports.commands.contains(&root));
+    assert!(!exports.claude.contains(&root), "{}", exports.claude);
+    assert!(cfg!(target_os = "macos") || exports.claude.is_empty());
 }
 
 #[test]
@@ -52,7 +64,7 @@ fn a_value_that_is_not_utf8_is_left_out() {
     let cache = cache_in(home.path());
     let host = BTreeMap::from([("GOPROXY".to_string(), OsString::from_vec(vec![0xff, 0xfe]))]);
 
-    let exports = wrapper_exports(&cache, home.path(), &host);
+    let exports = wrapper_exports(&cache, home.path(), &host).commands;
 
     assert!(!exports.contains("GOPROXY"), "{exports}");
     assert!(exports.contains("GOCACHE="), "{exports}");
@@ -64,7 +76,7 @@ fn a_worktree_that_is_not_utf8_is_left_out() {
     let cache = cache_in(home.path());
     let worktree = home.path().join(OsString::from_vec(vec![0xff, 0xfe]));
 
-    let exports = wrapper_exports(&cache, &worktree, &BTreeMap::new());
+    let exports = wrapper_exports(&cache, &worktree, &BTreeMap::new()).commands;
 
     assert!(!exports.contains("CCACHE_BASEDIR"), "{exports}");
     assert!(exports.contains("GOCACHE="), "{exports}");
@@ -87,7 +99,7 @@ fn the_session_socket_is_in_its_scratch_directory() {
     let scratch = home.path().join("scratch/session-1");
     let cache = cache_in(home.path()).with_socket_dir(&scratch);
 
-    let exports = wrapper_exports(&cache, home.path(), &BTreeMap::new());
+    let exports = wrapper_exports(&cache, home.path(), &BTreeMap::new()).commands;
     let exported = evaluated(&exports, home.path());
 
     let socket = scratch.join("s.sock").display().to_string();
@@ -124,8 +136,6 @@ fn the_grant_names_the_root_once() {
 fn the_host_environment_holds_only_the_names_the_cache_reads() {
     let host = host_env_from_process();
 
-    assert!(host
-        .keys()
-        .all(|name| HOST_ENV_NAMES.contains(&name.as_str())));
+    assert!(host.keys().all(|name| is_host_name(name)));
     assert_eq!(host.get("PATH"), std::env::var_os("PATH").as_ref());
 }

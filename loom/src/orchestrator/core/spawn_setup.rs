@@ -177,9 +177,10 @@ impl Orchestrator {
     }
 
     /// Merge and re-validate this knowledge stage's sandbox config at spawn
-    /// time. Writes nothing: the capsule built for the session
-    /// (`launch/session_settings.rs`) carries the resolved config directly
-    /// into the session, not the main repo's `.claude/settings.local.json`.
+    /// time, then create the directories it grants
+    /// ([`Self::settle_missing_grants`]). Writes no settings: the capsule built
+    /// for the session (`launch/session_settings.rs`) carries the resolved
+    /// config, not the main repo's `.claude/settings.local.json`.
     ///
     /// Returns `Ok(false)` if the stage was marked Blocked instead (invalid
     /// config); the caller should return without spawning.
@@ -209,7 +210,7 @@ impl Orchestrator {
                 return Ok(false);
             }
         };
-        crate::sandbox::warn_missing_grants(&merged_sandbox, stage_id);
+        self.settle_missing_grants(&merged_sandbox, stage_id, &self.config.repo_root);
         Ok(true)
     }
 

@@ -128,7 +128,7 @@ fn name_violation(name: &str) -> Option<&'static str> {
 /// Which resolution step picked the root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DocsRootSource {
-    /// An existing `<root>/loom/knowledge` tree.
+    /// An existing `<root>/loom/knowledge` tree that holds something.
     Tree,
     /// The configured `docs.root` preference.
     Preference,
@@ -215,18 +215,20 @@ fn is_real_dir(path: &Path) -> Result<bool, DocsRootError> {
     Ok(real_dir(path)? == Some(true))
 }
 
-/// Whether `<repo_root>/<name>` holds a loom tree, every component a real directory.
+/// Whether `<repo_root>/<name>` holds a loom tree: real directories down to a
+/// knowledge directory that is not empty, as loom creates it for a denied session.
 fn is_tree(repo_root: &Path, name: &str) -> Result<bool, DocsRootError> {
     let dir = repo_root.join(name);
+    let knowledge = dir.join("loom").join("knowledge");
     Ok(is_real_dir(&dir)?
         && is_real_dir(&dir.join("loom"))?
-        && is_real_dir(&dir.join("loom").join("knowledge"))?)
+        && is_real_dir(&knowledge)?
+        && fs::read_dir(&knowledge)?.next().is_some())
 }
 
-/// Every first-level directory of `repo_root` holding a loom tree, sorted. A
-/// missing repo root has none. A directory whose components cannot be stat'ed
-/// (no search permission) is not a tree: loom could not use it anyway, and one
-/// unreadable unrelated directory must not break every resolution.
+/// Every first-level directory of `repo_root` holding a loom tree, sorted; none for
+/// a missing repo root. A directory loom may not read is no tree: one unreadable
+/// unrelated directory must not break every resolution.
 fn scan_trees(repo_root: &Path) -> Result<Vec<String>, DocsRootError> {
     let entries = match fs::read_dir(repo_root) {
         Ok(entries) => entries,
@@ -299,9 +301,8 @@ fn ensure_safe(repo_root: &Path, root: &DocsRoot) -> Result<(), DocsRootError> {
     Ok(())
 }
 
-/// Resolve the docs root of `repo_root`: an existing tree, then an existing
-/// preference directory, then (with no preference) a single existing `doc/` or
-/// `docs/`, then the preference or `doc`. Never follows a symlink.
+/// Resolve the docs root of `repo_root`: an existing tree, then the preference, then
+/// a single existing `doc/` or `docs/`, then `doc`. Never follows a symlink.
 pub fn resolve_docs_root(
     repo_root: &Path,
     preference: Option<&DocsRoot>,

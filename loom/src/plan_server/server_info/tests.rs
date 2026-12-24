@@ -62,11 +62,13 @@ fn server_reports_project_prerequisites_and_caller() {
     server.stop().expect("stop");
 }
 
-/// A project holding `<root>/product/index.md` and an empty knowledge tree under each root.
+/// A project holding `<root>/product/index.md` and a knowledge tree under each root.
 fn project_with_trees(roots: &[&str]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     for root in roots {
-        std::fs::create_dir_all(dir.path().join(root).join("loom/knowledge")).unwrap();
+        let knowledge = dir.path().join(root).join("loom/knowledge");
+        std::fs::create_dir_all(&knowledge).unwrap();
+        std::fs::write(knowledge.join("INDEX.md"), "# Index\n").unwrap();
         std::fs::create_dir_all(dir.path().join(root).join("product")).unwrap();
         std::fs::write(dir.path().join(root).join("product/index.md"), "# Demo\n").unwrap();
     }

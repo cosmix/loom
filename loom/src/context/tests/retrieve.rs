@@ -388,9 +388,13 @@ fn resolve_roots_still_refuses_a_project_with_no_knowledge_tree() {
     let temp = TempDir::new().unwrap();
     fs::create_dir_all(temp.path().join(".loom").join("work")).unwrap();
 
-    let error = resolve_roots(temp.path()).unwrap_err();
-    assert!(
-        error.to_string().contains("Knowledge directory not found"),
-        "got: {error}"
-    );
+    for _ in 0..2 {
+        let error = resolve_roots(temp.path()).unwrap_err();
+        assert!(
+            error.to_string().contains("Knowledge directory not found"),
+            "got: {error}"
+        );
+        // The empty directory loom creates for a denied session is no tree either.
+        fs::create_dir_all(temp.path().join("doc/loom/knowledge")).unwrap();
+    }
 }

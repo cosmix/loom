@@ -119,6 +119,87 @@ fn session_and_worker_sockets_live_in_their_own_directory() {
     assert_eq!(socket(&long, Consumer::Session), None);
 }
 
+/// sbt and .NET 10 write below `XDG_RUNTIME_DIR`. The boundary of a host job or
+/// worker hides the host's; claude's own process must keep it.
+#[test]
+fn only_a_host_job_or_worker_gets_a_runtime_directory_of_its_own() {
+    let ((_r, repo), (_h, home), (_t, tree)) = (temp(), temp(), temp());
+    let host = host(&home, &[]);
+    let cache = StageCache::resolve(&repo, "alpha", &home, None)
+        .unwrap()
+        .with_socket_dir(Path::new("/run/private"));
+    let runtime_dir = |consumer| {
+        let env = cache.environment(consumer, &tree, &host, None);
+        var(&env, "XDG_RUNTIME_DIR")
+    };
+    let private = cfg!(target_os = "linux").then(|| "/run/private".to_string());
+    assert_eq!(runtime_dir(Consumer::HostJob), private);
+    assert_eq!(runtime_dir(Consumer::Worker), private);
+    assert_eq!(runtime_dir(Consumer::Session), None);
+}
+
+/// A session's commands find what the stage installed. A host job must not: a
+/// planted program would stand in for one a criterion runs.
+#[test]
+fn install_directories_are_named_and_kept_off_the_path() {
+    let ((_r, repo), (_h, home), (_t, tree)) = (temp(), temp(), temp());
+    let cache = StageCache::resolve(&repo, "alpha", &home, None).unwrap();
+    let host = host(&home, &[("PATH", "/usr/bin")]);
+    let env = cache.environment(Consumer::Session, &tree, &host, None);
+    let named = var(&env, super::TOOL_PATH_ENV).unwrap();
+    for dir in ["gems/bin", "perl5/bin", "pub/bin", "mix/escripts"] {
+        let dir = cache.root().join(dir);
+        assert!(std::env::split_paths(&named).any(|entry| entry == dir));
+    }
+    assert_eq!(var(&env, "PATH"), None);
+    for consumer in [Consumer::HostJob, Consumer::Worker] {
+        let env = cache.environment(consumer, &tree, &host, None);
+        assert_eq!(var(&env, super::TOOL_PATH_ENV), None, "{consumer:?}");
+        assert_eq!(var(&env, "PATH"), None, "{consumer:?}");
+    }
+}
+
+/// `BOT` keeps `dart` out of a home a host job cannot write. In a session it
+/// would make Flutter record the operator as a bot.
+#[test]
+fn only_a_host_job_is_declared_a_bot() {
+    let ((_r, repo), (_h, home), (_t, tree)) = (temp(), temp(), temp());
+    let cache = StageCache::resolve(&repo, "alpha", &home, None).unwrap();
+    let host = host(&home, &[]);
+    for (consumer, bot) in [
+        (Consumer::HostJob, Some("true")),
+        (Consumer::Session, None),
+        (Consumer::Worker, None),
+    ] {
+        let env = cache.environment(consumer, &tree, &host, None);
+        assert_eq!(var(&env, "BOT").as_deref(), bot, "{consumer:?}");
+        for name in ["DASH__SUPPRESS_ANALYTICS", "FLUTTER_ALREADY_LOCKED"] {
+            assert_eq!(var(&env, name).as_deref(), Some("true"), "{name}");
+        }
+    }
+}
+
+#[test]
+fn installed_toolchains_are_readable_and_their_managers_are_not() {
+    let (_h, home) = temp();
+    let installs = [
+        ".mix/archives",
+        ".mix/elixir",
+        ".rbenv/versions",
+        ".rvm/rubies",
+        ".rvm/gems",
+        ".julia/juliaup",
+    ];
+    for dir in installs
+        .iter()
+        .chain(&[".julia/servers", ".hex", ".rvm/user"])
+    {
+        std::fs::create_dir_all(home.join(dir)).unwrap();
+    }
+    let roots = super::roots::toolchain_read_roots_in(&host(&home, &[]), &[], &[]);
+    assert_eq!(roots, installs.map(|dir| home.join(dir)));
+}
+
 #[test]
 fn absent_seeds_are_not_named() {
     let ((_r, repo), (_h, home), (_t, tree)) = (temp(), temp(), temp());
@@ -246,6 +327,21 @@ fn ensure_creates_a_private_root_and_keeps_entries() {
         .permissions()
         .mode();
     assert_eq!(mode & 0o777, 0o700);
+}
+
+/// The JVM creates no `java.io.tmpdir`: sbt fails without this one.
+#[test]
+fn ensure_creates_the_temporary_directory_sbt_is_given_and_follows_no_link() {
+    let ((_r, repo), (_h, home), (_e, elsewhere)) = (temp(), temp(), temp());
+    let cache = StageCache::resolve(&repo, "alpha", &home, None).unwrap();
+    cache.ensure().unwrap();
+    assert!(cache.root().join("sbt/tmp").is_dir());
+    cache.ensure().unwrap();
+
+    std::fs::remove_dir_all(cache.root().join("sbt")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, cache.root().join("sbt")).unwrap();
+    cache.ensure().unwrap();
+    assert!(!elsewhere.join("tmp").exists());
 }
 
 #[test]

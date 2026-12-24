@@ -13,7 +13,7 @@ _loom_docs_root_safe() {
 }
 
 _loom_docs_root() (
- local dir="$1" entry name count=0 chosen="" fallback=0
+ local dir="$1" entry name count=0 chosen="" fallback=0 held
  if _loom_docs_root_safe "${LOOM_DOCS_ROOT:-}"; then printf '%s\n' "$LOOM_DOCS_ROOT"; return; fi
  while [[ -n "$dir" ]]; do
   if [[ -e "$dir/.git" ]]; then
@@ -22,7 +22,9 @@ _loom_docs_root() (
     name=${entry##*/}
     _loom_docs_root_safe "$name" || continue
     if [[ -d "$entry" && ! -L "$entry" && -d "$entry/loom" && ! -L "$entry/loom" && -d "$entry/loom/knowledge" && ! -L "$entry/loom/knowledge" ]]; then
-     count=$((count + 1)); chosen="$name"
+     # Loom creates an empty tree for a session that is denied writing it.
+     held=("$entry/loom/knowledge"/*)
+     if (( ${#held[@]} > 0 )); then count=$((count + 1)); chosen="$name"; fi
     fi
    done
    if (( count == 1 )); then printf '%s\n' "$chosen"; return; fi

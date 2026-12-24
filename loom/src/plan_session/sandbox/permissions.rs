@@ -16,7 +16,7 @@ use anyhow::{bail, Result};
 use clap::CommandFactory;
 use serde_json::{json, Map, Value};
 
-use super::filesystem::{locked_bundles, OMISSIONS};
+use super::filesystem::{ensure_denied, locked_bundles, OMISSIONS};
 use super::{
     hook_command, Build, HookSpec, Target, PRE_TOOL_USE, PRE_TOOL_USE_MATCHER,
     PRE_TOOL_USE_TIMEOUT_SECS,
@@ -305,8 +305,8 @@ fn rule_safe_entries(build: &Build<'_>, dir: &Path) -> Result<Vec<(String, Entry
 
 /// The authoring `Edit` denies of the locked set: each existing locked plan file, the run
 /// reviews, the archive, and the bundle of every locked plan, archived ones included, whether
-/// or not the bundle directory exists. A name holding rule syntax is left to layer 1 (which
-/// lists it literally) and the guard.
+/// or not the bundle directory exists. Claude Code denies such a directory to Bash too, so an
+/// absent one is created. A name holding rule syntax is left to layer 1 and the guard.
 fn locked_denies(build: &Build<'_>) -> Result<Vec<String>> {
     let root = build.inputs.project_root;
     let plan_files = build.locked.locked_paths();
@@ -324,21 +324,21 @@ fn locked_denies(build: &Build<'_>) -> Result<Vec<String>> {
         .collect::<Result<Vec<_>>>()?;
     let existing_bundles = locked_bundles(build)?;
     for home in build.tree.plan_homes()? {
-        let plans = root.join(&home);
-        deny.push(abs_rule("Edit", &plans, "/REVIEW-*.md")?);
-        deny.push(abs_rule("Edit", &plans.join("archive"), "/**")?);
-        let mut bundles = locked_plan_bundles(build, &home)?;
+        deny.push(abs_rule("Edit", &root.join(&home), "/REVIEW-*.md")?);
+        let mut dirs = locked_plan_bundles(build, &home)?;
+        dirs.insert(home.join("archive"));
         let briefs = home.join("briefs");
-        bundles.extend(
+        dirs.extend(
             existing_bundles
                 .iter()
                 .filter(|(dir, _)| dir.parent() == Some(briefs.as_path()))
                 .map(|(_, slug)| briefs.join(slug)),
         );
-        for rel in bundles
+        for rel in dirs
             .iter()
             .filter(|rel| rule_syntax_chars(&rel.to_string_lossy()).is_empty())
         {
+            ensure_denied(build, rel);
             deny.push(abs_rule("Edit", &root.join(rel), "/**")?);
         }
     }

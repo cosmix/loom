@@ -124,6 +124,7 @@ fn hosted_authoring_denies_doc_before_it_exists() -> Result<()> {
     let settings = f.build(&SessionKind::Authoring, &[])?;
 
     assert_doc_denied(&f, &settings);
+    assert!(f.root.join("doc").is_dir(), "created before it is denied");
     Ok(())
 }
 
