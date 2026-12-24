@@ -7,11 +7,9 @@ use std::path::Path;
 use crate::fs::{session_files::load_session_exact, stage_store::load_stage};
 use crate::native_worker::index::{stage_disposition, stage_units};
 use crate::orchestrator::coherence::contract_writer_runs;
-use crate::provider_data::ledger::json_lines;
 use crate::subagent_lifecycle::claude_running::{
-    started_workers, stopped_since, worker_handed_back, StartedWorker,
+    stage_records, started_workers, stopped_since, worker_handed_back, StartedWorker,
 };
-use crate::subagent_lifecycle::LifecycleRecord;
 use crate::verify::review::gate::REVIEWER_AGENT_TYPE;
 
 /// Agent types that read the tree and never write it.
@@ -138,21 +136,12 @@ fn still_out(
     started: &[StartedWorker],
     done: impl Fn(&StartedWorker) -> bool,
 ) -> Vec<(String, String)> {
-    let dir = work_dir.join("subagents").join(stage_id);
-    let records = lifecycle_records(&dir.join("lifecycle.jsonl"));
+    let records = stage_records(work_dir, stage_id);
     let mut seen = HashSet::new();
     started
         .iter()
         .filter(|worker| !stopped_since(&records, stage_id, session_id, worker) && !done(worker))
         .filter(|worker| seen.insert(worker.agent_id.as_str()))
         .map(|worker| (worker.agent_type.clone(), worker.agent_id.clone()))
-        .collect()
-}
-
-/// The stage's lifecycle journal rows that parse, in file order.
-fn lifecycle_records(journal: &Path) -> Vec<LifecycleRecord> {
-    json_lines(journal)
-        .into_iter()
-        .filter_map(|row| serde_json::from_value(row).ok())
         .collect()
 }

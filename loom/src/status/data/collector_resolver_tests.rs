@@ -4,9 +4,12 @@
 
 use super::tests::{make_test_stage, temp_work_dir};
 use super::*;
+use crate::fs::session_files::save_session;
 use crate::models::constants::STALENESS_THRESHOLD_SECS;
 use crate::models::session::SessionStatus;
 use crate::orchestrator::monitor::heartbeat::{merge_heartbeat_path, write_heartbeat, Heartbeat};
+use crate::orchestrator::terminal::launch::write_test_pid_identity;
+use crate::status::attention_model::attention_entries;
 use crate::status::data::ActivityStatus;
 
 /// A merge stage whose worker `worker-1` finished (`Completed`, pid gone) and
@@ -174,4 +177,75 @@ fn a_resolver_is_measured_from_its_spawn_until_it_makes_a_tool_call() {
 
     assert_eq!(working.activity_status, ActivityStatus::Working);
     assert!(working.staleness_secs.is_some_and(|secs| secs < 60));
+}
+
+/// Whether the attention entry of `stage`, whose only session record is
+/// `session`, offers approve as something to run now.
+fn offers_approve(stage: &Stage, session: &Session, work_dir: &WorkDir) -> bool {
+    save_session(session, work_dir.root()).unwrap();
+    let summary = build_stage_summary(stage, std::slice::from_ref(session), work_dir);
+    assert!(summary.session_alive, "the pid is this test's own");
+    attention_entries(&[summary])[0].has_human_review_choices
+}
+
+/// A record of `kind` for `stage-1` that names this test's own process, which
+/// also stands for an unrelated process that took a dead agent's pid.
+fn session_with_a_live_pid(kind: SessionType, work_dir: &WorkDir) -> Session {
+    let mut session = Session::new();
+    session.session_type = kind;
+    session.assign_to_stage("stage-1".to_string());
+    session.status = SessionStatus::Running;
+    session.pid = Some(std::process::id());
+    write_test_pid_identity(work_dir.root(), &session, std::process::id()).unwrap();
+    session
+}
+
+#[test]
+fn a_parked_stage_offers_approve_when_its_newest_session_ended_whatever_its_pid_names() {
+    let (_tmp, work_dir) = temp_work_dir();
+    let stage = make_test_stage("stage-1", StageStatus::NeedsHumanReview);
+    let mut worker = session_with_a_live_pid(SessionType::Stage, &work_dir);
+    assert!(!offers_approve(&stage, &worker, &work_dir), "running");
+
+    for ended in [
+        SessionStatus::Completed,
+        SessionStatus::Crashed,
+        SessionStatus::ContextExhausted,
+    ] {
+        worker.status = ended.clone();
+        assert!(offers_approve(&stage, &worker, &work_dir), "{ended:?}");
+    }
+}
+
+#[test]
+fn only_an_agent_that_writes_a_parked_stages_tree_counts_as_its_running_agent() {
+    let running = |stage: &Stage, kind: SessionType| {
+        let (_tmp, work_dir) = temp_work_dir();
+        let session = session_with_a_live_pid(kind, &work_dir);
+        save_session(&session, work_dir.root()).unwrap();
+        build_stage_summary(stage, &[session], &work_dir).review_agent_running
+    };
+    let mut parked = make_test_stage("stage-1", StageStatus::NeedsHumanReview);
+    parked.plan_version = 2;
+    assert!(running(&parked, SessionType::Stage));
+    assert!(running(&parked, SessionType::Contract));
+    assert!(!running(&parked, SessionType::Adjudication));
+    assert!(!running(&parked, SessionType::Merge));
+
+    let executing = make_test_stage("stage-1", StageStatus::Executing);
+    assert!(!running(&executing, SessionType::Stage));
+}
+
+/// A running record is believed only with the process identity loom recorded for
+/// it, which approve asks for too: the pid in the record proves nothing.
+#[test]
+fn a_running_record_without_a_process_identity_leaves_approve_offered() {
+    let (_tmp, work_dir) = temp_work_dir();
+    let stage = make_test_stage("stage-1", StageStatus::NeedsHumanReview);
+    let mut worker = session_with_a_live_pid(SessionType::Stage, &work_dir);
+    worker.created_at -= chrono::Duration::hours(1);
+    let pids = work_dir.root().join("pids");
+    std::fs::remove_dir_all(&pids).unwrap();
+
+    assert!(offers_approve(&stage, &worker, &work_dir));
 }

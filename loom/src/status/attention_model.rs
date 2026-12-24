@@ -14,9 +14,11 @@ use crate::status::data::{
 };
 
 mod merge;
+mod review;
 
 use super::blocked_guidance::{blocked_guidance, retry_guidance};
 use merge::{merge_block_guidance, merge_guidance};
+use review::live_review_guidance;
 
 /// Display-ready information for one stage that needs human attention.
 #[derive(Debug, Clone)]
@@ -45,8 +47,9 @@ pub struct AttentionEntry {
     pub evidence: Vec<String>,
     /// Why a stage awaiting human review was flagged; `None` for every other state.
     pub review_reason: Option<String>,
-    /// Why the stage needs the operator now: a block's close reason, or a
-    /// review's reason. Never an earlier state's leftover review reason.
+    /// Why the stage needs the operator now: a block's close reason, a review's
+    /// reason, or what blocks the completion of a parked stage whose agent still
+    /// runs. Never an earlier state's leftover review reason.
     pub reason: Option<String>,
     /// Acceptance criteria that failed in the stage's last completion attempt.
     pub failing_criteria: Vec<FailingCriterion>,
@@ -229,19 +232,25 @@ fn cleanup_entry(stage: &StageSummary) -> AttentionEntry {
 
 /// A completion blocker's `next_action` is prose. The daemon still owns an
 /// `Executing` stage; a parked stage takes the review decisions once the
-/// blocker is confirmed.
+/// blocker is confirmed and no agent works on the stage any more. While one
+/// does, the stage's activity says so in place of the blocker, so the entry
+/// gives the blocker's reason.
 fn completion_blocker_entry(
     stage: &StageSummary,
     blocker: CompletionBlockerSummary,
 ) -> AttentionEntry {
     let label = completion_blocker_label(blocker.state);
-    let guidance = Guidance {
+    let guidance = live_review_guidance(stage).unwrap_or_else(|| Guidance {
         automatic: stage.status == StageStatus::Executing,
         ..Guidance::manual(blocker.next_action.clone())
-    };
+    });
     AttentionEntry {
+        reason: stage
+            .review_agent_running
+            .then(|| blocker.detail().to_owned()),
         has_human_review_choices: stage.status == StageStatus::NeedsHumanReview
-            && blocker.state == CompletionBlockerState::Blocked,
+            && blocker.state == CompletionBlockerState::Blocked
+            && !stage.review_agent_running,
         completion_blocker: Some(blocker),
         ..AttentionEntry::new(stage, label, guidance)
     }
@@ -298,7 +307,7 @@ fn status_entry(stage: &StageSummary) -> Option<AttentionEntry> {
         failing_criteria: stage.block_detail.failing_criteria.clone(),
         terminal_history,
         terminal_history_kind,
-        has_human_review_choices: in_review,
+        has_human_review_choices: in_review && !stage.review_agent_running,
         dispute_count,
         judge_heartbeat_secs,
         ..AttentionEntry::new(stage, label, guidance)
@@ -317,7 +326,10 @@ fn status_guidance(stage: &StageSummary) -> Option<(&'static str, Guidance)> {
             ),
             None => ("MERGE ERROR", merge_guidance(stage)),
         },
-        StageStatus::NeedsHumanReview => ("NEEDS REVIEW", Guidance::default()),
+        StageStatus::NeedsHumanReview => (
+            "NEEDS REVIEW",
+            live_review_guidance(stage).unwrap_or_default(),
+        ),
         StageStatus::WaitingForInput => ("NEEDS INPUT", Guidance::manual(INPUT_NOTE)),
         StageStatus::NeedsAdjudication => adjudication_guidance(stage),
         _ => return None,

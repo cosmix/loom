@@ -80,7 +80,10 @@ function AgentHeader({ now, run }: { now: number; run: Run }) {
   return (
     <div role="group" aria-label="Agent concurrency" className="agent-header">
       <dl>
-        <div className="agent-dial">
+        <div
+          className="agent-dial"
+          title="Running subagents and workers, and sessions that used tokens in the last 30 to 60 s"
+        >
           <dt>working now</dt>
           <dd>
             <span className="font-mono text-3xl tabular-nums">{now}</span>

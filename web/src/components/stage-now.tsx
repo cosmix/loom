@@ -11,8 +11,11 @@ import { stateMeta } from "@/lib/format";
 import { DISPLAY_STATES } from "@/lib/states";
 
 /// The state's legend from the shared state table, as a sentence about this
-/// stage: a legend's `<id>` placeholder becomes the stage's id.
+/// stage: a legend's `<id>` placeholder becomes the stage's id. The review
+/// legend asks for a decision, which a stage whose agent still runs does not
+/// need yet.
 function stateSentence(stage: StageSummary): string {
+  if (stage.review_agent_running) return "Parked for review while its agent still runs.";
   const legend = DISPLAY_STATES[displayState(stage)].legend.replaceAll("<id>", stage.id);
   return `${legend.charAt(0).toUpperCase()}${legend.slice(1)}.`;
 }

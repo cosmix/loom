@@ -21,7 +21,9 @@ use super::heartbeat_facts::{heartbeat_facts, HeartbeatFacts};
 use super::merge_note::shown_merge_block;
 use super::resolver::{merge_resolver_facts, speaking_for};
 use super::sanitize::{flow_is_fresh, neutralize, sanitize_stage_summary, sanitize_token_flow};
-use super::stopped::{blocked_acceptance, blocked_close_reason, terminal_history};
+use super::stopped::{
+    blocked_acceptance, blocked_close_reason, review_agent_running, terminal_history,
+};
 use super::timing::{elapsed_secs_live, execution_secs_live};
 use super::{
     ActivityStatus, BlockDetail, CompletionBlockerSummary, ContractTesting, MergeSummary,
@@ -247,7 +249,7 @@ fn build_stage_summary(stage: &Stage, sessions: &[Session], work_dir: &WorkDir) 
         pid: facts.pid, session_alive: facts.session_alive,
         model, effort,
         session_type: facts.session_type, contract_writer: facts.contract_writer,
-        incoherence: facts.incoherence,
+        review_agent_running: review_agent_running(stage, work_dir), incoherence: facts.incoherence,
         execution_models, codex_jobs,
         dispute_count: crate::models::stage::dispute_budgets::filed_total(stage),
         judge_heartbeat_secs: facts.heartbeat.judge_heartbeat_secs,

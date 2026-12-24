@@ -15,7 +15,6 @@ import {
   cumulativeSeries,
   fresh,
   lastValues,
-  liveCounts,
   maxOf,
   parentAmong,
   rollingRate,
@@ -39,7 +38,7 @@ function chipTrends(tokens: TokenFlow, flow: StageFlow) {
     rate: lastValues(rollingRate(flow.series, tokens.bucket_secs), TREND_POINTS),
     total: lastValues(cumulativeSeries(fresh(flow.total), flow.series), TREND_POINTS),
     hit: lastValues(carryForward(flow.hit_series), TREND_POINTS),
-    live: lastValues(liveCounts(flow.agents, flow.series.length), TREND_POINTS),
+    live: lastValues(flow.live_series, TREND_POINTS),
   };
 }
 

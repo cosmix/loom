@@ -107,7 +107,7 @@ pub struct WaitSum {
 /// How many agents of each kind worked in each bucket of a run: four arrays
 /// of the same length from the first bucket with a working agent to the last.
 /// A bucket is `bucket_secs` long and the first begins at `start`; an agent
-/// works in a bucket when it used tokens in it or in the two minutes before.
+/// works in a bucket as `tokens::run_state` says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkingStats {

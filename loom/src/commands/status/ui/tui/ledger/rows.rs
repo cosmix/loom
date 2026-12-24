@@ -150,6 +150,18 @@ mod tests {
         ActivityStatus::Idle,
         "awaiting you"
     );
+
+    #[test]
+    fn a_parked_stage_with_a_live_agent_reads_agent_running_in_its_column() {
+        let mut stage = summary(StageStatus::NeedsHumanReview);
+        stage.review_agent_running = true;
+        // The Activity column is 14 cells wide.
+        assert_eq!(activity_cell(&stage, 14).text, "agent running");
+
+        stage.review_agent_running = false;
+        assert_eq!(activity_cell(&stage, 14).text, "awaiting you");
+    }
+
     activity_case!(
         adjudication_activity,
         StageStatus::NeedsAdjudication,

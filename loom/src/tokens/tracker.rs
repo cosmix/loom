@@ -2,12 +2,14 @@
 //! lines every stage's transcripts gained, update the checkpoint, and publish
 //! `.loom/work/tokens/flow.json` for the status collector.
 
-use super::discover::discover;
+use super::checkpoint::Checkpoint;
+use super::discover::{discover, Source};
 use super::flow_build::{build_flow, fit_flow};
 use super::model::{
     TokenFlow, BUCKET_SECS, FLOW_FILE, MAX_FLOW_BYTES, STAGE_SERIES_LEN, TOKENS_DIR,
 };
 use super::pass_memo::PassMemo;
+use super::run_state::observe_runs;
 use super::source_read::read_sources;
 use crate::fs::cache_io::{atomic_write, create_dir, reject_symlink};
 use anyhow::{bail, Context, Result};
@@ -168,20 +170,18 @@ fn run_pass(
 ) -> Result<Pass> {
     let dir = ensure_tokens_dir(work_root)?;
     let (mut checkpoint, load_note) = memo.take_checkpoint(&dir);
-    if last_line == LastLine::Count {
-        // The last pass looks every missed thread up again, however recent
-        // the miss: a macOS native worker's rollout reaches the host sessions
-        // tree only when its boundary is reclaimed, after the passes that
-        // missed it.
-        checkpoint
-            .threads
-            .retain(|_, lookup| lookup.rollout.is_some());
-    }
-    let sources = discover(work_root, codex_sessions_root, &mut checkpoint.threads, now)?;
+    let sources = pass_sources(
+        &mut checkpoint,
+        work_root,
+        codex_sessions_root,
+        now,
+        last_line,
+    )?;
     let mut problems: Vec<String> = load_note.into_iter().collect();
     let (advanced, read_failure) = read_sources(&mut checkpoint, &sources, stop, last_line);
     let incomplete = read_failure.clone();
     problems.extend(read_failure);
+    observe_runs(&mut checkpoint, &sources, now);
     // Record and close before pruning: an agent read for the first time still
     // holds all its buckets here, and its late usage reaches the history only
     // while they exist.
@@ -206,6 +206,28 @@ fn run_pass(
         warning,
         incomplete,
     })
+}
+
+/// Every source of the pass. The last pass looks every missed thread up again,
+/// however recent the miss: a macOS native worker's rollout reaches the host
+/// sessions tree only when its boundary is reclaimed, after the passes that
+/// missed it.
+fn pass_sources(
+    checkpoint: &mut Checkpoint,
+    work_root: &Path,
+    codex_sessions_root: Option<&Path>,
+    now: i64,
+    last_line: LastLine,
+) -> Result<Vec<Source>> {
+    if last_line == LastLine::Count {
+        checkpoint
+            .threads
+            .retain(|_, lookup| lookup.rollout.is_some());
+    }
+    let Checkpoint {
+        threads, stages, ..
+    } = checkpoint;
+    discover(work_root, codex_sessions_root, threads, stages, now)
 }
 
 /// The warnings of the two writes, or their errors: both when both failed, so

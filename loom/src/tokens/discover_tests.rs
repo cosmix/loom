@@ -15,7 +15,14 @@ const NOW: i64 = 1_788_523_200;
 const AGENT: &str = "a04baa183f888b773";
 
 fn sources(fx: &Fixture, threads: &mut BTreeMap<String, ThreadLookup>, now: i64) -> Vec<Source> {
-    discover(&fx.work_root, Some(&fx.codex_sessions()), threads, now).expect("discover")
+    discover(
+        &fx.work_root,
+        Some(&fx.codex_sessions()),
+        threads,
+        &BTreeMap::new(),
+        now,
+    )
+    .expect("discover")
 }
 
 fn keys(sources: &[Source]) -> Vec<(&str, &str)> {
@@ -277,7 +284,7 @@ fn the_default_root_walks_sessions_then_archived_sessions() {
     }
 
     let mut threads = BTreeMap::new();
-    discover(&fx.work_root, None, &mut threads, NOW).expect("discover");
+    discover(&fx.work_root, None, &mut threads, &BTreeMap::new(), NOW).expect("discover");
     assert_eq!(threads[THREAD_ID].rollout.as_deref(), live_rollout.to_str());
     assert_eq!(threads[OTHER_THREAD].rollout.as_deref(), only.to_str());
 }

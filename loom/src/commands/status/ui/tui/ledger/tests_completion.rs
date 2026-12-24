@@ -1,7 +1,10 @@
 use super::cells::activity_cell;
-use super::tests::{make_blocker, make_stage};
+use super::tests::{contains, fixture, make_blocker, make_stage, render_view};
+use crate::models::session::SessionType;
 use crate::models::stage::StageStatus;
-use crate::status::data::{ActivityStatus, CompletionBlockerState, SessionExitReason};
+use crate::status::data::{
+    ActivityStatus, CompletionBlockerState, SessionExitReason, StageSummary,
+};
 
 #[path = "tests_models_contracts.rs"]
 mod models_contracts;
@@ -58,4 +61,48 @@ fn requeued_stage_distinguishes_stall_from_context_ceiling() {
         )
     );
     assert_ne!(stalled, ceiling);
+}
+
+/// A stage the review round cap parked while its agent session sits idle, so
+/// nothing confirms that its writer has gone.
+fn parked_behind_an_idle_agent() -> StageSummary {
+    let mut stage = make_stage("parked", StageStatus::NeedsHumanReview);
+    stage.review_reason = Some("review round limit reached".to_owned());
+    stage.session_type = Some(SessionType::Stage);
+    stage.session_alive = true;
+    stage.review_agent_running = true;
+    stage.activity_status = ActivityStatus::Idle;
+    let mut blocker = make_blocker(
+        CompletionBlockerState::OwnershipUnknown,
+        "review round 5 refused",
+    );
+    blocker.next_action = "confirm session s-1 has exited before reassigning".to_owned();
+    stage.completion_blocker = Some(blocker);
+    stage
+}
+
+#[test]
+fn a_blocked_review_with_a_live_agent_says_so_and_puts_approve_after_its_exit() {
+    let mut data = fixture();
+    data.stages = vec![parked_behind_an_idle_agent()];
+    for width in [80, 120, 160] {
+        let rows = render_view(&data, width, 40, false);
+
+        assert!(contains(&rows, "agent running"), "{width}: {rows:#?}");
+        assert!(!contains(&rows, "awaiting you"), "{width}: {rows:#?}");
+        let entry = rows
+            .iter()
+            .find(|row| row.contains("WRITER UNCONFIRMED"))
+            .unwrap();
+        assert!(entry.contains("review round 5 refused"), "{width}: {entry}");
+        let approve: Vec<usize> = (0..rows.len())
+            .filter(|index| rows[*index].contains("--approve"))
+            .collect();
+        assert_eq!(approve.len(), 1, "{width}: {rows:#?}");
+        let when = rows[approve[0] - 1].trim();
+        assert!(
+            when.starts_with("Once the session has exited"),
+            "{width}: {when}"
+        );
+    }
 }

@@ -49,7 +49,7 @@ fn discover_with(
     threads: &mut BTreeMap<String, ThreadLookup>,
     now: i64,
 ) -> Vec<Source> {
-    discover(&fx.work_root, Some(root), threads, now).unwrap()
+    discover(&fx.work_root, Some(root), threads, &BTreeMap::new(), now).unwrap()
 }
 
 #[test]

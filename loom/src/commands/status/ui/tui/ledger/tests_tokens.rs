@@ -98,6 +98,7 @@ fn stage_flow(stage_id: &str) -> StageFlow {
         rate: plan_rate(),
         series: vec![21_600; 120],
         hit_series: Vec::new(),
+        live_series: Vec::new(),
         agents: section4_agents(),
     }
 }

@@ -15,8 +15,8 @@ use support::*;
 fn plan_rate_sums_stages_and_expires() {
     let fx = Fx::new();
     let now = unix_now().div_euclid(BUCKET_SECS) * BUCKET_SECS - 1;
-    let alpha = claude_line("msg_a", now - 60, &usage(0, 3000, 0, 0));
-    let beta = claude_line("msg_b", now - 60, &usage(0, 1500, 0, 0));
+    let alpha = claude_line("msg_a", now - 30, &usage(0, 3000, 0, 0));
+    let beta = claude_line("msg_b", now - 30, &usage(0, 1500, 0, 0));
     fx.add_stage("alpha", &uuid(1), &body(&[alpha]));
     fx.add_stage("beta", &uuid(2), &body(&[beta]));
 
@@ -24,7 +24,7 @@ fn plan_rate_sums_stages_and_expires() {
     assert_eq!(flow.plan.rate, usage(0, 900, 0, 0));
     assert_eq!(flow.plan.total.cache_write, 4500);
     assert_eq!(flow.plan.series.len(), PLAN_SERIES_LEN);
-    assert_eq!(flow.plan.series[PLAN_SERIES_LEN - 3], 4500);
+    assert_eq!(flow.plan.series[PLAN_SERIES_LEN - 2], 4500);
     for id in ["alpha", "beta"] {
         assert_eq!(stage(&flow, id).series.len(), STAGE_SERIES_LEN);
         assert!(main_agent(stage(&flow, id)).active, "{id} agent inactive");
@@ -33,7 +33,7 @@ fn plan_rate_sums_stages_and_expires() {
     let later = fx.scan(now + 600);
     assert_eq!(later.plan.rate, TokenUsage::default());
     assert_eq!(later.plan.total.cache_write, 4500);
-    assert_eq!(later.plan.series[PLAN_SERIES_LEN - 23], 4500);
+    assert_eq!(later.plan.series[PLAN_SERIES_LEN - 22], 4500);
     for id in ["alpha", "beta"] {
         assert_eq!(stage(&later, id).rate, TokenUsage::default(), "{id} rate");
         assert!(
@@ -47,7 +47,7 @@ fn plan_rate_sums_stages_and_expires() {
 fn oversized_flow_sheds_idle_series() {
     let fx = Fx::new();
     let now = unix_now();
-    let main = claude_line("msg_main", now - 60, &usage(0, 0, 0, 10));
+    let main = claude_line("msg_main", now - 20, &usage(0, 0, 0, 10));
     fx.add_stage("alpha", &uuid(1), &body(&[main]));
     for i in 0..1600u32 {
         let agent = format!("a{i:016x}");

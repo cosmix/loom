@@ -35,7 +35,7 @@ fn rate_series_and_activity_follow_the_buckets() {
     let stages = one_stage(vec![
         (
             "main-01ed9f4c-aaaa",
-            agent(AgentKind::Main, Some(1), &[(14, 6000), (2, 3000)]),
+            agent(AgentKind::Main, Some(1), &[(14, 6000), (1, 3000)]),
         ),
         ("a1", agent(AgentKind::Subagent, Some(2), &[(4, 500)])),
     ]);
@@ -50,7 +50,7 @@ fn rate_series_and_activity_follow_the_buckets() {
     assert_eq!(alpha.series.len(), STAGE_SERIES_LEN);
     assert_eq!(alpha.series[STAGE_SERIES_LEN - 15], 6000);
     assert_eq!(flow.plan.series.len(), PLAN_SERIES_LEN);
-    assert_eq!(flow.plan.series[PLAN_SERIES_LEN - 3], 3000);
+    assert_eq!(flow.plan.series[PLAN_SERIES_LEN - 2], 3000);
     assert_eq!(flow.plan.total.cache_write, 9500);
 }
 

@@ -36,6 +36,8 @@ pub(super) fn agy_source(stage_id: &str, job: &NativeJob, work_root: &Path) -> O
             effort: job.effort.clone(),
         }),
         not_before: None,
+        run: None,
+        session_over: false,
     })
 }
 

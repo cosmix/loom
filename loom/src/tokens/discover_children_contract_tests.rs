@@ -103,6 +103,7 @@ fn discovered(fixture: &Fixture) -> BTreeSet<(String, String, String)> {
         &fixture.work_root,
         Some(&sessions),
         &mut BTreeMap::new(),
+        &BTreeMap::new(),
         now,
     )
     .expect("discover");

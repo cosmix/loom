@@ -220,6 +220,11 @@ pub struct StageSummary {
     /// A live session writes the stage's contracts beside its stage session.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub contract_writer: bool,
+    /// The stage is parked for human review and a live agent may still write its
+    /// tree, so `human-review --approve` refuses. `session_alive` cannot say
+    /// so: it only asks whether a process has the pid, whatever the record says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub review_agent_running: bool,
     /// Why an `Executing` stage does not describe a working agent, if it
     /// does not. `None` for every other stage.
     pub incoherence: Option<String>,

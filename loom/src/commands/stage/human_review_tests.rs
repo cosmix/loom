@@ -244,6 +244,51 @@ fn test_human_review_approve_refuses_while_a_worker_session_is_live() {
     assert_eq!(approved.status, StageStatus::Queued);
 }
 
+/// The flagless command lists the actions; approve must not read as available
+/// while the same check that refuses it finds a live agent.
+#[test]
+fn review_status_says_approve_is_refused_while_an_agent_is_live() {
+    let temp = TempDir::new().unwrap();
+    let work_dir = temp.path();
+    let stage = setup_stage(&temp, StageStatus::NeedsHumanReview, Some("Agent live"));
+
+    let free = review_status_text(&stage, work_dir);
+    assert!(free.contains("--approve"), "{free}");
+    assert!(!free.contains("approve is refused"), "{free}");
+
+    let mut worker = Session::new();
+    worker.assign_to_stage("test-stage".to_string());
+    worker.status = SessionStatus::Running;
+    save_session(&worker, work_dir).unwrap();
+    write_test_pid_identity(work_dir, &worker, std::process::id()).unwrap();
+
+    let refused = review_status_text(&stage, work_dir);
+    let reason = "approve is refused for now: Stage 'test-stage' still has live worker session(s)";
+    assert!(refused.contains(reason), "{refused}");
+    assert!(refused.contains(&worker.id), "{refused}");
+    assert!(refused.contains("--force-complete"), "{refused}");
+    assert!(refused.contains("--reject"), "{refused}");
+}
+
+/// Waiting never repairs a damaged record, so the text must not tell the
+/// operator that approve waits for an agent.
+#[test]
+fn review_status_names_a_refusal_that_waiting_does_not_clear() {
+    let temp = TempDir::new().unwrap();
+    let work_dir = temp.path();
+    let stage = setup_stage(&temp, StageStatus::NeedsHumanReview, Some("Which wins?"));
+    let sessions = work_dir.join("sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    std::fs::write(sessions.join("session-damaged.md"), "no frontmatter").unwrap();
+
+    let refused = review_status_text(&stage, work_dir);
+
+    let reason = "approve is refused for now: session inventory is uncertain";
+    assert!(refused.contains(reason), "{refused}");
+    assert!(!refused.contains("running agent"), "{refused}");
+    assert!(!refused.contains("waits"), "{refused}");
+}
+
 /// A merge resolver whose stop was not proven may still write to the
 /// worktree, so approval refuses while one is live and names it.
 #[test]

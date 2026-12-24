@@ -26,11 +26,15 @@ pub(in super::super) fn activity_cell(stage: &StageSummary, width: u16) -> Cell 
     cell
 }
 
+/// `None` too for a parked stage whose agent still runs: that is what the stage
+/// waits for, and its attention entry gives the blocker's reason.
 fn completion_blocker_cell(stage: &StageSummary) -> Option<Cell> {
-    if !matches!(
-        &stage.status,
-        StageStatus::Executing | StageStatus::NeedsHumanReview
-    ) {
+    if stage.review_agent_running
+        || !matches!(
+            &stage.status,
+            StageStatus::Executing | StageStatus::NeedsHumanReview
+        )
+    {
         return None;
     }
     let blocker = stage.completion_blocker.as_ref()?;
@@ -78,7 +82,7 @@ fn standard_activity_cell(stage: &StageSummary, width: u16) -> Cell {
                 style: Theme::status_blocked(),
             },
             StageStatus::NeedsHumanReview => Cell {
-                text: "awaiting you".to_owned(),
+                text: review_label(stage).to_owned(),
                 style: stage.status.tui_style(),
             },
             StageStatus::NeedsAdjudication => adjudication_activity(stage),
@@ -87,6 +91,16 @@ fn standard_activity_cell(stage: &StageSummary, width: u16) -> Cell {
                 style: Style::default(),
             },
         }
+    }
+}
+
+/// Approve is refused while the parked stage's agent runs, so the operator's
+/// decision is not what the stage waits for.
+fn review_label(stage: &StageSummary) -> &'static str {
+    if stage.review_agent_running {
+        "agent running"
+    } else {
+        "awaiting you"
     }
 }
 

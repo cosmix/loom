@@ -211,6 +211,9 @@ export const stageSummarySchema = z
     verdict_completing: contractTestingSchema.nullish(),
     // true while the stage's contract writer runs beside its stage session
     contract_writer: z.boolean().optional(),
+    // true while a live agent may still write a stage parked for human review, so approve is
+    // refused; `session_alive` only says that some process has the session's pid
+    review_agent_running: z.boolean().optional(),
     // Newest first by `ended_at`. The daemon always sends it; a fixture without it reads as empty.
     history: z.array(stageIssueSchema).default([]),
   })

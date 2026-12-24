@@ -10,6 +10,8 @@ use crate::status::data::{
 mod blocked_guidance_tests;
 #[path = "attention_model_guidance_tests.rs"]
 mod guidance_tests;
+#[path = "attention_model_review_tests.rs"]
+mod review_tests;
 
 fn make_stage_summary(id: &str, status: StageStatus) -> StageSummary {
     StageSummary {

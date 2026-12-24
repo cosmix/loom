@@ -46,6 +46,7 @@ macro_rules! stage {
             codex_jobs: Vec::new(),
             session_type: $session_type,
             contract_writer: false,
+            review_agent_running: false,
             incoherence: $incoherence.map(str::to_owned),
             execution_models: $execution_models
                 .iter()

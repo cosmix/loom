@@ -33,7 +33,14 @@ fn fixture() -> Fixture {
 
 fn codex_sources(fx: &Fixture) -> Vec<Source> {
     let root = fx.codex_sessions();
-    let mut sources = discover(&fx.work_root, Some(&root), &mut BTreeMap::new(), 0).unwrap();
+    let mut sources = discover(
+        &fx.work_root,
+        Some(&root),
+        &mut BTreeMap::new(),
+        &BTreeMap::new(),
+        0,
+    )
+    .unwrap();
     sources.retain(|source| source.kind == AgentKind::Codex);
     sources
 }
@@ -49,7 +56,7 @@ fn a_childs_rollout_is_the_units() {
     for source in &sources {
         assert_eq!(source.unit.as_ref().unwrap().unit_id, "unit-1");
     }
-    let units = children::readable_units(&fx.work_root, STAGE);
+    let units = crate::tokens::children::readable_units(&fx.work_root, STAGE);
     assert_eq!(sources[0].not_before, None);
     assert_eq!(sources[1].not_before, Some(units[0].children[0].first_seen));
 }

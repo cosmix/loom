@@ -331,6 +331,40 @@ fn at_80_columns_the_delete_and_replace_commands_of_a_long_stage_id_differ_on_sc
 }
 
 #[test]
+fn a_parked_stage_with_a_live_agent_fits_80_columns_and_keeps_its_note_whole() {
+    let mut stage = make_stage("integration-verify", StageStatus::NeedsHumanReview);
+    stage.review_agent_running = true;
+    let entry = attention_entries(&[stage]).remove(0);
+    let note = entry.note.clone().unwrap();
+
+    let lines = rendered_at(entry, 80);
+
+    assert!(lines.iter().all(|line| width_of(line) <= 80), "{lines:#?}");
+    let steps: Vec<usize> = ["--approve", "--force-complete", "--reject"]
+        .iter()
+        .map(|flag| {
+            let command = format!("→ loom stage human-review integration-verify {flag}");
+            lines
+                .iter()
+                .position(|line| line.contains(&command))
+                .unwrap_or_else(|| panic!("{command}: {lines:#?}"))
+        })
+        .collect();
+    assert!(steps.is_sorted(), "{lines:#?}");
+    assert!(
+        lines[steps[0] - 1]
+            .trim()
+            .starts_with("Once the session has exited"),
+        "{lines:#?}"
+    );
+    let shown: Vec<&str> = lines[2..steps[0] - 1]
+        .iter()
+        .map(|line| line.trim())
+        .collect();
+    assert_eq!(shown.join(" "), note);
+}
+
+#[test]
 fn an_entry_with_criteria_points_to_loom_status_for_their_numbers() {
     let with = rendered_at(blocked_by_agent(&["cargo test", "bun run check"]), 80);
     let pointer = with.last().unwrap();

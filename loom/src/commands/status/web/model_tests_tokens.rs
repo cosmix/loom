@@ -151,6 +151,7 @@ pub(super) fn fixture_tokens() -> TokenFlow {
             rate,
             series: vec![21_600; STAGE_SERIES_LEN],
             hit_series: vec![Some(94); STAGE_SERIES_LEN],
+            live_series: [vec![2; STAGE_SERIES_LEN / 2], vec![3; STAGE_SERIES_LEN / 2]].concat(),
             agents: fixture_agents(),
         }],
         models: fixture_models(),

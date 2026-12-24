@@ -1,13 +1,12 @@
 //! Agents working per bucket: the window the flow publishes and the whole-run
 //! history the checkpoint keeps for the plan statistics.
 //!
-//! An agent works in a bucket when it used fresh tokens in it or in the
-//! [`ACTIVE_BUCKETS`]` - 1` buckets before it, so it counts for the buckets
-//! `k..=k + 3` of each bucket `k` it used tokens in, and for none after its
-//! two-minute tail, also when its stage has finished.
+//! Which buckets an agent works in is decided in `super::run_state`. A bucket
+//! that is over is settled: counting it again gives the same number, unless
+//! evidence read since adds to it. The open bucket is counted as of now.
 
-use super::accumulate::StageAgents;
-use super::model::{AgentKind, RunConcurrency, TokenUsage, WorkingCounts, ACTIVE_BUCKETS};
+use super::accumulate::{AgentState, StageAgents};
+use super::model::{AgentKind, RunConcurrency, WorkingCounts, ACTIVE_BUCKETS};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -77,8 +76,8 @@ impl WorkingHistory {
                 .is_some()
     }
 
-    /// Settles every bucket before `end` that the buckets `stages` hold can
-    /// reach, from the oldest bucket any agent holds: an element only ever
+    /// Settles every bucket before `end` that the buckets and runs `stages` hold
+    /// can reach, from the oldest bucket any agent worked in: an element only ever
     /// rises to the maximum, so settling a bucket again changes nothing unless
     /// a line read since added to it. Buckets at or after `end` count for
     /// nothing. That is how usage read late (a Codex
@@ -94,7 +93,7 @@ impl WorkingHistory {
     /// [`Self::closed`]: an agent read for the first time still holds all its
     /// buckets then, and prunes only afterwards.
     pub(super) fn record(&mut self, stages: &BTreeMap<String, StageAgents>, end: i64) {
-        let Some((oldest, _)) = used_range(stages) else {
+        let Some((oldest, _)) = worked_range(stages) else {
             return;
         };
         let reach = i64::try_from(MAX_HISTORY_LEN)
@@ -158,15 +157,15 @@ impl WorkingHistory {
         })
     }
 
-    /// A copy settled through the last bucket any agent used tokens in and the
-    /// tail after it: the history of a run that has ended. `now_bucket` caps
+    /// A copy settled through the last bucket any agent worked in and the tail
+    /// after it: the history of a run that has ended. `now_bucket` caps
     /// that last bucket, so a line dated in the future (a wrong host clock, a
     /// garbled timestamp) cannot stretch the history until it coarsens; usage
     /// held after `now_bucket` is not counted ([`Self::record`] skips buckets
     /// at or after its end).
     pub(super) fn closed(&self, stages: &BTreeMap<String, StageAgents>, now_bucket: i64) -> Self {
         let mut closed = self.clone();
-        if let Some((_, last)) = used_range(stages) {
+        if let Some((_, last)) = worked_range(stages) {
             let end = last.min(now_bucket).saturating_add(ACTIVE_BUCKETS as i64);
             closed.record(stages, end);
         }
@@ -280,24 +279,68 @@ pub fn halve_max(values: &mut Vec<u32>) {
         .collect();
 }
 
-/// The oldest and the newest bucket some agent used fresh tokens in.
-fn used_range(stages: &BTreeMap<String, StageAgents>) -> Option<(i64, i64)> {
-    stages
-        .values()
-        .flat_map(StageAgents::values)
-        .flat_map(|agent| agent.buckets.iter())
-        .filter(|(_, usage)| usage.fresh() > 0)
-        .map(|(bucket, _)| *bucket)
-        .fold(None, |range, bucket| match range {
-            None => Some((bucket, bucket)),
-            Some((oldest, newest)) => Some((oldest.min(bucket), newest.max(bucket))),
+/// The oldest and the newest bucket some agent used fresh tokens in or a
+/// recorded run covers.
+fn worked_range(stages: &BTreeMap<String, StageAgents>) -> Option<(i64, i64)> {
+    let agents = stages.values().flat_map(StageAgents::values);
+    agents
+        .flat_map(|agent| {
+            let used = agent.buckets.iter();
+            used.filter(|(_, usage)| usage.fresh() > 0)
+                .map(|(bucket, _)| (*bucket, *bucket))
+                .chain(agent.runs.range())
         })
+        .reduce(|range, next| (range.0.min(next.0), range.1.max(next.1)))
 }
 
-/// How many agents of each kind work in each bucket of `first..end`, oldest
-/// first; empty when `end` is not past `first`.
+/// How many agents of each kind worked in each bucket of `first..end`, all of
+/// them over, oldest first; empty when `end` is not past `first`.
 pub(super) fn working_counts(
     stages: &BTreeMap<String, StageAgents>,
+    first: i64,
+    end: i64,
+) -> WorkingCounts {
+    settled_counts(stages.values().flat_map(StageAgents::values), first, end)
+}
+
+/// The `len` buckets up to `now_bucket`: the settled counts of the buckets that
+/// are over, then how many of `agents` work now.
+pub(super) fn window_counts<'a>(
+    agents: impl Iterator<Item = &'a AgentState> + Clone,
+    now_bucket: i64,
+    len: usize,
+) -> WorkingCounts {
+    let first = now_bucket - (len as i64 - 1);
+    let mut counts = settled_counts(agents.clone(), first, now_bucket);
+    for kind in [
+        AgentKind::Main,
+        AgentKind::Subagent,
+        AgentKind::Codex,
+        AgentKind::Agy,
+    ] {
+        let working = agents
+            .clone()
+            .filter(|agent| agent.kind == kind && agent.works_now(now_bucket))
+            .count();
+        column(&mut counts, kind).push(u32::try_from(working).unwrap_or(u32::MAX));
+    }
+    counts
+}
+
+/// The agents of every kind in each bucket of `counts`.
+pub(super) fn totals(counts: &WorkingCounts) -> Vec<u32> {
+    let others = counts.subagent.iter().zip(&counts.codex).zip(&counts.agy);
+    let all = counts.main.iter().zip(others);
+    all.map(|(main, ((subagent, codex), agy))| {
+        main.saturating_add(*subagent)
+            .saturating_add(*codex)
+            .saturating_add(*agy)
+    })
+    .collect()
+}
+
+fn settled_counts<'a>(
+    agents: impl Iterator<Item = &'a AgentState>,
     first: i64,
     end: i64,
 ) -> WorkingCounts {
@@ -311,29 +354,30 @@ pub(super) fn working_counts(
     if len == 0 {
         return counts;
     }
-    for agent in stages.values().flat_map(StageAgents::values) {
-        let column = match agent.kind {
-            AgentKind::Main => &mut counts.main,
-            AgentKind::Subagent => &mut counts.subagent,
-            AgentKind::Codex => &mut counts.codex,
-            AgentKind::Agy => &mut counts.agy,
-        };
-        mark_working(&agent.buckets, first, end, column);
+    for agent in agents {
+        let stretches = agent.worked(first, end - 1);
+        mark_working(&stretches, first, end, column(&mut counts, agent.kind));
     }
     counts
 }
 
-/// Adds one to `column` for every bucket of `first..end` the agent with
-/// `buckets` works in. Each bucket counts once however many of the agent's
-/// buckets reach it, because `marked_to` is the last bucket already counted.
-fn mark_working(buckets: &BTreeMap<i64, TokenUsage>, first: i64, end: i64, column: &mut [u32]) {
-    let tail = ACTIVE_BUCKETS as i64 - 1;
+fn column(counts: &mut WorkingCounts, kind: AgentKind) -> &mut Vec<u32> {
+    match kind {
+        AgentKind::Main => &mut counts.main,
+        AgentKind::Subagent => &mut counts.subagent,
+        AgentKind::Codex => &mut counts.codex,
+        AgentKind::Agy => &mut counts.agy,
+    }
+}
+
+/// Adds one to `column` for every bucket of `first..end` that `stretches`,
+/// sorted by first bucket, cover. A bucket counts once however many stretches
+/// reach it, because `marked_to` is the last bucket already counted.
+fn mark_working(stretches: &[(i64, i64)], first: i64, end: i64, column: &mut [u32]) {
     let mut marked_to = first - 1;
-    let used = buckets.range(first.saturating_sub(tail)..end);
-    for (bucket, _) in used.filter(|(_, usage)| usage.fresh() > 0) {
-        let from = (*bucket).max(marked_to + 1);
-        let to = bucket.saturating_add(tail).min(end - 1);
-        for working in from..=to {
+    for (from, to) in stretches {
+        let to = (*to).min(end - 1);
+        for working in (*from).max(marked_to + 1)..=to {
             let slot = &mut column[(working - first) as usize];
             *slot = slot.saturating_add(1);
         }

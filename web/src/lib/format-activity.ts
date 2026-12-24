@@ -140,7 +140,10 @@ function baseActivity(stage: StageSummary): { text: string; tone: Tone } | null 
     case "merge-blocked":
       return { text: "merge error", tone: "blocked" };
     case "needs-human-review":
-      return { text: "awaiting you", tone: "warning" };
+      return {
+        text: stage.review_agent_running ? "agent running" : "awaiting you",
+        tone: "warning",
+      };
     case "needs-adjudication":
       return adjudicationText(stage);
     default:
@@ -192,8 +195,12 @@ export function completionActivity(stage: StageSummary): { text: string; tone: T
   }
 }
 
+/// The activity column's text. A parked stage whose agent still runs waits for
+/// that agent, whatever blocks its completion; the attention entry gives the
+/// blocker's reason.
 export function activityText(stage: StageSummary): { text: string; tone: Tone } | null {
-  let activity = completionActivity(stage) ?? baseActivity(stage);
+  const blocked = stage.review_agent_running ? null : completionActivity(stage);
+  let activity = blocked ?? baseActivity(stage);
   if (
     !stage.completion_blocker &&
     stage.status !== "executing" &&

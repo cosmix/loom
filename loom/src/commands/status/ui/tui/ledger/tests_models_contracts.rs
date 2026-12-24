@@ -86,6 +86,7 @@ fn flow() -> TokenFlow {
             rate,
             series: vec![21_600; 120],
             hit_series: vec![Some(94); 120],
+            live_series: Vec::new(),
             agents: vec![main],
         }],
         models: models(),

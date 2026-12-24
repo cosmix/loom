@@ -246,6 +246,23 @@ describe("StageTokens", () => {
     }
   });
 
+  it("draws the agents live trend from the stage's live series, ending at the chip's count", () => {
+    const { raw } = renderTokens("server", (raw) => {
+      const flow = raw.status.tokens.stages[0];
+      if (!flow) throw new Error("fixture stage flow is missing");
+      flow.live_series = [...Array<number>(118).fill(0), 6, 3];
+    });
+
+    const active = raw.status.tokens.stages[0]?.agents.filter((agent) => agent.active).length;
+    expect(active).toBe(3);
+    expect(screen.getByText("3 of 3")).toBeTruthy();
+    const trend = screen.getByRole("img", { name: "agents live, last 30 min" });
+    // 20 units tall: the peak of 6 touches the top and the newest 3 sits half way.
+    const line = trend.querySelector("path")?.getAttribute("d") ?? "";
+    expect(line).toMatch(/^M 0 20 /);
+    expect(line).toContain(" 0 L 96 10 ");
+  });
+
   it("reads idle and the rate dash from the active flag, not the series", () => {
     renderTokens("server", (raw) => {
       const agent = raw.status.tokens.stages[0]?.agents[2];

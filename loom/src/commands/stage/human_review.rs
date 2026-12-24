@@ -42,7 +42,7 @@ pub fn human_review(
 
     // If no action flag is provided, show current status
     if !approve && !force_complete && reject_reason.is_none() {
-        return show_review_status(&stage_id, &stage);
+        return show_review_status(&stage_id, &stage, work_dir);
     }
 
     // Verify the stage is in NeedsHumanReview
@@ -66,7 +66,7 @@ pub fn human_review(
 }
 
 /// Show current review status and available actions.
-fn show_review_status(stage_id: &str, stage: &Stage) -> Result<()> {
+fn show_review_status(stage_id: &str, stage: &Stage, work_dir: &Path) -> Result<()> {
     if stage.status != StageStatus::NeedsHumanReview {
         bail!(
             "Stage '{}' is in '{}' state, not awaiting human review.",
@@ -75,26 +75,29 @@ fn show_review_status(stage_id: &str, stage: &Stage) -> Result<()> {
         );
     }
 
-    println!("Stage '{stage_id}' is awaiting human review.");
-    println!();
-    if let Some(ref reason) = stage.review_reason {
-        println!("Review reason: {reason}");
-    } else {
-        println!("Review reason: (none recorded)");
-    }
-    println!();
-    println!("Available actions:");
-    println!(
-        "  loom stage human-review {stage_id} --approve         Queue a fresh session with every parking budget released"
-    );
-    println!(
-        "  loom stage human-review {stage_id} --force-complete  Skip acceptance, record the branch tip and merge it"
-    );
-    println!(
-        "  loom stage human-review {stage_id} --reject <reason> Block the stage with a reason"
-    );
+    println!("{}", review_status_text(stage, work_dir));
 
     Ok(())
+}
+
+/// The review's reason and the actions it accepts, with why approve would be
+/// refused while [`refuse_live_writer`] refuses it. That need not be a running
+/// agent: a damaged record refuses it too, and waiting never clears that.
+fn review_status_text(stage: &Stage, work_dir: &Path) -> String {
+    let id = &stage.id;
+    let reason = stage.review_reason.as_deref().unwrap_or("(none recorded)");
+    let mut text = format!(
+        "Stage '{id}' is awaiting human review.\n\n\
+         Review reason: {reason}\n\n\
+         Available actions:\n  \
+         loom stage human-review {id} --approve         Queue a fresh session with every parking budget released\n  \
+         loom stage human-review {id} --force-complete  Skip acceptance, record the branch tip and merge it\n  \
+         loom stage human-review {id} --reject <reason> Block the stage with a reason"
+    );
+    if let Err(refusal) = refuse_live_writer(id, work_dir) {
+        text.push_str(&format!("\n\napprove is refused for now: {refusal:#}"));
+    }
+    text
 }
 
 /// Approve the review: queue a fresh session with every parking budget

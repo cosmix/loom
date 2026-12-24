@@ -55,7 +55,8 @@ fn passes_in_the_same_bucket_leave_the_history_as_it_was() {
     fx.scan(NOW + 25);
 
     assert_eq!(saved_history(&fx), first);
-    assert_eq!(flow.plan.working.main.last(), Some(&1), "tail of m2");
+    let main = &flow.plan.working.main;
+    assert_eq!(main[main.len() - 2..], [1, 0], "m2's tail is over");
 }
 
 #[test]
@@ -74,7 +75,7 @@ fn a_restarted_tracker_continues_the_history_without_double_counting() {
 
     let history = saved_history(&fx);
     assert_eq!(history.start, NOW_BUCKET - 3);
-    assert_eq!(history.counts.main, [1, 1, 1, 1, 1]);
+    assert_eq!(history.counts.main, [1, 1, 1, 0, 1]);
 }
 
 #[test]
@@ -88,7 +89,7 @@ fn a_gap_while_the_tracker_was_down_is_zeros() {
 
     let history = saved_history(&fx);
     let mut expected = vec![0; 65];
-    expected[..5].fill(1);
+    expected[..3].fill(1);
     expected[63..].fill(1);
     assert_eq!(history.counts.main, expected);
 }
@@ -106,12 +107,8 @@ fn the_final_scan_hands_the_plan_the_closed_history() {
         .expect("a history");
     assert_eq!(working.start, NOW_BUCKET - 3);
     assert_eq!(working.unit, 1);
-    assert_eq!(
-        working.counts.main,
-        [1, 1, 1, 1, 1],
-        "m2's tail is included"
-    );
-    assert_eq!(working.counts.subagent, [0; 5]);
+    assert_eq!(working.counts.main, [1, 1, 1], "m2's tail is included");
+    assert_eq!(working.counts.subagent, [0; 3]);
     assert_eq!(
         saved_history(&fx).counts.main,
         [1, 1, 1],
@@ -129,7 +126,7 @@ fn a_plan_read_from_the_checkpoint_alone_gets_the_closed_history_too() {
         .working
         .expect("a history");
 
-    assert_eq!(working.counts.main, [1, 1, 1, 1, 1]);
+    assert_eq!(working.counts.main, [1, 1, 1]);
 }
 
 #[test]
@@ -212,7 +209,7 @@ fn a_planted_history_is_dropped_where_the_checkpoint_is_loaded() {
             .working
             .expect("a history");
         assert_eq!(rebuilt.start, NOW_BUCKET - 3, "planted {shape}");
-        assert_eq!(rebuilt.counts.main, [1, 1, 1, 1, 1], "planted {shape}");
+        assert_eq!(rebuilt.counts.main, [1, 1, 1], "planted {shape}");
     }
 }
 
@@ -256,7 +253,7 @@ fn activity_after_an_idle_stretch_lands_in_its_bucket_with_zeros_between() {
 
     let history = saved_history(&fx);
     let mut expected = vec![0; 45];
-    expected[..5].fill(1);
+    expected[..3].fill(1);
     expected[43..].fill(1);
     assert_eq!(history.counts.main, expected);
     assert_eq!(history.start, NOW_BUCKET - 3);

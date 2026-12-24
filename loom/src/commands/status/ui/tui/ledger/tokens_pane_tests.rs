@@ -78,6 +78,7 @@ fn fixture() -> TokenFlow {
             rate,
             series: vec![21_600; 120],
             hit_series: Vec::new(),
+            live_series: Vec::new(),
             agents: fixture_agents(),
         }],
         models: Vec::new(),

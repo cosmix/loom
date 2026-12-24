@@ -78,7 +78,7 @@ Open items from PLAN-token-flow; the design is in [token-flow-sources](../archit
 - **An archived rollout is not re-resolved.** A thread resolved to a path that Codex later moves to `archived_sessions` keeps the old path, the final pass included, so its last unread lines are not counted.
 - **Numbers are a lower bound.** The tracker reads local transcripts only. Compaction and auxiliary API calls may be missing from them, and a session whose transcript is not found keeps its stage out of `stages` (the UIs show `—`).
 - **Other config homes are invisible.** Sessions under another `CLAUDE_CONFIG_DIR` or `CODEX_HOME` than the daemon's are not discovered: the daemon's environment allowlist (`daemon/server/environment.rs`) forwards `HOME` but not those two.
-- **Duplicate thread ids across stages.** `tokens/discover.rs::all_stage_threads` keeps the first claim for each thread id. Scoped usage excludes ambiguous cross-stage claims and reports `forward-thread-ambiguous`.
+- **Duplicate thread ids across stages.** `tokens/discover_native.rs::native_sources` keeps the first claim for each thread id. Scoped usage excludes ambiguous cross-stage claims and reports `forward-thread-ambiguous`.
 - **Flat usage can lose the time-left label.** With no history row inside the 30-minute window only the snapshot point remains, and fewer than 2 points gives no label although a slope-0 "lasts to reset" would be the better answer (`quota_points.rs`).
 
 ### Silent Degradation

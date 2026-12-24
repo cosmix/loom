@@ -337,6 +337,10 @@ pub(crate) fn stages_with_errors(work_dir: &Path) -> (Vec<String>, usize) {
 mod jobs;
 pub use jobs::{jobs_in, usage_in, NativeJob, NativeUsage};
 
+#[path = "index_runs.rs"]
+mod runs;
+pub use runs::{runs_in, InvocationRuns, NativeRun};
+
 #[cfg(test)]
 #[path = "index_tests_damage.rs"]
 mod damage_tests;

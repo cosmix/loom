@@ -155,16 +155,35 @@ pub(crate) fn recently_active(
             .is_some_and(|modified| now.signed_duration_since(modified) <= max_age)
 }
 
-/// Claude can wake the same agent again. Any stop at or after the latest
-/// start counts, including a tie or a stop whose transcript evidence fails.
-/// A stop of the same agent id under another parent session never counts.
+/// The stage's lifecycle journal rows that parse, in file order.
+pub(crate) fn stage_records(work_dir: &Path, stage_id: &str) -> Vec<LifecycleRecord> {
+    let dir = work_dir.join("subagents").join(stage_id);
+    json_lines(&dir.join("lifecycle.jsonl"))
+        .into_iter()
+        .filter_map(|row| serde_json::from_value(row).ok())
+        .collect()
+}
+
+/// Whether `worker` stopped since its latest start; see [`first_stop_since`].
 pub(crate) fn stopped_since(
     records: &[LifecycleRecord],
     stage_id: &str,
     loom_session_id: &str,
     worker: &StartedWorker,
 ) -> bool {
-    records.iter().any(|record| {
+    first_stop_since(records, stage_id, loom_session_id, worker).is_some()
+}
+
+/// Claude can wake the same agent again. Any stop at or after the latest
+/// start counts, including a tie or a stop whose transcript evidence fails.
+/// A stop of the same agent id under another parent session never counts.
+pub(crate) fn first_stop_since(
+    records: &[LifecycleRecord],
+    stage_id: &str,
+    loom_session_id: &str,
+    worker: &StartedWorker,
+) -> Option<DateTime<Utc>> {
+    let stops = records.iter().filter(|record| {
         record.observed_at >= worker.started
             && matches!(
                 &record.identity,
@@ -179,7 +198,8 @@ pub(crate) fn stopped_since(
                     && *parent_session_id == worker.parent_session_id
                     && *agent_id == worker.agent_id
             )
-    })
+    });
+    stops.map(|record| record.observed_at).min()
 }
 
 #[cfg(test)]

@@ -262,7 +262,7 @@ fn collector_flattens_flow_strings() {
         "plan": {"total": zero, "rate": zero, "series": [0],
             "working": {"main": [0], "subagent": [0], "codex": [0], "agy": [0]}},
         "stages": [{"stage_id": evil("alpha"), "total": zero, "rate": zero, "series": [0],
-            "hit_series": [null], "agents": [agent]}],
+            "hit_series": [null], "live_series": [1], "agents": [agent]}],
         "models": [], "quota_left": [], "unreadable_lines": 0});
     fs::write(fx.tokens_dir().join("flow.json"), flow.to_string()).expect("flow.json");
 
@@ -335,7 +335,7 @@ fn rate_is_five_minute_average() {
     let now = unix_now().div_euclid(BUCKET_SECS) * BUCKET_SECS - 1;
     let lines = [
         claude_line("msg_1", now - 420, &usage(0, 6000, 0, 0)),
-        claude_line("msg_2", now - 60, &usage(0, 3000, 0, 0)),
+        claude_line("msg_2", now - 30, &usage(0, 3000, 0, 0)),
     ];
     fx.add_stage("alpha", &uuid(1), &body(&lines));
 
@@ -346,7 +346,9 @@ fn rate_is_five_minute_average() {
     assert_eq!(alpha.rate, usage(0, 600, 0, 0));
     assert_eq!(main.rate, usage(0, 600, 0, 0));
     assert_eq!(alpha.total.cache_write, 9000);
-    assert!(main.active, "an agent with usage a minute ago is active");
+    assert!(main.active, "an agent with usage 30 s ago is active");
+    let main = |now| main_agent(stage(&fx.scan(now), "alpha")).active;
+    assert!(!main(now + 1), "nothing says it still runs");
 }
 
 #[test]

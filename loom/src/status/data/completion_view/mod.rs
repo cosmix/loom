@@ -39,7 +39,7 @@ pub fn exit_reason_label(reason: SessionExitReason) -> &'static str {
 }
 
 pub fn blocker_activity_text(blocker: &CompletionBlockerSummary) -> String {
-    let detail = blocker.summary.as_deref().unwrap_or(&blocker.failure_code);
+    let detail = blocker.detail();
     let prefix = match blocker.state {
         CompletionBlockerState::Pending => "completion pending",
         CompletionBlockerState::Blocked => "completion blocked",
@@ -49,6 +49,11 @@ pub fn blocker_activity_text(blocker: &CompletionBlockerSummary) -> String {
 }
 
 impl CompletionBlockerSummary {
+    /// What went wrong: the summary, or the failure code of a blocker without one.
+    pub fn detail(&self) -> &str {
+        self.summary.as_deref().unwrap_or(&self.failure_code)
+    }
+
     pub fn activity_text(&self) -> String {
         blocker_activity_text(self)
     }

@@ -45,6 +45,7 @@ fn flow_of(value: u64, series: Vec<u64>) -> TokenFlow {
         rate: usage_of(value),
         series: series.clone(),
     };
+    let series_len = series.len();
     TokenFlow {
         observed_at: 1_788_523_200,
         bucket_secs: 30,
@@ -61,6 +62,7 @@ fn flow_of(value: u64, series: Vec<u64>) -> TokenFlow {
             rate: usage_of(value),
             series,
             hit_series: Vec::new(),
+            live_series: vec![1; series_len],
             agents: vec![agent],
         }],
         models: Vec::new(),
@@ -129,6 +131,7 @@ fn series_keep_only_their_newest_values_in_order() {
 #[test]
 fn working_counts_stay_as_long_as_and_aligned_with_the_plan_series() {
     let mut flow = flow_of(1, (0..1000).collect());
+    flow.stages[0].live_series = vec![1, 2];
     flow.plan.working.main = (0..1000).collect();
     flow.plan.working.subagent = vec![4; 3];
     flow.plan.working.codex = Vec::new();
@@ -145,6 +148,9 @@ fn working_counts_stay_as_long_as_and_aligned_with_the_plan_series() {
     );
     assert_eq!(working.subagent[PLAN_SERIES_LEN - 3..], [4; 3]);
     assert_eq!(working.codex, vec![0; PLAN_SERIES_LEN]);
+    let live = &flow.stages[0].live_series;
+    assert_eq!(live.len(), STAGE_SERIES_LEN);
+    assert_eq!(live[STAGE_SERIES_LEN - 3..], [0, 1, 2]);
 }
 
 #[test]

@@ -54,6 +54,29 @@ describe("AttentionBody", () => {
     expect(screen.getAllByRole("button")).toHaveLength(3);
   });
 
+  it("puts approve behind the agent's exit when no review decisions are offered", () => {
+    renderBody({
+      ...fixtureEntry("integration-verify"),
+      has_human_review_choices: false,
+      note: "the stage's agent is still running",
+      command: "loom stage human-review integration-verify --approve",
+      command_when: "the session has exited",
+      alternatives: [
+        {
+          when: "the committed work is enough",
+          command: "loom stage human-review integration-verify --force-complete",
+        },
+      ],
+    });
+
+    const items = within(screen.getByRole("list", { name: "steps" })).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(within(items[0]!).getByText("Once the session has exited:")).toBeTruthy();
+    expect(within(items[0]!).getByText(/--approve$/)).toBeTruthy();
+    expect(within(items[1]!).getByText("If the committed work is enough:")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "review decisions" })).toBeNull();
+  });
+
   it("renders a note as prose with no copy button", () => {
     const note = "the agent is waiting on a question: answer it in the stage's terminal";
     render(

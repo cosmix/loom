@@ -61,6 +61,7 @@ pub(crate) fn sanitize_token_flow(flow: &mut TokenFlow) {
         clamp_usage(&mut stage.rate);
         bound_series(&mut stage.series, STAGE_SERIES_LEN);
         bound_hit_series(&mut stage.hit_series, STAGE_SERIES_LEN);
+        align_counts(&mut stage.live_series, stage.series.len());
         for agent in &mut stage.agents {
             flatten(&mut agent.id);
             agent.agent_type.iter_mut().for_each(flatten);
@@ -103,7 +104,7 @@ fn bound_series(series: &mut Vec<u64>, len: usize) {
 }
 
 /// Makes `counts` (oldest first) exactly `len` long: the oldest values are cut,
-/// or zeros are put in front, so each stays aligned with the plan series.
+/// or zeros are put in front, so each stays aligned with the series beside it.
 fn align_counts(counts: &mut Vec<u32>, len: usize) {
     counts.drain(..counts.len().saturating_sub(len));
     let missing = len - counts.len();

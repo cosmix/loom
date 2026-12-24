@@ -30,11 +30,25 @@ fn a_missed_thread_is_found_five_seconds_later() {
     let root = fx.codex_sessions();
     let mut threads = BTreeMap::new();
 
-    let first = discover(&fx.work_root, Some(&root), &mut threads, NOW).unwrap();
+    let first = discover(
+        &fx.work_root,
+        Some(&root),
+        &mut threads,
+        &BTreeMap::new(),
+        NOW,
+    )
+    .unwrap();
     assert!(codex_keys(&first).is_empty(), "no rollout exists yet");
 
     fx.add_rollout(THREAD_ID, "{}\n");
-    let second = discover(&fx.work_root, Some(&root), &mut threads, NOW + 5).unwrap();
+    let second = discover(
+        &fx.work_root,
+        Some(&root),
+        &mut threads,
+        &BTreeMap::new(),
+        NOW + 5,
+    )
+    .unwrap();
 
     assert_eq!(
         codex_keys(&second),
@@ -56,7 +70,14 @@ fn a_thread_without_a_rollout_backs_off() {
     };
 
     for now in [NOW, NOW + 5, NOW + 10] {
-        discover(&fx.work_root, Some(&root), &mut threads, now).unwrap();
+        discover(
+            &fx.work_root,
+            Some(&root),
+            &mut threads,
+            &BTreeMap::new(),
+            now,
+        )
+        .unwrap();
     }
     assert_eq!(
         checked_at(&threads),
@@ -64,7 +85,14 @@ fn a_thread_without_a_rollout_backs_off() {
         "the second miss waits 10 seconds, so NOW + 10 walks nothing"
     );
 
-    discover(&fx.work_root, Some(&root), &mut threads, NOW + 15).unwrap();
+    discover(
+        &fx.work_root,
+        Some(&root),
+        &mut threads,
+        &BTreeMap::new(),
+        NOW + 15,
+    )
+    .unwrap();
     assert_eq!(
         checked_at(&threads),
         NOW + 15,

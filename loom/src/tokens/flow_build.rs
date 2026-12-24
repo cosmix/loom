@@ -6,11 +6,10 @@ use super::discover::{CODEX_PREFIX, MAIN_PREFIX};
 use super::discover_agy::AGY_PREFIX;
 use super::flow_tree::{effective_parents, preorder};
 use super::model::{
-    AgentFlow, AgentKind, ModelUsage, PlanFlow, StageFlow, TokenFlow, TokenUsage, ACTIVE_BUCKETS,
-    BUCKET_SECS, MAX_FLOW_BYTES, MAX_MODEL_ROWS, OTHER_MODEL, PLAN_SERIES_LEN, RATE_BUCKETS,
-    STAGE_SERIES_LEN,
+    AgentFlow, AgentKind, ModelUsage, PlanFlow, StageFlow, TokenFlow, TokenUsage, BUCKET_SECS,
+    MAX_FLOW_BYTES, MAX_MODEL_ROWS, OTHER_MODEL, PLAN_SERIES_LEN, RATE_BUCKETS, STAGE_SERIES_LEN,
 };
-use super::working::working_counts;
+use super::working::{totals, window_counts};
 use anyhow::{Context, Result};
 use std::collections::{BTreeMap, HashMap};
 
@@ -44,10 +43,10 @@ pub(super) fn build_flow(stages: &BTreeMap<String, StageAgents>, now: i64) -> To
             total,
             rate: rate(&buckets, now, now_bucket),
             series: series(&buckets, now_bucket, PLAN_SERIES_LEN),
-            working: working_counts(
-                stages,
-                now_bucket - (PLAN_SERIES_LEN as i64 - 1),
-                now_bucket + 1,
+            working: window_counts(
+                stages.values().flat_map(StageAgents::values),
+                now_bucket,
+                PLAN_SERIES_LEN,
             ),
         },
         stages: flows,
@@ -90,6 +89,11 @@ fn stage_flow(stage_id: &str, agents: &StageAgents, now: i64) -> (StageFlow, Buc
         rate: rate(&buckets, now, now_bucket),
         series: series(&buckets, now_bucket, STAGE_SERIES_LEN),
         hit_series: hit_series(&buckets, now_bucket, STAGE_SERIES_LEN),
+        live_series: totals(&window_counts(
+            agents.values(),
+            now_bucket,
+            STAGE_SERIES_LEN,
+        )),
         agents: flows,
     };
     (flow, buckets)
@@ -97,12 +101,6 @@ fn stage_flow(stage_id: &str, agents: &StageAgents, now: i64) -> (StageFlow, Buc
 
 fn agent_flow(id: String, parent: Option<String>, agent: &AgentState, now: i64) -> AgentFlow {
     let now_bucket = now.div_euclid(BUCKET_SECS);
-    let series = series(&agent.buckets, now_bucket, STAGE_SERIES_LEN);
-    let active = series
-        .iter()
-        .rev()
-        .take(ACTIVE_BUCKETS)
-        .any(|fresh| *fresh > 0);
     AgentFlow {
         id,
         kind: agent.kind,
@@ -117,10 +115,10 @@ fn agent_flow(id: String, parent: Option<String>, agent: &AgentState, now: i64) 
             .clone()
             .or_else(|| agent.unit.as_ref().and_then(|unit| visible(&unit.effort))),
         unit_id: agent.unit.as_ref().map(|unit| unit.unit_id.clone()),
-        active,
+        active: agent.works_now(now_bucket),
         total: agent.total,
         rate: rate(&agent.buckets, now, now_bucket),
-        series,
+        series: series(&agent.buckets, now_bucket, STAGE_SERIES_LEN),
     }
 }
 

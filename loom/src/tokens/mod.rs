@@ -10,6 +10,7 @@ mod claude_line;
 pub mod codex_line;
 mod discover;
 mod discover_agy;
+mod discover_native;
 mod flow_build;
 mod flow_tree;
 mod messages;
@@ -24,6 +25,8 @@ pub mod quota_left;
 mod quota_points;
 #[cfg(test)]
 mod rewrite_contract_tests;
+mod run_evidence;
+mod run_state;
 #[cfg(test)]
 mod shed_contract_tests;
 mod source_read;
@@ -33,6 +36,8 @@ mod tests_fixture;
 pub mod tracker;
 mod tracker_handle;
 pub mod working;
+#[cfg(test)]
+mod working_liveness_tests;
 #[cfg(test)]
 mod working_pass_tests;
 

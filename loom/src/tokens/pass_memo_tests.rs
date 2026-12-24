@@ -145,6 +145,8 @@ fn over_cap_checkpoint(now: i64) -> (Checkpoint, Vec<Source>) {
             parent: None,
             unit: None,
             not_before: None,
+            run: None,
+            session_over: false,
         })
         .into();
     for source in &sources {

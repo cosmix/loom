@@ -303,6 +303,20 @@ describe("TUI formatter ports", () => {
     expect(activityText(stage({ ...overrides, status }))).toEqual({ text, tone });
   });
 
+  it.each<readonly [string, Partial<StageSummary>, string]>([
+    ["a running agent", { review_agent_running: true }, "agent running"],
+    ["no running agent", {}, "awaiting you"],
+    ["a pid in use and no running agent", { session_alive: true }, "awaiting you"],
+    [
+      "an ended session",
+      { session_alive: true, outgoing_session_exit_reason: "stalled" },
+      "awaiting you · last: stalled",
+    ],
+  ])("labels a stage parked for review with %s", (_, overrides, text) => {
+    const parked = { session_alive: false, status: "needs-human-review" } as const;
+    expect(activityText(stage({ ...parked, ...overrides }))).toEqual({ text, tone: "warning" });
+  });
+
   it.each<readonly [number | null, string]>([
     [null, "dispute 3 · judge none"],
     [300, "dispute 3 · judge working"],

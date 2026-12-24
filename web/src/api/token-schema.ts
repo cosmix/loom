@@ -44,12 +44,16 @@ export const stageFlowSchema = z
     rate: tokenUsageSchema,
     series: z.array(z.number().int().nonnegative()),
     hit_series: z.array(z.number().int().min(0).max(100).nullable()),
+    // How many of the stage's agents worked per bucket of `series`; the newest value
+    // counts the `active` ones.
+    live_series: z.array(z.number().int().nonnegative()),
     agents: z.array(agentFlowSchema),
   })
   .strict();
 const agentCounts = z.array(z.number().int().nonnegative());
-/// Agents working per kind, one value per bucket of the plan `series`: the agent
-/// used tokens in that bucket or the three before it.
+/// Agents working per kind, one value per bucket of the plan `series`: a subagent or
+/// native worker while loom knows it runs, any other agent in the bucket it used tokens in
+/// and the next. The newest values count the `active` agents.
 export const workingSchema = z
   .object({ main: agentCounts, subagent: agentCounts, codex: agentCounts, agy: agentCounts })
   .strict();

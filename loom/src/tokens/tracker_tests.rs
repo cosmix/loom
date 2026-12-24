@@ -108,6 +108,8 @@ fn planted_checkpoint(transcript: &Path) -> Checkpoint {
         parent: None,
         unit: None,
         not_before: None,
+        run: None,
+        session_over: false,
     };
     let agent = checkpoint.agent(&source);
     agent.total = usage(0, 999, 0, 0);
@@ -379,6 +381,8 @@ fn unreadable_file_warning_flattens_the_untrusted_path() {
         parent: None,
         unit: None,
         not_before: None,
+        run: None,
+        session_over: false,
     };
 
     let (advanced, failure) = read_sources(

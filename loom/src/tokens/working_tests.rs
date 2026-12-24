@@ -40,12 +40,12 @@ fn history_of(stages: &BTreeMap<String, StageAgents>, now_bucket: i64) -> Workin
 }
 
 #[test]
-fn an_agent_works_in_the_bucket_it_used_tokens_in_and_the_three_after() {
+fn an_agent_of_unknown_state_works_in_the_bucket_it_used_tokens_in_and_the_next() {
     let stages = stages(vec![agent(AgentKind::Main, &[100])]);
 
     let counts = working_counts(&stages, 98, 108);
 
-    assert_eq!(counts.main, [0, 0, 1, 1, 1, 1, 0, 0, 0, 0]);
+    assert_eq!(counts.main, [0, 0, 1, 1, 0, 0, 0, 0, 0, 0]);
     assert_eq!(counts.subagent, [0; 10]);
     assert_eq!(counts.codex, [0; 10]);
 }
@@ -58,7 +58,7 @@ fn buckets_that_reach_the_same_bucket_count_the_agent_once() {
 
     assert_eq!(
         counts.subagent,
-        [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0]
+        [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0]
     );
 }
 
@@ -77,9 +77,9 @@ fn kinds_agents_and_stages_are_counted_apart() {
 
     let counts = working_counts(&stages, 10, 16);
 
-    assert_eq!(counts.main, [2, 2, 2, 2, 0, 0]);
-    assert_eq!(counts.subagent, [1, 2, 2, 2, 1, 0]);
-    assert_eq!(counts.codex, [0, 0, 1, 1, 1, 1]);
+    assert_eq!(counts.main, [2, 2, 0, 0, 0, 0]);
+    assert_eq!(counts.subagent, [1, 2, 1, 0, 0, 0]);
+    assert_eq!(counts.codex, [0, 0, 1, 1, 0, 0]);
 }
 
 #[test]
@@ -103,8 +103,8 @@ fn an_empty_or_inverted_window_has_no_counts() {
 fn the_flow_working_arrays_match_the_series_and_the_active_agents() {
     let now_bucket = 10_000;
     let stages = stages(vec![
-        agent(AgentKind::Main, &[now_bucket - 3]),
-        agent(AgentKind::Main, &[now_bucket - 4]),
+        agent(AgentKind::Main, &[now_bucket + 1]),
+        agent(AgentKind::Main, &[now_bucket - 2]),
         agent(AgentKind::Subagent, &[now_bucket, now_bucket - 40]),
         agent(AgentKind::Subagent, &[now_bucket - 200]),
         agent(AgentKind::Codex, &[now_bucket - 1]),
@@ -141,7 +141,7 @@ fn the_flow_working_arrays_match_the_series_and_the_active_agents() {
 fn the_flow_window_starts_with_the_tail_of_an_agent_that_began_before_it() {
     let now_bucket = 10_000;
     let first = now_bucket - (PLAN_SERIES_LEN as i64 - 1);
-    let stages = stages(vec![agent(AgentKind::Main, &[first - 3])]);
+    let stages = stages(vec![agent(AgentKind::Main, &[first - 1])]);
 
     let flow = build_flow(&stages, now_bucket * BUCKET_SECS);
 
@@ -161,20 +161,20 @@ fn history_starts_at_the_first_working_bucket_and_ends_at_the_last() {
     assert_eq!(history.unit, 1);
     assert_eq!(
         history.counts.main,
-        [1, 1, 1, 1, 1, 0, 0],
+        [1, 1, 1, 0, 0],
         "all kinds are as long"
     );
-    assert_eq!(history.counts.codex, [0, 0, 0, 1, 1, 1, 1]);
-    assert_eq!(history.counts.subagent, [0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(history.counts.codex, [0, 0, 0, 1, 1]);
+    assert_eq!(history.counts.subagent, [0, 0, 0, 0, 0]);
 }
 
 #[test]
 fn only_buckets_before_the_current_one_are_settled() {
     let stages = stages(vec![agent(AgentKind::Main, &[200])]);
 
-    let history = history_of(&stages, 202);
+    let history = history_of(&stages, 201);
 
-    assert_eq!(history.counts.main, [1, 1]);
+    assert_eq!(history.counts.main, [1], "its tail is still open");
 }
 
 #[test]
@@ -196,12 +196,12 @@ fn a_line_read_late_raises_a_bucket_already_settled() {
         agent(AgentKind::Main, &[]),
     ]);
     let mut history = history_of(&stages, 210);
-    assert_eq!(history.counts.main, [1, 1, 1, 1]);
+    assert_eq!(history.counts.main, [1, 1]);
 
     add_usage(&mut stages, "agent-1", 201);
     history.record(&stages, 210);
 
-    assert_eq!(history.counts.main, [1, 2, 2, 2, 1]);
+    assert_eq!(history.counts.main, [1, 2, 1]);
 }
 
 #[test]
@@ -231,9 +231,9 @@ fn an_agent_first_read_at_the_final_scan_reaches_the_closed_history() {
 
     let closed = history.closed(&stages, 500);
 
-    assert_eq!(closed.counts.codex[10..14], [1, 1, 1, 1]);
-    assert_eq!(closed.counts.codex.iter().sum::<u32>(), 4);
-    assert_eq!(closed.counts.main[..5], [1, 1, 1, 1, 0]);
+    assert_eq!(closed.counts.codex[10..12], [1, 1]);
+    assert_eq!(closed.counts.codex.iter().sum::<u32>(), 2);
+    assert_eq!(closed.counts.main[..3], [1, 1, 0]);
 }
 
 #[test]
@@ -244,7 +244,7 @@ fn an_agent_closed_into_an_empty_history_starts_it_at_its_first_bucket() {
     let closed = history.closed(&stages, 500);
 
     assert_eq!(closed.start, 100);
-    assert_eq!(closed.counts.codex, [1, 1, 1, 1]);
+    assert_eq!(closed.counts.codex, [1, 1]);
 }
 
 #[test]
@@ -255,8 +255,8 @@ fn a_gap_without_passes_settles_from_the_transcripts_and_zeros_elsewhere() {
     add_usage(&mut stages, "agent-0", 230);
     history.record(&stages, 260);
 
-    let mut expected = vec![0; 34];
-    expected[..4].fill(1);
+    let mut expected = vec![0; 32];
+    expected[..2].fill(1);
     expected[30..].fill(1);
     assert_eq!(history.counts.main, expected);
 }
@@ -297,13 +297,13 @@ fn activity_after_an_idle_stretch_lands_in_its_bucket_with_zeros_between() {
     history.record(&stages, 302);
 
     let mut expected = vec![0; 102];
-    expected[..4].fill(1);
+    expected[..2].fill(1);
     expected[100..].fill(1);
     assert_eq!(history.counts.main, expected);
 }
 
 #[test]
-fn a_closed_history_keeps_the_two_minute_tail_and_leaves_the_original() {
+fn a_closed_history_keeps_the_tail_and_leaves_the_original() {
     let stages = stages(vec![agent(AgentKind::Subagent, &[200, 205])]);
     let history = history_of(&stages, 206);
     assert_eq!(
@@ -314,7 +314,7 @@ fn a_closed_history_keeps_the_two_minute_tail_and_leaves_the_original() {
 
     let closed = history.closed(&stages, 500);
 
-    assert_eq!(closed.counts.subagent, [1, 1, 1, 1, 0, 1, 1, 1, 1]);
+    assert_eq!(closed.counts.subagent, [1, 1, 0, 0, 0, 1, 1]);
     assert_eq!(history.counts.subagent.len(), 6);
 }
 
@@ -370,21 +370,17 @@ fn an_agent_first_read_late_before_the_start_extends_the_history_backwards() {
 
     assert_eq!(history.start, 950);
     assert_eq!(history.unit, 1);
-    assert_eq!(history.counts.codex[..5], [1, 1, 1, 1, 0]);
+    assert_eq!(history.counts.codex[..3], [1, 1, 0]);
     assert_eq!(history.counts.main[..50], [0; 50]);
-    assert_eq!(
-        history.counts.main[50..54],
-        [1, 1, 1, 1],
-        "bucket 1000 stays"
-    );
+    assert_eq!(history.counts.main[50..], [1, 1], "bucket 1000 stays");
     for column in [
         &history.counts.main,
         &history.counts.subagent,
         &history.counts.codex,
     ] {
-        assert_eq!(column.len(), 54);
+        assert_eq!(column.len(), 52);
     }
-    assert_eq!(history.counts.codex.iter().sum::<u32>(), 4);
+    assert_eq!(history.counts.codex.iter().sum::<u32>(), 2);
 }
 
 #[test]
@@ -403,11 +399,11 @@ fn a_late_prepend_keeps_old_elements_aligned_when_the_unit_is_above_one() {
         assert_eq!(history.counts.main[..old], vec![0; old][..], "unit {unit}");
         let bucket_950 = ((950 - history.start) / unit) as usize;
         assert_eq!(history.counts.codex[bucket_950], 1, "unit {unit}");
-        let bucket_953 = ((953 - history.start) / unit) as usize;
-        assert_eq!(history.counts.codex[bucket_953], 1, "unit {unit}");
+        let bucket_951 = ((951 - history.start) / unit) as usize;
+        assert_eq!(history.counts.codex[bucket_951], 1, "unit {unit}");
         assert_eq!(
             history.counts.codex.iter().filter(|c| **c > 0).count(),
-            bucket_953 - bucket_950 + 1,
+            bucket_951 - bucket_950 + 1,
             "unit {unit}"
         );
         assert_eq!(history.counts.codex.len(), history.counts.main.len());
@@ -479,7 +475,7 @@ fn late_usage_reaches_a_history_that_spans_more_than_the_bound_at_unit_two() {
     let stages = stages(vec![
         agent(AgentKind::Codex, &[1010]),
         // Its tail crosses the boundary between two counted chunks.
-        agent(AgentKind::Codex, &[1010 + MAX_HISTORY_LEN as i64 - 2]),
+        agent(AgentKind::Codex, &[1010 + MAX_HISTORY_LEN as i64 - 1]),
     ]);
     let mut history = planted(2, MAX_HISTORY_LEN);
 
@@ -487,11 +483,11 @@ fn late_usage_reaches_a_history_that_spans_more_than_the_bound_at_unit_two() {
 
     assert_eq!(history.unit, 2);
     assert_eq!(history.start, 1000);
-    let second = (1010 + MAX_HISTORY_LEN as i64 - 2 - 1000) as usize / 2;
+    let second = (1010 + MAX_HISTORY_LEN as i64 - 1 - 1000) as usize / 2;
     let touched: Vec<usize> = (0..history.counts.codex.len())
         .filter(|index| history.counts.codex[*index] > 0)
         .collect();
-    assert_eq!(touched, [5, 6, second, second + 1]);
+    assert_eq!(touched, [5, second, second + 1]);
 }
 
 #[test]
@@ -515,7 +511,7 @@ fn late_usage_reaches_the_newest_bucket_of_a_window_that_fills_the_history_at_un
     let end = 1000 + MAX_HISTORY_LEN as i64;
     let stages = stages(vec![
         agent(AgentKind::Codex, &[1000]),
-        agent(AgentKind::Codex, &[end - 4]),
+        agent(AgentKind::Codex, &[end - 2]),
     ]);
     let mut history = planted(1, 4);
 
@@ -527,7 +523,7 @@ fn late_usage_reaches_the_newest_bucket_of_a_window_that_fills_the_history_at_un
     let touched: Vec<usize> = (0..history.counts.codex.len())
         .filter(|index| history.counts.codex[*index] > 0)
         .collect();
-    assert_eq!(touched, [0, 1, 2, 3, last - 3, last - 2, last - 1, last]);
+    assert_eq!(touched, [0, 1, last - 1, last]);
 }
 
 #[test]
@@ -548,9 +544,9 @@ fn a_bucket_dated_in_the_future_does_not_stretch_the_closed_history() {
 
     assert_eq!(closed.unit, 1);
     assert_eq!(closed.start, 200);
-    assert_eq!(closed.counts.main.len(), 104, "now plus the tail");
-    assert_eq!(closed.counts.main[..4], [1, 1, 1, 1]);
-    assert_eq!(closed.counts.main[100..], [1, 1, 1, 1]);
+    assert_eq!(closed.counts.main.len(), 102, "now plus the tail");
+    assert_eq!(closed.counts.main[..3], [1, 1, 0]);
+    assert_eq!(closed.counts.main[100..], [1, 1]);
     assert_eq!(closed.counts.codex.iter().sum::<u32>(), 0);
 }
 
@@ -599,7 +595,7 @@ fn an_agy_agent_counts_in_the_agy_column_only() {
 
     let counts = working_counts(&stages, 98, 108);
 
-    assert_eq!(counts.agy, [0, 0, 1, 1, 1, 1, 0, 0, 0, 0]);
+    assert_eq!(counts.agy, [0, 0, 1, 1, 0, 0, 0, 0, 0, 0]);
     assert_eq!(counts.main, [0; 10]);
     assert_eq!(counts.subagent, [0; 10]);
     assert_eq!(counts.codex, [0; 10]);
@@ -661,8 +657,8 @@ fn live_concurrency_counts_the_open_bucket_and_keeps_peaks_outside_the_chart() {
     let live = build_flow(&stages, 200 * BUCKET_SECS).plan.working;
     let summary = history.concurrency(200, &live).unwrap();
     assert_eq!(summary.peak, 4);
-    assert_eq!(summary.mean_while_working, 17.0 / 5.0);
-    assert_eq!(history.counts.main.len(), 4);
+    assert_eq!(summary.mean_while_working, 9.0 / 3.0);
+    assert_eq!(history.counts.main.len(), 2);
 }
 
 #[test]

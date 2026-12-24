@@ -3,14 +3,15 @@
 //! stage's native workers and, for its agy workers, the invocation journal
 //! (see [`super::discover_agy`]).
 
-use super::accumulate::NativeUnit;
-use super::children::{self, StageThread};
-use super::discover_agy;
+use super::accumulate::{NativeUnit, StageAgents};
+use super::children::StageThread;
+use super::discover_native::native_sources;
 use super::model::AgentKind;
+use super::run_evidence::{RunEvidence, SessionRuns};
 use crate::agent_state::is_safe_id;
 use crate::context::untrusted::inline_safe;
 use crate::fs::work_dir::WorkDir;
-use crate::native_worker::index;
+use crate::models::session::Session;
 use crate::provider_data::claude_sidecar::read_sidecar;
 use crate::provider_data::codex_discovery::{codex_root, collect_jsonl, CodexDiscovery};
 use crate::provider_data::ledger::StartedAgentTypeIndex;
@@ -49,6 +50,10 @@ pub(super) struct Source {
     /// For a native worker's child thread: when the child started. Rows stamped
     /// before it replay history and set the baseline without counting.
     pub(super) not_before: Option<DateTime<Utc>>,
+    /// What loom recorded of the agent's latest run; `None` when nothing did.
+    pub(super) run: Option<RunEvidence>,
+    /// For a subagent source: its session is over, so `run` is final.
+    pub(super) session_over: bool,
 }
 
 /// Where a Codex thread's rollout was found, or when it was last looked for.
@@ -67,29 +72,39 @@ pub(super) struct ThreadLookup {
 /// most once, and only for threads not looked up yet or whose retry delay has
 /// passed: [`MISS_RETRY_BASE_SECS`] after a first miss, doubling to
 /// [`MISS_RETRY_MAX_SECS`]. A file reached twice (two session records naming
-/// one transcript) is read for one agent.
+/// one transcript) is read for one agent. `known` are the agents by stage id as
+/// the last pass left them.
 pub(super) fn discover(
     work_root: &Path,
     codex_sessions_root: Option<&Path>,
     threads: &mut BTreeMap<String, ThreadLookup>,
+    known: &BTreeMap<String, StageAgents>,
     now: i64,
 ) -> Result<Vec<Source>> {
     let mut sessions = load_all_sessions(&WorkDir::new(work_root)?)?;
     sessions.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
-    let mut sources = claude_sources(work_root, &sessions);
+    let mut sources = claude_sources(work_root, &sessions, known, now);
     let stages: BTreeSet<&str> = sessions
         .iter()
         .filter_map(|s| s.stage_id.as_deref())
         .filter(|stage| is_safe_id(stage))
         .collect();
-    let (stage_threads, agy) = all_stage_threads(work_root, &stages);
-    resolve_threads(threads, &stage_threads, codex_sessions_root, now);
-    let codex: Vec<Source> = stage_threads
+    let sessions = sessions.iter().map(|s| (s.id.as_str(), s)).collect();
+    let native = native_sources(work_root, &stages, &sessions, now);
+    resolve_threads(threads, &native.threads, codex_sessions_root, now);
+    let codex = native
+        .threads
         .into_iter()
-        .filter_map(|thread| codex_source(thread, threads))
-        .collect();
-    sources.extend(codex);
-    sources.extend(agy);
+        .filter_map(|thread| codex_source(thread, threads));
+    sources.extend(codex.chain(native.agy).map(|source| {
+        Source {
+            run: native
+                .runs
+                .get(&(source.stage_id.clone(), source.key.clone()))
+                .copied(),
+            ..source
+        }
+    }));
     let mut paths = HashSet::new();
     let mut keys = HashSet::new();
     sources.retain(|s| {
@@ -101,8 +116,18 @@ pub(super) fn discover(
 /// Main and subagent transcripts of every session record with a safe stage id
 /// and a transcript path, oldest session first. A handed-off stage has several
 /// records; each counts, and a transcript two of them name is listed once.
-fn claude_sources(work_root: &Path, sessions: &[crate::models::session::Session]) -> Vec<Source> {
+fn claude_sources(
+    work_root: &Path,
+    sessions: &[Session],
+    known: &BTreeMap<String, StageAgents>,
+    now: i64,
+) -> Vec<Source> {
     let index = StartedAgentTypeIndex::load(Some(work_root));
+    // Of the records naming one transcript, the newest says whether it still runs.
+    let newest: HashMap<&str, &Session> = sessions
+        .iter()
+        .filter_map(|session| Some((session.transcript_path.as_deref()?, session)))
+        .collect();
     let mut sources = Vec::new();
     let mut listed = HashSet::new();
     for session in sessions {
@@ -113,7 +138,11 @@ fn claude_sources(work_root: &Path, sessions: &[crate::models::session::Session]
             continue;
         };
         if is_safe_id(stage_id) && listed.insert(transcript) {
-            session_sources(stage_id, transcript, &index, &mut sources);
+            let runs = |parent: &str| {
+                let known = known.get(stage_id);
+                SessionRuns::new(work_root, stage_id, newest[transcript], parent, known, now)
+            };
+            session_sources(stage_id, transcript, &index, runs, &mut sources);
         }
     }
     sources
@@ -121,12 +150,13 @@ fn claude_sources(work_root: &Path, sessions: &[crate::models::session::Session]
 
 /// One session's main transcript and the `agent-<id>.jsonl` files under
 /// `<transcript dir>/<stem>/subagents/`, each with the spawning agent its
-/// sidecar names. Files whose stem or agent id fails
-/// `is_safe_id` are skipped.
-fn session_sources(
+/// sidecar names and what `runs` reads for the stem says of its run. Files
+/// whose stem or agent id fails `is_safe_id` are skipped.
+fn session_sources<'a>(
     stage_id: &str,
     transcript: &str,
     index: &StartedAgentTypeIndex,
+    runs: impl FnOnce(&str) -> SessionRuns<'a>,
     sources: &mut Vec<Source>,
 ) {
     let path = Path::new(transcript);
@@ -136,7 +166,11 @@ fn session_sources(
     if !is_safe_id(stem) {
         return;
     }
-    sources.extend(main_source(stage_id, transcript));
+    let mut runs = runs(stem);
+    sources.extend(main_source(stage_id, transcript).map(|source| Source {
+        run: runs.main(),
+        ..source
+    }));
     for file in list_agent_files(&path.with_file_name(stem).join("subagents")) {
         let agent_id = agent_id_from_path(&file);
         let agent_type = index
@@ -145,9 +179,12 @@ fn session_sources(
         // One bounded read per subagent file per pass. Revisit when a pass over
         // a plan's recorded sessions takes visibly longer.
         let parent = read_sidecar(&file).and_then(|sidecar| sidecar.parent_agent_id);
-        sources.extend(subagent_source(
-            stage_id, &agent_id, &file, agent_type, parent,
-        ));
+        let source = subagent_source(stage_id, &agent_id, &file, agent_type, parent);
+        sources.extend(source.map(|source| Source {
+            run: runs.subagent(&agent_id, &file),
+            session_over: runs.over(),
+            ..source
+        }));
     }
 }
 
@@ -164,6 +201,8 @@ pub(super) fn main_source(stage_id: &str, transcript: &str) -> Option<Source> {
         parent: None,
         unit: None,
         not_before: None,
+        run: None,
+        session_over: false,
     })
 }
 
@@ -186,32 +225,9 @@ pub(super) fn subagent_source(
         parent,
         unit: None,
         not_before: None,
+        run: None,
+        session_over: false,
     })
-}
-
-/// The Codex threads, a stage's workers before their children, and the agy
-/// sources of every stage. A thread id named twice keeps its first claim.
-fn all_stage_threads(work_root: &Path, stages: &BTreeSet<&str>) -> (Vec<StageThread>, Vec<Source>) {
-    let mut found = Vec::new();
-    let mut agy = Vec::new();
-    let mut seen = HashSet::new();
-    for stage in stages {
-        let records = index::load_stage(work_root, stage);
-        agy.extend(discover_agy::agy_sources(work_root, stage, &records));
-        let units = children::readable_units(work_root, stage);
-        let workers = index::threads_in(&records)
-            .into_iter()
-            .map(|thread| StageThread::worker(stage, thread));
-        let children = children::child_threads_in(&units)
-            .into_iter()
-            .map(|thread| StageThread::child(stage, thread));
-        found.extend(
-            workers
-                .chain(children)
-                .filter(|thread| seen.insert(thread.thread_id.clone())),
-        );
-    }
-    (found, agy)
 }
 
 /// Looks every thread of `stage_threads` without a rollout up in one walk of
@@ -343,6 +359,8 @@ pub(super) fn codex_source(
         parent: None,
         unit: Some(thread.unit),
         not_before: thread.not_before,
+        run: None,
+        session_over: false,
     })
 }
 

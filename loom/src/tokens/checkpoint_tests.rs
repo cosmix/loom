@@ -20,6 +20,8 @@ fn source(kind: AgentKind, key: &str) -> Source {
         parent: None,
         unit: None,
         not_before: None,
+        run: None,
+        session_over: false,
     }
 }
 

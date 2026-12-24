@@ -10,6 +10,7 @@ use super::messages::Observation;
 use super::model::{
     AgentKind, ModelUsage, TokenUsage, BUCKET_SECS, MAX_MODEL_KEYS, OTHER_MODEL, UNKNOWN_MODEL,
 };
+use super::run_state::RunState;
 use crate::context::untrusted::inline_safe;
 use crate::provider_data::SYNTHETIC_MODEL;
 use chrono::{DateTime, Utc};
@@ -65,6 +66,8 @@ pub(crate) struct AgentState {
     pub(crate) buckets: BTreeMap<i64, TokenUsage>,
     pub(super) unreadable: u64,
     pub(super) file: FileCursor,
+    /// When the agent ran, as loom recorded it.
+    pub(super) runs: RunState,
 }
 
 /// The agent's file, how far it was read, and what dedupe needs to go on.
@@ -105,21 +108,25 @@ impl AgentState {
                 path: path.to_owned(),
                 ..FileCursor::default()
             },
+            runs: RunState::default(),
         }
     }
 
     /// Forgets everything read from the file, to read `path` (inode `inode`)
-    /// again from offset 0. The ledger's agent type, the sidecar's parent,
-    /// the native unit and its child's start are kept.
+    /// again from offset 0. What did not come from the file is kept: the
+    /// ledger's agent type, the sidecar's parent, the native unit, its child's
+    /// start and the recorded runs.
     pub(super) fn restart(&mut self, path: &str, inode: u64) {
         let agent_type = self.agent_type.take();
         let parent = self.parent.take();
         let unit = self.unit.take();
+        let runs = std::mem::take(&mut self.runs);
         *self = Self {
             agent_type,
             parent,
             unit,
             not_before: self.not_before,
+            runs,
             ..Self::new(self.kind, path)
         };
         self.file.inode = inode;
@@ -141,6 +148,7 @@ impl AgentState {
 
     /// Drops buckets before bucket index `oldest`; their usage stays in `total`.
     pub(super) fn prune(&mut self, oldest: i64) {
+        self.runs.prune(oldest);
         self.buckets.retain(|bucket, _| *bucket >= oldest);
     }
 

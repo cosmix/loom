@@ -11,7 +11,10 @@ pub const BUCKET_SECS: i64 = 30;
 pub const STAGE_SERIES_LEN: usize = 120;
 pub const PLAN_SERIES_LEN: usize = 60;
 pub const RATE_BUCKETS: usize = 10;
-pub const ACTIVE_BUCKETS: usize = 4;
+/// Buckets an agent of unknown state counts as working for from its last tokens
+/// on: the one it used them in and the next. With the newest bucket partial that
+/// is 30 to 60 s. A recorded run or end overrides it (`tokens::run_state`).
+pub const ACTIVE_BUCKETS: usize = 2;
 pub const TOKENS_DIR: &str = "tokens";
 pub const FLOW_FILE: &str = "flow.json";
 pub const MAX_FLOW_BYTES: u64 = 512 * 1024;
@@ -126,6 +129,7 @@ pub struct AgentFlow {
     pub effort: Option<String>,
     /// For a codex agent started by a native worker: that worker's unit id.
     pub unit_id: Option<String>,
+    /// Whether the agent works now (`AgentState::works_now`).
     pub active: bool,
     pub total: TokenUsage,
     pub rate: TokenUsage,
@@ -149,12 +153,14 @@ pub struct StageFlow {
     /// Cache hit percent per bucket, aligned with `series`; `None` for a bucket
     /// without input-side tokens.
     pub hit_series: Vec<Option<u8>>,
+    /// How many of `agents` were working per bucket, aligned with `series`; the
+    /// newest value counts the `active` ones.
+    pub live_series: Vec<u32>,
     pub agents: Vec<AgentFlow>,
 }
 
 /// How many agents of each kind are working in each bucket, oldest bucket
-/// first. An agent works in a bucket when it used tokens in it or in the
-/// `ACTIVE_BUCKETS - 1` buckets before it, the rule behind `AgentFlow::active`.
+/// first, by the rule of `tokens::run_state`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkingCounts {
     pub main: Vec<u32>,
@@ -176,7 +182,7 @@ pub struct PlanFlow {
     pub rate: TokenUsage,
     pub series: Vec<u64>,
     /// Agents working per bucket over every stage, as long as and aligned with
-    /// `series`.
+    /// `series`; the newest values count the `active` agents.
     pub working: WorkingCounts,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub concurrency: Option<RunConcurrency>,

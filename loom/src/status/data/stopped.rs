@@ -1,10 +1,12 @@
 //! What the status payload carries only for a stage that has stopped: the
-//! reason it was blocked, the acceptance criteria an operator can amend, and
-//! the terminal history of its last tmux session.
+//! reason it was blocked, the acceptance criteria an operator can amend, the
+//! terminal history of its last tmux session, and whether an agent still runs
+//! in a stage parked for review.
 
 use crate::fs::work_dir::WorkDir;
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus};
+use crate::orchestrator::coherence::live_worker_sessions;
 use crate::orchestrator::terminal::tmux::has_history;
 
 use super::resolver::is_live;
@@ -39,6 +41,18 @@ pub(super) fn blocked_acceptance(stage: &Stage) -> Vec<String> {
         .take(MAX_CRITERIA)
         .map(|criterion| criterion.command().to_owned())
         .collect()
+}
+
+/// Whether `stage` is parked for human review while a live agent may still write
+/// its tree, by the check `human-review --approve` refuses on
+/// ([`live_worker_sessions`]). Records that cannot be read name no agent: the
+/// command then says what is wrong with them, and no exit would clear it.
+///
+/// Approve has reasons to refuse that this does not cover: a native worker and
+/// a live merge resolver (`human_review.rs::refuse_live_writer`).
+pub(super) fn review_agent_running(stage: &Stage, work_dir: &WorkDir) -> bool {
+    stage.status == StageStatus::NeedsHumanReview
+        && live_worker_sessions(work_dir.root(), stage).is_ok_and(|live| !live.is_empty())
 }
 
 /// The newest tmux session of `stage` that has ended and left a terminal

@@ -226,6 +226,7 @@ fn only_a_subagent_source_with_a_sidecar_carries_a_parent() {
         &fx.work_root,
         Some(&fx.codex_sessions()),
         &mut BTreeMap::new(),
+        &BTreeMap::new(),
         now,
     )
     .expect("discover");

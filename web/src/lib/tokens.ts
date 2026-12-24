@@ -307,18 +307,3 @@ export function carryForward(values: ReadonlyArray<number | null>): number[] {
     return last;
   });
 }
-
-/// How many agents had activity in the trailing `window` buckets, per bucket. Each
-/// agent's series is left-padded to `length` first.
-export function liveCounts(agents: readonly AgentFlow[], length: number, window = 4): number[] {
-  const counts = Array<number>(length).fill(0);
-  for (const agent of agents) {
-    const series = padLeft(agent.series, length);
-    let lastActive = -Infinity;
-    for (let i = 0; i < length; i++) {
-      if (series[i] > 0) lastActive = i;
-      if (i - lastActive < window) counts[i] += 1;
-    }
-  }
-  return counts;
-}

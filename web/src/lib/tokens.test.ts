@@ -10,7 +10,6 @@ import {
   cumulativeSeries,
   fresh,
   lastValues,
-  liveCounts,
   maxOf,
   modelGroups,
   modelRates,
@@ -73,6 +72,7 @@ const server: StageFlow = {
   rate: usage(2000, 36000, 600000, 5200),
   series: Array(120).fill(21600),
   hit_series: Array(120).fill(94),
+  live_series: Array(120).fill(1),
   agents: [main, subagent, codex],
 };
 const flow: TokenFlow = {
@@ -366,13 +366,6 @@ it("rollingRate and cumulativeSeries handle a series too long to spread", () => 
 it("carryForward holds the previous value and zeroes leading gaps", () => {
   expect(carryForward([null, 5, null, 7])).toEqual([0, 5, 5, 7]);
   expect(carryForward([])).toEqual([]);
-});
-
-it("liveCounts counts agents active within the trailing window", () => {
-  const burst = { ...main, series: [0, 0, 0, 1, 0, 0, 0, 0] };
-  const idle = { ...codex, series: [] };
-
-  expect(liveCounts([burst, idle], 8)).toEqual([0, 0, 0, 1, 1, 1, 1, 0]);
 });
 
 it("wholePercents gives three equal shares 34, 33, 33", () => {
