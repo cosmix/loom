@@ -1,3 +1,0 @@
-command: bun test slow.test.js
-exit: 1
-cwd: .

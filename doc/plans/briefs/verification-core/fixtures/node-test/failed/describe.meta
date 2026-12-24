@@ -1,3 +1,0 @@
-command: node --test describe.test.js
-exit: 1
-cwd: .

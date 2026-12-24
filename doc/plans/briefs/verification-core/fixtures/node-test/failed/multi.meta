@@ -1,3 +1,0 @@
-command: node --test multi.test.js
-exit: 1
-cwd: .

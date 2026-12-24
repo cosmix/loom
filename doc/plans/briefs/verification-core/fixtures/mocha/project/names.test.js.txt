@@ -1,4 +1,0 @@
-const assert = require('node:assert/strict');
-
-it('adds (2 + 2) [x] $1 ^a|b.c*', () => assert.equal(2 + 2, 5));
-it('plain words pass', () => assert.equal(1, 1));

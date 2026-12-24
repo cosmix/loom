@@ -1,3 +1,0 @@
-command: FORCE_COLOR=1 bun test multi.test.js
-exit: 1
-cwd: .

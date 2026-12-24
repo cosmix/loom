@@ -1,3 +1,0 @@
-command: bun test names.test.js
-exit: 1
-cwd: .

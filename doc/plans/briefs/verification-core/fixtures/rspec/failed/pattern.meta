@@ -1,3 +1,0 @@
-command: bundle exec rspec spec/names_spec.rb
-exit: 1
-cwd: .

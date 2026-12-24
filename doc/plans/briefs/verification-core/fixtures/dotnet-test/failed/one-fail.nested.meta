@@ -1,3 +1,0 @@
-command: DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet test --filter "FullyQualifiedName=FixtureDotnet.Outer+Inner.NestedFails"
-exit: 1
-cwd: .

@@ -1,3 +1,0 @@
-command: bun test --reporter=junit --reporter-outfile=out.xml multi.test.js
-exit: 1
-cwd: .

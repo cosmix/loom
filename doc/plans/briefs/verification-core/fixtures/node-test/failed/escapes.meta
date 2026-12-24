@@ -1,3 +1,0 @@
-command: node --test escapes.test.js
-exit: 1
-cwd: .

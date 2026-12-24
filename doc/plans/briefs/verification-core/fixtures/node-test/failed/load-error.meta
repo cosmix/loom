@@ -1,3 +1,0 @@
-command: node --test broken.test.js
-exit: 1
-cwd: .

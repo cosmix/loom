@@ -1,8 +1,0 @@
-RSpec.describe 'Widget' do
-  it('accepts a valid value') { expect(1).to eq(1) }
-  it('rejects an invalid value') { expect(1).to eq(2) }
-
-  describe 'when nested' do
-    it('also fails') { expect(1).to eq(2) }
-  end
-end

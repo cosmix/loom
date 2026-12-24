@@ -1,3 +1,0 @@
-command: node --test --test-reporter=spec multi.test.js
-exit: 1
-cwd: .

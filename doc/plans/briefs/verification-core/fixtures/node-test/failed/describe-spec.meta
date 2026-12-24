@@ -1,3 +1,0 @@
-command: node --test --test-reporter=spec describe.test.js
-exit: 1
-cwd: .

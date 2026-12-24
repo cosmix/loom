@@ -1,3 +1,0 @@
-command: flutter test --no-pub test/fixture_test.dart test/widget_test.dart --reporter expanded
-exit: 1
-cwd: .

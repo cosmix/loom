@@ -1,3 +1,0 @@
-command: node --test --test-reporter=spec --test-name-pattern='^adds \(2 \+ 2\) \[x\] \$1 \^a\|b\.c\*$' names.test.js
-exit: 1
-cwd: .

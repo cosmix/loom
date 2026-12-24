@@ -1,3 +1,0 @@
-command: bun test error.test.js
-exit: 1
-cwd: .

@@ -1,3 +1,0 @@
-command: mix test
-exit: 2
-cwd: .

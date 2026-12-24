@@ -1,9 +1,0 @@
-import { test, expect } from 'bun:test';
-
-test('outer > item', () => {
-  expect(1).toBe(2);
-});
-
-test('outer item', () => {
-  expect(1).toBe(1);
-});

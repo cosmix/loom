@@ -1,3 +1,0 @@
-command: python3 -m unittest test_error -v
-exit: 1
-cwd: .

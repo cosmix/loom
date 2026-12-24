@@ -1,3 +1,0 @@
-command: flutter test --no-pub test/setup_test.dart
-exit: 1
-cwd: .

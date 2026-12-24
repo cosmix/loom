@@ -1,3 +1,0 @@
-command: dart test test/setup_test.dart
-exit: 1
-cwd: .

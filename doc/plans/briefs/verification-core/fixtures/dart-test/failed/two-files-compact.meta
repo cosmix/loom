@@ -1,3 +1,0 @@
-command: dart test test/fixture_test.dart test/forms_test.dart
-exit: 1
-cwd: .

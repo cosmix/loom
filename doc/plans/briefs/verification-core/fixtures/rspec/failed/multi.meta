@@ -1,3 +1,0 @@
-command: bundle exec rspec spec/multi_spec.rb
-exit: 1
-cwd: .

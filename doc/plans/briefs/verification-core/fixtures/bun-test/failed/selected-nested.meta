@@ -1,3 +1,0 @@
-command: bun test nested.test.js -t 'outer inner deep_fails'
-exit: 1
-cwd: .

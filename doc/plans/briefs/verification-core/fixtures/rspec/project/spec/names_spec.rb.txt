@@ -1,4 +1,0 @@
-RSpec.describe 'Names' do
-  it('adds (2 + 2) [x] $1 ^a|b.c*') { expect(1).to eq(2) }
-  it('plain words pass') { expect(1).to eq(1) }
-end

@@ -1,8 +1,0 @@
-
-slow.test.js:
-(fail) too_slow [20.37ms]
-  ^ this test timed out after 20ms.
-
- 0 pass
- 1 fail
-Ran 1 test across 1 file. [31.00ms]

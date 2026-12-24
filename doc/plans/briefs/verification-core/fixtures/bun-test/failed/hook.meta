@@ -1,3 +1,0 @@
-command: bun test hooks.test.js
-exit: 1
-cwd: .

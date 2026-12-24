@@ -1,5 +1,0 @@
-import { test } from 'bun:test';
-
-test('too_slow', async () => {
-  await Bun.sleep(300);
-}, 20);

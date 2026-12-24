@@ -1,3 +1,0 @@
-command: node --test --test-reporter=dot multi.test.js
-exit: 1
-cwd: .

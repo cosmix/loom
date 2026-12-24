@@ -1,3 +1,0 @@
-command: ruby -Itest test/multi_test.rb -v
-exit: 1
-cwd: .

@@ -1,3 +1,0 @@
-command: dart test test/pattern_test.dart
-exit: 1
-cwd: .

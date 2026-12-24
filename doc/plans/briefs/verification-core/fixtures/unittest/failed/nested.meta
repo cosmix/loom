@@ -1,3 +1,0 @@
-command: python3 -m unittest test_nested -v
-exit: 1
-cwd: .

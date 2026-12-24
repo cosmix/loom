@@ -1,3 +1,0 @@
-command: bunx mocha nested.test.js
-exit: 2
-cwd: .

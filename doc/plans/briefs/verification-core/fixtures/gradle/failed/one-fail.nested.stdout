@@ -1,8 +1,0 @@
-> Task :app:compileJava
-> Task :app:compileTestJava
-> Task :app:test FAILED
-
-sample.OuterTest$InnerTest > inner() FAILED
-    org.opentest4j.AssertionFailedError at OuterTest.java:21
-
-3 tests completed, 1 failed

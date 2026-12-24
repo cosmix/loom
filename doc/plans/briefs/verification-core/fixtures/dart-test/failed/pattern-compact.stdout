@@ -1,58 +1,0 @@
-00:00 [32m+0[0m: [1m[90mloading test/pattern_test.dart[0m[0m                                                                                                                                                               00:00 [32m+0[0m: pipe a|b fails[0m                                                                                                                                                                               00:00 [32m+0[0m[31m -1[0m: pipe a|b fails [1m[31m[E][0m[0m                                                                                                                                                                        
-  Expected: <2>
-    Actual: <1>
-  
-  package:matcher              expect
-  test/pattern_test.dart 4:32  main.<fn>
-  
-
-[1m[36mTo run this test again:[0m /home/user/flutter/bin/cache/dart-sdk/bin/dart test test/pattern_test.dart -p vm --plain-name 'pipe a|b fails'
-00:00 [32m+0[0m[31m -1[0m: pipe a[0m                                                                                                                                                                                    00:00 [32m+1[0m[31m -1[0m: pipe a[0m                                                                                                                                                                                    00:00 [32m+1[0m[31m -1[0m: curly {x} {1,2} fails[0m                                                                                                                                                                     00:00 [32m+1[0m[31m -2[0m: curly {x} {1,2} fails [1m[31m[E][0m[0m                                                                                                                                                                 
-  Expected: <2>
-    Actual: <1>
-  
-  package:matcher              expect
-  test/pattern_test.dart 6:39  main.<fn>
-  
-
-[1m[36mTo run this test again:[0m /home/user/flutter/bin/cache/dart-sdk/bin/dart test test/pattern_test.dart -p vm --plain-name 'curly {x} {1,2} fails'
-00:00 [32m+1[0m[31m -2[0m: dollar $HOME and ^caret fails[0m                                                                                                                                                             00:00 [32m+1[0m[31m -3[0m: dollar $HOME and ^caret fails [1m[31m[E][0m[0m                                                                                                                                                         
-  Expected: <2>
-    Actual: <1>
-  
-  package:matcher              expect
-  test/pattern_test.dart 7:48  main.<fn>
-  
-
-[1m[36mTo run this test again:[0m /home/user/flutter/bin/cache/dart-sdk/bin/dart test test/pattern_test.dart -p vm --plain-name 'dollar $HOME and ^caret fails'
-00:00 [32m+1[0m[31m -3[0m: backslash \d and "quotes" fails[0m                                                                                                                                                           00:00 [32m+1[0m[31m -4[0m: backslash \d and "quotes" fails [1m[31m[E][0m[0m                                                                                                                                                       
-  Expected: <2>
-    Actual: <1>
-  
-  package:matcher              expect
-  test/pattern_test.dart 8:50  main.<fn>
-  
-
-[1m[36mTo run this test again:[0m /home/user/flutter/bin/cache/dart-sdk/bin/dart test test/pattern_test.dart -p vm --plain-name 'backslash \d and "quotes" fails'
-00:00 [32m+1[0m[31m -4[0m: unicode naïve ✓ fails[0m                                                                                                                                                                     00:00 [32m+1[0m[31m -5[0m: unicode naïve ✓ fails [1m[31m[E][0m[0m                                                                                                                                                                 
-  Expected: <2>
-    Actual: <1>
-  
-  package:matcher              expect
-  test/pattern_test.dart 9:39  main.<fn>
-  
-
-[1m[36mTo run this test again:[0m /home/user/flutter/bin/cache/dart-sdk/bin/dart test test/pattern_test.dart -p vm --plain-name 'unicode naïve ✓ fails'
-00:00 [32m+1[0m[31m -5[0m: beta[0m                                                                                                                                                                                      00:00 [32m+2[0m[31m -5[0m: beta[0m                                                                                                                                                                                      00:00 [32m+2[0m[31m -5[0m: beta_fails[0m                                                                                                                                                                                00:00 [32m+2[0m[31m -6[0m: beta_fails [1m[31m[E][0m[0m                                                                                                                                                                            
-  Expected: <2>
-    Actual: <1>
-  
-  package:matcher               expect
-  test/pattern_test.dart 11:28  main.<fn>
-  
-
-[1m[36mTo run this test again:[0m /home/user/flutter/bin/cache/dart-sdk/bin/dart test test/pattern_test.dart -p vm --plain-name 'beta_fails'
-00:00 [32m+2[0m[31m -6[0m: beta_fails_extra[0m                                                                                                                                                                          00:00 [32m+3[0m[31m -6[0m: beta_fails_extra[0m                                                                                                                                                                          00:00 [32m+3[0m[31m -6[0m: [31mSome tests failed.[0m                                                                                                                                                                        
-
-Consider enabling the flag chain-stack-traces to receive more detailed exceptions.
-For example, 'dart test --chain-stack-traces'.

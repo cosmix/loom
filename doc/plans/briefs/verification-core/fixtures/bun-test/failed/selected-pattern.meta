@@ -1,3 +1,0 @@
-command: bun test names.test.js -t '^adds \(2 \+ 2\) \[x\] \$1 \^a\|b\.c\*$'
-exit: 1
-cwd: .

@@ -1,7 +1,0 @@
-test/broken_test.rb: --> test/broken_test.rb
-Unmatched keyword, missing `end' ?
-> 3  class BrokenTest < Minitest::Test
-test/broken_test.rb:6: syntax error, unexpected end-of-input, expecting `end' or dummy end (SyntaxError)
-  end
-     ^
-

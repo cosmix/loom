@@ -1,7 +1,0 @@
-Test run for /home/user/project/bin/Debug/net10.0/FixtureDotnet.dll (.NETCoreApp,Version=v10.0)
-VSTest version 18.0.2 (x64)
-
-Starting test execution, please wait...
-A total of 1 test files matched the specified pattern.
-
-Failed!  - Failed:     7, Passed:     3, Skipped:     0, Total:    10, Duration: 54 ms - FixtureDotnet.dll (net10.0)

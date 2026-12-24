@@ -1,61 +1,0 @@
-00:00 +0: loading /home/user/project/test/pattern_test.dart                                                                                         00:01 +0: loading /home/user/project/test/pattern_test.dart                                                                                         00:01 +0: pipe a|b fails                                                                                                                                                                               00:01 +0 -1: pipe a|b fails [E]                                                                                                                                                                        
-  Expected: <2>
-    Actual: <1>
-  
-  package:matcher                                     expect
-  package:flutter_test/src/widget_tester.dart 480:18  expect
-  test/pattern_test.dart 4:32                         main.<fn>
-  
-
-To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/pattern_test.dart -p vm --plain-name 'pipe a|b fails'
-00:01 +0 -1: pipe a                                                                                                                                                                                    00:01 +1 -1: pipe a                                                                                                                                                                                    00:01 +1 -1: curly {x} {1,2} fails                                                                                                                                                                     00:01 +1 -2: curly {x} {1,2} fails [E]                                                                                                                                                                 
-  Expected: <2>
-    Actual: <1>
-  
-  package:matcher                                     expect
-  package:flutter_test/src/widget_tester.dart 480:18  expect
-  test/pattern_test.dart 6:39                         main.<fn>
-  
-
-To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/pattern_test.dart -p vm --plain-name 'curly {x} {1,2} fails'
-00:01 +1 -2: dollar $HOME and ^caret fails                                                                                                                                                             00:01 +1 -3: dollar $HOME and ^caret fails [E]                                                                                                                                                         
-  Expected: <2>
-    Actual: <1>
-  
-  package:matcher                                     expect
-  package:flutter_test/src/widget_tester.dart 480:18  expect
-  test/pattern_test.dart 7:48                         main.<fn>
-  
-
-To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/pattern_test.dart -p vm --plain-name 'dollar $HOME and ^caret fails'
-00:01 +1 -3: backslash \d and "quotes" fails                                                                                                                                                           00:01 +1 -4: backslash \d and "quotes" fails [E]                                                                                                                                                       
-  Expected: <2>
-    Actual: <1>
-  
-  package:matcher                                     expect
-  package:flutter_test/src/widget_tester.dart 480:18  expect
-  test/pattern_test.dart 8:50                         main.<fn>
-  
-
-To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/pattern_test.dart -p vm --plain-name 'backslash \d and "quotes" fails'
-00:01 +1 -4: unicode naïve ✓ fails                                                                                                                                                                     00:01 +1 -5: unicode naïve ✓ fails [E]                                                                                                                                                                 
-  Expected: <2>
-    Actual: <1>
-  
-  package:matcher                                     expect
-  package:flutter_test/src/widget_tester.dart 480:18  expect
-  test/pattern_test.dart 9:39                         main.<fn>
-  
-
-To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/pattern_test.dart -p vm --plain-name 'unicode naïve ✓ fails'
-00:01 +1 -5: beta                                                                                                                                                                                      00:01 +2 -5: beta                                                                                                                                                                                      00:01 +2 -5: beta_fails                                                                                                                                                                                00:01 +2 -6: beta_fails [E]                                                                                                                                                                            
-  Expected: <2>
-    Actual: <1>
-  
-  package:matcher                                     expect
-  package:flutter_test/src/widget_tester.dart 480:18  expect
-  test/pattern_test.dart 11:28                        main.<fn>
-  
-
-To run this test again: /home/user/flutter/bin/cache/dart-sdk/bin/dart test /home/user/project/test/pattern_test.dart -p vm --plain-name 'beta_fails'
-00:01 +2 -6: beta_fails_extra                                                                                                                                                                          00:01 +3 -6: beta_fails_extra                                                                                                                                                                          00:01 +3 -6: Some tests failed.                                                                                                                                                                        

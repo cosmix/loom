@@ -1,3 +1,0 @@
-command: node --test --test-reporter=junit multi.test.js
-exit: 1
-cwd: .

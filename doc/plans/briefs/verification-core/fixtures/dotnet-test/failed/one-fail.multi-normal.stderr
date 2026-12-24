@@ -1,8 +1,0 @@
-[xUnit.net 00:00:00.18]     FixtureDotnet.ErrorTests.Throws [FAIL]
-[xUnit.net 00:00:00.19]     FixtureDotnet.TheoryTests.Adds(a: 1, b: 2) [FAIL]
-[xUnit.net 00:00:00.19]     FixtureDotnet.Outer+Inner.NestedFails [FAIL]
-[xUnit.net 00:00:00.19]     has some spaces [FAIL]
-[xUnit.net 00:00:00.19]     FixtureDotnet.FixtureTests.BetaFails [FAIL]
-[xUnit.net 00:00:00.19]     adds (1+1) | equals = 2 & more [FAIL]
-[xUnit.net 00:00:00.19]     FixtureDotnet.TheoryTests.Adds(a: 3, b: 4) [FAIL]
-Test Run Failed.

@@ -1,3 +1,0 @@
-command: flutter test --no-pub test/forms_test.dart --reporter json
-exit: 1
-cwd: .
