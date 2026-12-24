@@ -76,7 +76,7 @@ fn auth_outcomes_control_login_problem() {
         MissingPrereq {
             what: PrereqKind::ClaudeLogin,
             message: "Claude Code is not logged in".into(),
-            fix: "Run claude auth login".into(),
+            fix: "Run claude auth login, or set ANTHROPIC_API_KEY".into(),
         }
     );
     let unknown = collect_problems(true, Some(AuthProbe::Unknown("timed out".into())), None);

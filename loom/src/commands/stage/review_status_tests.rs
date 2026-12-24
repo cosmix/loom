@@ -280,3 +280,37 @@ fn coverage_labels_a_file_the_target_branch_also_changed() {
     let line = "  shared.rs  also changed on the target branch".to_string();
     assert!(report.contains(&line), "{report:?}");
 }
+
+#[test]
+fn labels_dropped_paths_and_empty_scope() {
+    let mut round: ReviewRound = serde_json::from_value(serde_json::json!({
+        "version": 1, "round": 1, "agent_id": "a", "harvested_at": "2026-01-01T00:00:00Z",
+        "fingerprint": "hash", "files": {}, "scope": [], "malformed": null,
+        "findings": [], "resolved": [], "unresolved": [], "suggestion_memory_ids": [],
+        "dropped_scope": ["unchanged.txt"]
+    }))
+    .unwrap();
+    assert_eq!(
+        scope_label(&round).as_deref(),
+        Some("  scoped to no changed file  unchanged scope paths: unchanged.txt")
+    );
+    round.scope = Some(vec!["changed.txt".into()]);
+    assert_eq!(
+        scope_label(&round).as_deref(),
+        Some("  scoped to 1 file(s): changed.txt  unchanged scope paths: unchanged.txt")
+    );
+}
+
+#[test]
+fn dropped_paths_past_the_limit_are_elided() {
+    let mut round = round(1, &fingerprint(&[]), None);
+    round.scope = Some(Vec::new());
+    round.dropped_scope = (1..=7).map(|n| format!("{n}.rs")).collect();
+    assert_eq!(
+        scope_label(&round).as_deref(),
+        Some(
+            "  scoped to no changed file  unchanged scope paths: \
+             1.rs, 2.rs, 3.rs, 4.rs, 5.rs, ..."
+        )
+    );
+}
