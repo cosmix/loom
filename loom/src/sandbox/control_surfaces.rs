@@ -315,6 +315,8 @@ fn split_rule(rule: &str) -> Option<(&str, &str)> {
 }
 
 #[cfg(test)]
+mod modules_contract_tests;
+#[cfg(test)]
 mod parent_dir_contract_tests;
 #[cfg(test)]
 mod tests;
