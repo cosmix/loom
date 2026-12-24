@@ -374,6 +374,8 @@ When a stage is functionally done but acceptance criteria are wrong:
 # Dispute a wrong check; routes to the adjudicator, which can amend it
 loom stage dispute-criteria <stage-id> --criterion-index <n> --reason "<why it is wrong>"
 loom stage dispute-criteria <stage-id> --field wiring --criterion-index <n> --reason "<why>"
+# Integration-verify, several stages failing for one cause (--field wiring or reachable)
+loom stage dispute-criteria <stage-id> --field wiring --criterion <stage>:<n> --criterion <stage>:<n> --reason "<why>"
 
 # A criterion that fails only because of where completion runs (no network, unreadable
 # git metadata, the command timeout, a sandbox denial): dispute every such one in one filing
