@@ -79,12 +79,6 @@ which changes `excluded` for every consumer (enumeration, census, evaluator).
   gives a note, not a failure (see [verification-v2-gates](../architecture/verification-v2-gates.md)). The graph-side root
   cause, the `EXCLUDED_ROOTS` first-segment gap above, is unchanged.
 
-## Reachable Checks From `main` Cannot Pass Through the Loom Library Crate
-
-A `reachable` goal-backward entry with `from: main` for a symbol of the `loom` library crate fails with every acceptance criterion green. `src/main.rs` imports the library as `loom::cli::{dispatch, Cli}`. The resolver has no package-name rule: an unanchored path is internal only when its first segment names a module under the citing file's crate root or module directory, and Cargo package names are not indexed (`context/resolve/paths/rust.rs`), so every `loom::` path from `main.rs` is external. `dispatch(..)` also has nine callable namesakes over `MAX_CANDIDATES = 8`, so not even a candidate edge exists; `append_record` from `main` passes only through 0.20 candidate edges into `build.rs#main`. A module-qualified call (`plan::serve::execute`) binds only when written `crate::commands::plan::serve::execute`. A file that declares `pub mod X;` and defines `pub fn X()` makes every qualified call `module::X()` ambiguous (`plan_server/mod.rs` `run`, `plan_server/run/mod.rs`, `pressure/mod.rs`), and a tuple-struct constructor `T(x)` in the file holding `impl .. for T` is a same-file candidate pair that never binds, so `AppDriver` is reachable only by call-style construction. A `super::<module>::install(ctx)` chain does not bind either: `open_question_counts` reaches `plan_server/review/routes.rs#install` but never `plan_server/routes.rs#install_all`, so `from: install_all` fails for anything installed through `super::`. `loom map --impact` default kinds omit `contains` and `imports`; `REACHABLE_KINDS` (`verify/goal_backward/reachable.rs`) includes both, so a file-level `from:` (a file name such as `view_route.rs`) reaches every symbol its functions call.
-
-Choose a `from:` inside the library (a route handler such as `trace_route`, `cli::dispatch`'s callee `dispatch_plan` with a `crate::`-qualified arm, or the file that holds the caller). `loom stage dispute-criteria` has no `reachable` field, so an entry whose only origin is `main` cannot be disputed: the stage blocks and an operator amends the entry. Recovery and the two unimplemented fixes are in [unpassable-reachable-entries](unpassable-reachable-entries.md). A call inside a closure body binds to the enclosing function (`follow_counts` calls `open_question_counts` from its batch-hook closure), but a handler stored as a fn pointer in a route table has no caller edge.
-
 ## Two Outlines in One Call Abort in a Stage Sandbox
 
 `loom map --outline` on two files in one shell call printed `corrupted double-linked list` after the first outline when the worktree sandbox left the context cache read-only. Query one file per call, or read line ranges with the Read tool.
@@ -98,3 +92,29 @@ Importing the name and calling it bare (`use writer::decide_writer;`) gives a vi
 ## TSX Generic Calls Log a Syntax Error
 
 The static-check source analysis logs `syntax error at line N: >()` for TSX test files that call a generic such as `vi.fn<...>()`. The code compiles; the analyzer cannot parse it. Revisit if a check starts depending on symbols from those files.
+
+## Reachable Walk Gaps: Namesakes, Constructors, Stored Handlers, `super::`
+
+A `reachable` walk (`verify/goal_backward/reachable.rs::REACHABLE_KINDS`, which includes `contains` and `imports`, unlike `loom map --impact` by default) passes only through edges the resolver binds. These shapes bind none:
+
+- A name with more than `MAX_CANDIDATES` (8) callable namesakes gets no candidate edge.
+- A file that declares `pub mod X;` and defines `pub fn X()` makes every `module::X()` call ambiguous.
+- A tuple-struct constructor `T(x)` in the file holding `impl .. for T` is a same-file candidate pair.
+- A handler stored as a function pointer in a route table has no caller edge. A call inside a closure binds to the enclosing function.
+- A `super::<module>::install(ctx)` chain may not bind.
+- Registry dependencies are not indexed, so one sharing a name with a local module file is not told apart. A nested module that globs its parent as `crate::parent::*` does not inherit the parent's globs.
+- A name another module binds with a `use` statement can stay unresolved: the graph records no visibility for `use`.
+
+Choose a `from` that `loom map --impact <existing sibling>` lists. A wrong entry is disputed or amended ([verification-v2-gates](../architecture/verification-v2-gates.md)).
+
+## Glob and Module-File Shadowing Edges
+
+- From a binary file under `src/`, a crate-named path whose first segment also matches a module file under `src/` is answered by the file anchors (`resolve/paths/rust.rs::through_library` returns `None`), so glob visibility is never consulted.
+- A qualified call through a local glob binds only through `unbound_path`'s local-glob hits; with a namesake elsewhere `scope_match` leaves it unresolved.
+- In `lib.rs` or `main.rs` any local module file hides a manifest-proven crate name, declared or not (a resolver test relies on this).
+- Globs written in an inline block apply to the whole enclosing function.
+
+## Extraction Details Resolver Rules Depend On
+
+- `context/extract/treesitter/collect_text.rs::normalize_call` drops empty segments, and `call_reference` re-adds a Rust call's leading `::`. Test a rule keyed on a written `::name` from real extraction; a hand-built edge hides the loss.
+- Rust trait methods without a body are no graph nodes, so origin warnings read the interface node's source text for declared method names (`reachable_origins.rs::could_dispatch`).

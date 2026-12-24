@@ -29,3 +29,7 @@ Reviewer suggestions not implemented; each fails safe (no names, or a wasted nar
 - flutter's `failed_only_argv` refuses a `\r` in a name and dart's does not (`adapters/dart_test/failed.rs`).
 - dart and flutter name a `setUpAll` outside any group `(setUpAll)`, and `-r expanded` over several platforms prefixes `[VM, Kernel]`; `--name` selects neither.
 - gradle: a one-word JUnit 5 `@DisplayName` may narrow to a different method; unconfirmed, needs a captured run.
+
+## Swift: Two Summaries
+
+`swift test` can print an XCTest total (`Executed N tests`) and a Swift Testing total (`Test run with N tests`). The adapter adds them (`testrun/adapters/swift_test.rs`); XCTest's skipped tests stay in the executed count, so an all-skipped suite is not read as nothing selected. The patterns rest on documented output.

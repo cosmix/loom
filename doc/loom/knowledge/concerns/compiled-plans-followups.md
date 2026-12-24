@@ -22,12 +22,11 @@
 - The harness matcher reads `[id]` both as a class and as a name part; `session_denies_contracts.rs` overstates that the guard holds bracketed harness globs.
 - `commit_guard.rs`: the put-back ignores a running trial overlay; `stage_path` matches the textual `working_dir`, so a committed directory symlink as `working_dir` disables the guard; the module doc does not say attributes are never read. `put_back_one` duplicates `commands/stage/contracts/restore.rs::restore_at`.
 - A frozen file never committed and then deleted by another writer may be unrecoverable.
-- Plan validation accepts a contract file with a glob character that the spawn-time deny refuses.
 
 ## Units and Claims
 
 - `glob_scope.rs`: a bracket class with no `*` or `?` is literal for overlap and a class for containment; a regenerated directory without a glob is not recognised in `owns`/`files:`; the overlap warning prints `files:` patterns with control characters. `v2_fields.rs` harness errors do too.
-- `unit_amend/ownership.rs`: amend does not check `regenerated`, misses a literal directory against a wider glob and a wildcard inside a component against another glob, and classes literal `[..]` paths as globs.
+- `unit_amend/ownership.rs`: amend misses a literal directory against a wider glob and a wildcard inside a component against another glob, and classes literal `[..]` paths as globs.
 - `unit_amend/recheck.rs`: a timed-out or panicked recheck releases a held unit; it runs on the daemon tick thread, and each symbol costs a `git grep`.
 - `units_section.rs` drops held-unit bullets past the byte cap without counting them.
 - `claims/paths.rs::owned_by` also reads literal entries as globs (a literal entry holding `[id]` also covers the one-character names the class matches); the after-cycle error can name two units that share no cycle; a renamed plan file (`IN_PROGRESS-` prefix) has no path-claim case.
@@ -48,7 +47,6 @@ Recurrence of [docs-root-delivery](../mistakes/docs-root-delivery.md#a-new-binar
 ## Orchestration and Gate Limits Seen in the Delivery
 
 - `runs_full_suite` rejects `--no-run` but accepts a list-only run such as `pytest --collect-only` as a whole suite, for integration-verify and the sole stage alike; package scripts are classified in `.` by `validation_suite::classify` callers that pass no stage cwd.
-- In integration-verify a review round whose `scope` lists plan-changed files the stage itself did not change is recorded as malformed and its findings are lost: give such reviewers no scope, or only the stage's own files.
 - After a second reviewer returned, `loom subagents watch` exited 5 (worker set does not resolve to one parent) and `loom stage verdict` refused with "transcript changed after stop".
 - In a fresh stage worktree a first `loom test -- cargo test --lib <filter>` can hit its 300 s timeout while compiling; rerun the same command, the build resumes.
 - Tests gated by `confined_commands_runnable()` skip in a session's own shell and run under `loom test`; pass `-- --nocapture` and look for `SKIP` lines.

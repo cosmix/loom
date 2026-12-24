@@ -36,7 +36,6 @@ Design: [record of results](../architecture/kept-pass-reuse.md).
 
 ## Review and Gate Tooling
 
-- An integration-verify scoped review round whose scope names a path the stage has not changed is recorded as malformed, and that stage starts with an empty diff, so scoped dimension reviews of merged code get no finding ids.
 - A skeleton stage's loud stubs (`todo!`, `NotImplementedError`) match the artifact stub patterns (`verify/goal_backward/artifacts/stubs.rs`), so a stubbed file listed in `artifacts` fails verification. Needs a plan-writer rule.
 - `loom check <stage> --static` exits 1 inside a stage sandbox on test integrity alone, because the process cannot reach the daemon socket that computes change fingerprints; the daemon evaluates it at completion.
 

@@ -61,7 +61,7 @@ Design and rules: [Summary Backends](../architecture/summary-store.md#summary-ba
 
 ## Planning sessions can outlive their server
 
-The owner watch (`plan_session/owner_watch.rs`, [the bridge](../architecture/planning-session-bridge.md#interrupt-end-teardown)) reclaims a session's tmux server 15 minutes after the project's server lock holder went away, so a SIGKILLed server no longer leaves one forever. Measured with a fake `claude` under a scratch home: SIGTERM tears the session and its tmux server down within seconds; a new server on the same project resumes a survivor (`bridge/recovery.rs:143`).
+Residuals of the owner watch (`plan_session/owner_watch.rs`, [the bridge](../architecture/planning-session-bridge.md#interrupt-end-teardown)):
 
 - The watch starts once from `launch/script.rs`. If it is killed, or `watch_target` returns `None`, the session is unwatched for life with nothing logged, and recovery does not restart it.
 - A failed or timed-out `kill-server` gets one attempt, then the watch returns and the session stays; a bounded retry would change the specified behaviour.

@@ -68,10 +68,9 @@ The graph states what it cannot see: C/C++ macros and templates, reflection and 
 `#private` members, Ruby bare calls, inherited members, and Kotlin, Swift and shell (not supported). Open decisions:
 the storage engine waits on warm `--timings` data, the agent-task comparison and `scripts/retrieval-ab` have not been
 run, and the labelled corpora enter loom's own graph because `EXCLUDED_ROOTS` matches only a first path segment. About
-150 small reviewer suggestions are grouped by area in the backlog. A `reachable` entry the graph cannot connect
-(usually `from: main`) parks its stage for an operator; a plan-time check and a dispute route are specified, unbuilt.
+150 small reviewer suggestions are grouped by area in the backlog.
 
-→ [Source Graph Known Gaps](concerns/source-graph-known-gaps.md), [Source Graph Review Backlog](concerns/source-graph-review-backlog.md), [Unpassable Reachable Entries](concerns/unpassable-reachable-entries.md)
+→ [Source Graph Known Gaps](concerns/source-graph-known-gaps.md), [Source Graph Review Backlog](concerns/source-graph-review-backlog.md)
 
 ## Platform, Commit-Relay and Stall Gaps
 
@@ -113,7 +112,7 @@ The adversarial review of the guard hooks left four behaviours unpatched pending
 deny threshold, ledger TSV atomicity, `loom_deny_enabled`'s line-oriented match, an unreachable
 `poll-guard` branch). The entry also covers the wider runtime/session cluster: tmux-warning false
 failures, live overview-attach panes, the unreaped viewer socket, path-swap races, `loom attach`'s
-stage-bound lifetime, startup-only orphan adoption, `get_work_dir()`'s substring trust, and
+stage-bound lifetime, startup-only orphan adoption, and
 process-global cwd mutation in memory tests.
 
 → [Runtime and Session Safety](concerns/runtime-and-session-safety.md)
@@ -149,9 +148,7 @@ post-transition nonce-burn ordering, the attribution code that has nothing left 
 `update-ref` window,
 `human-review --force-complete` requiring no operator proof by design, a
 newline inside a refused fast-forward path, and a loom gate error that parks a stage with no self-recovery (no
-dispute covers loom's own gates, a deliberate block is never retried; proposed: a could-not-evaluate gate result),
-and a merge held by uncommitted edits in the main checkout, which waits for an operator with no escalation
-(proposed: auto-land non-colliding hunks, or alert on a long hold).
+dispute covers loom's own gates, a deliberate block is never retried; proposed: a could-not-evaluate gate result).
 
 → [Merge and Recovery Edge Cases](concerns/merge-and-recovery-edge-cases.md)
 
@@ -222,10 +219,6 @@ Reviewer suggestions the November 2026 remediation plan left open (merge quarant
 
 The stage-exits plan's out-of-scope decisions with their revisit conditions, two unreproduced daemon warnings, the unimplemented reviewer suggestions (idle-stop, main-checkout rule, ledger hook, feedback file, frozen-file cover, `NegatedSearch`, doctrine pins) and two proposed checks for recurring mistakes. → [Stage Exits and Guards Follow-Ups](concerns/stage-exits-and-guards-followups.md). Dry-run checks: an exit-1 check passes when bubblewrap fails to start; an after_stage test flakes on Linux CI, cause unconfirmed. → [Dry-Run Verification Gaps](concerns/dry-run-verification-gaps.md). Logic probe: snapshot blind spots, unverified `before.sha`, proposed recurrence checks. → [Logic Probe Follow-ups](concerns/logic-probe-followups.md)
 
-## Verification Gate Bugs
-
-Three open bugs that park a finished stage: `human-review --approve` keeps the spent dispute budget; aggregated wiring at integration-verify fails on patterns a later reviewed fix renamed, one dispute each; the leftover-file scan flags gitignored build temporaries. Details: [verification-gate-bugs](concerns/verification-gate-bugs.md). Open items in codex chains, the verdict wait, gates and guards: [Stage Throughput Follow-Ups](concerns/stage-throughput-followups.md). Open gate history, plan overview and guard items: [Gate Pass Reuse Follow-Ups](concerns/gate-pass-reuse-followups.md). Gate results, self-starting gate, verdict wait, review tooling and doctrine wording gaps: [tail-and-shape-followups](concerns/tail-and-shape-followups.md). Unmeasured routing defaults, review suggestions and recurring-slip proposals: [Model Routing Follow-ups](concerns/model-routing-followups.md). Operator questions and leftovers after the rebuild cleanup: [rebuild-cleanup-followups](concerns/rebuild-cleanup-followups.md).
-
 ## Docs Root Follow-Ups
 
 Open items after the docs-root plan: validation-only callers that pass the default root, `Offer`'s `Serialize`, a doubled root resolution in the plan-session write check, a duplicated knowledge-dir matcher, `FileSnapshot` following symlinks, unwritten tests and one duplicated style string. → [Docs Root Follow-Ups](concerns/docs-root-followups.md)
@@ -238,10 +231,14 @@ Reader races and caps, page accessibility and layout gaps, duplicated helpers an
 
 Open reviewer suggestions on the findings sort, ledger writers, chat opening size and Findings page, each with its file. → [Planner Findings Follow-ups](concerns/planner-findings-followups.md)
 
-## Claude Quota Poller Gaps
-
-An expired OAuth token shows as `HTTP 401` and grows the backoff to 15 minutes. A refreshed token then waits out that backoff. Lock files of retired tokens pile up in `~/.loom/quota/`. → [Claude Quota Poller Gaps](concerns/claude-quota-poller.md).
-
 ## Knowledge Retrieval Reach
 
 Every typed subagent now sees a lookup block (`loom map`, `loom knowledge context`) in the spawn preamble, and the reviewer brief carries changed-file outlines because the reviewer has no Bash. Adoption is read from `loom usage` (section `retrieval`). Open: a project without `linguist-generated` on build output indexes it, the preamble's opening clause is false for `Explore`, the reviewer brief can lose outlines silently, and a list of `graph-answer` gaps. → [Knowledge Retrieval Reach](concerns/knowledge-retrieval-reach.md)
+
+## Stage Throughput, Gate and Routing Follow-Ups
+
+Open items in codex chains, the verdict wait, gates and guards: [Stage Throughput Follow-Ups](concerns/stage-throughput-followups.md). Open gate history, plan overview and guard items: [Gate Pass Reuse Follow-Ups](concerns/gate-pass-reuse-followups.md). Gate results, self-starting gate, verdict wait, review tooling and doctrine wording gaps: [tail-and-shape-followups](concerns/tail-and-shape-followups.md). Unmeasured routing defaults, review suggestions and recurring-slip proposals: [Model Routing Follow-ups](concerns/model-routing-followups.md). Operator questions and leftovers after the rebuild cleanup: [rebuild-cleanup-followups](concerns/rebuild-cleanup-followups.md).
+
+## Top-Concerns Plan Follow-Ups
+
+Recurring mistakes awaiting a check, unapplied reviewer suggestions on sign-in, bootstrap, held merges, returned input, owner disputes and the source graph, and two daemon observations. → [top-concerns-followups](concerns/top-concerns-followups.md)

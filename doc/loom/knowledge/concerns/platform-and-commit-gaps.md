@@ -169,14 +169,6 @@ Small items judged low value, recorded so they are not rediscovered:
 
 Each recurred after its lesson was recorded, so a check beats another paragraph:
 
-- **The signal's acceptance list drops `exit_code`.** Three earlier stages and then platform-portability's
-  orchestrator (which quoted a criterion into a worker brief) read a negative `rg` criterion (`exit_code: 1`,
-  absence expected) as a presence check, and this stage's own signal again listed its two negative criteria
-  without the code ([The Signal's Acceptance List Drops `exit_code`](../mistakes/verification-v2-delivery.md#the-signals-acceptance-list-drops-exit_code)).
-  Proposal: print each criterion's `exit_code` in the signal's Acceptance Criteria list, or have
-  `loom plan verify` flag a plan whose negative `rg` criterion text contains the matched phrase.
-- **`loom subagents watch` exits 6 for a worker that already handed back.** It recurred in a second plan. Proposal: treat a
-  recorded `SubagentHandback` as terminal evidence in the hung rule (`commands/subagents/wait/stall.rs`).
 - **Reviewer rounds go unrecorded.** Six more `loom-code-reviewer` runs (design-foundation, help, reading-experience, feature-model) ended with `loom stage review status` showing 0 rounds and N stop events not harvested. Causes seen: the reviewer delivers through `SubagentHandback` even when told not to and the harness indents the report, so the `loom-review` fence is not at column zero; the daemon socket is unreachable from the stage sandbox; and a version 1 plan never records rounds at all. Proposal: let the harvest accept an indented fence, and have `loom stage review status` say when the plan is version 1.
 - **Completion started in the background.** The plan-writer gate conventions advise `run_in_background` for the
   completion command, which the broker cannot read. Proposal: drop the advice and add a `loom plan verify` note

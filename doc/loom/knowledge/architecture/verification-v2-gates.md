@@ -346,3 +346,24 @@ The daemon appends one line per ended gate job to `verification/<stage>/history.
 
 - **Writers.** Both places that observe a job end call it (`orchestrator/core/host_jobs.rs`): `tick_host_jobs` and `settle_host_jobs`, which reaps a check stopped before a merge landing (`settle_held` drops each job once settled, so it is seen once). The retried-apply path (`apply_pending`) records nothing.
 - **Not recorded**, so statistics undercount: jobs interrupted by a daemon restart or cancelled at shutdown (`stop_host_jobs`), jobs cancelled while queued, `retry_runner`/`fail_queued` failures, jobs that ended with no daemon running, the operator's local run, and runs past the spool's 1 MiB cap.
+
+## Disputing and Amending a `reachable` Entry
+
+The stage files `loom stage dispute-criteria <stage-id> --field reachable --criterion-index <n> --reason "<why>"`, `<n>` being the `[reachable n]` label on the gap. An accepted dispute deletes an entry only when the verdict cites a test source file in a registry language (`orchestrator/adjudication/plan_patch.rs::names_a_test`); a cited shell test, or a test file named outside those conventions, is refused. An operator can amend instead, from the main checkout:
+
+```bash
+(cd .worktrees/<stage-id> && loom map --impact <symbol>)    # the callers the graph binds
+loom stage amend <stage-id> --field reachable --op replace --index <n> \
+  --value '{symbol: <symbol>, from: <bound caller>, description: "<what it proves>"}' --reason "<why>"
+loom stage retry <stage-id> --context "<what changed; run the completion again>"
+```
+
+The lookup runs in a subshell so the operator session never changes directory into the stage worktree ([why](../mistakes/parallel-worktree-shared-state.md)). The amended origin is a bare name matched exactly, so a common name passes when any function of that name reaches the symbol. `loom status` prints no amend command for `reachable`.
+
+## Plan-Time Origin Check
+
+`loom plan verify` warns about a `reachable` entry that cannot pass (`verify/goal_backward/reachable_origins.rs`, reported from `plan_check/report.rs`): no node reached from `from` lies in a file the stage or its transitive dependencies may write, and no open edge out of a reached node could bind into one. It is silent when `from` matches nothing in today's graph, for a stage with no `files`, and when a `files` entry normalizes to nothing (`.`). It can warn although the entry passes after the stage when the stage adds a program of its own (`src/bin/<name>.rs`) or a new implementor of a method the origin already calls through a receiver.
+
+## Review Scope Naming an Unchanged File
+
+A scoped review whose `scope` names a path the stage has not changed keeps its round and findings: the path moves to `dropped_scope` (`commands/hook/review_harvest_scope.rs::validate`), and `loom stage review status` prints it. A scope emptied this way stays scoped and covers nothing.

@@ -47,8 +47,8 @@ The paths git names in a refused fast-forward are parsed line by line, so a path
 When one of loom's own completion gates cannot evaluate (its run errors), nothing in loom recovers the stage. This holds in every project loom runs, loom-on-loom plans included.
 
 - **The stage agent cannot fix the gate.** `loom stage complete` runs the installed `loom` binary, so the worktree's copy of `src/verify` has no effect; in a loom-on-loom plan that directory is usually outside the stage's `files` as well.
-- **Most of loom's own gates have no dispute.** `dispute-criteria`, `dispute-findings`, `dispute-contract` and `dispute-integrity` cover plan-authored checks other than `reachable`, review findings, frozen contracts and integrity events, and `dispute-criteria --field impact-tests --test <id>` covers a failing impact-selected test the stage did not cause. A stage's own `reachable` entries ([unpassable-reachable-entries](unpassable-reachable-entries.md)), reachable re-verification and the checks every stage gets have no dispute, and an impact dispute covers a selection that ran and failed, never a gate run that errored before any selection could be judged, so the adjudicator never sees those.
-- **A block is untyped and terminal.** `loom stage block <id> <reason>` takes free text and archives `failure_info` into `issue_history` before clearing it (`stage_service/control_block.rs`). An agent's block is refused only while its latest completion shows a failure a dispute answers: an acceptance criterion, an indexed artifact, wiring or wiring-test gap, the frozen contracts or the impact-selected tests. A gate that errors before any such result, or a gap with no index such as a reachable one, passes the refusal. The daemon auto-retries only `SessionCrash` and `Timeout` (`orchestrator/retry.rs::should_auto_retry`). A gate defect and a missing credential look identical, and both wait for a person. A manual `loom stage retry` re-runs the same deterministic gate and blocks again.
+- **Most of loom's own gates have no dispute.** `dispute-criteria`, `dispute-findings`, `dispute-contract` and `dispute-integrity` cover plan-authored checks, review findings, frozen contracts and integrity events, and `dispute-criteria --field impact-tests --test <id>` covers a failing impact-selected test the stage did not cause. Reachable re-verification and the checks every stage gets have no dispute, and an impact dispute covers a selection that ran and failed, never a gate run that errored before any selection could be judged, so the adjudicator never sees those.
+- **A block is untyped and terminal.** `loom stage block <id> <reason>` takes free text and archives `failure_info` into `issue_history` before clearing it (`stage_service/control_block.rs`). An agent's block is refused only while its latest completion shows a failure a dispute answers: an acceptance criterion, an indexed artifact, wiring or wiring-test gap, the frozen contracts or the impact-selected tests. A gate that errors before any such result passes the refusal. The daemon auto-retries only `SessionCrash` and `Timeout` (`orchestrator/retry.rs::should_auto_retry`). A gate defect and a missing credential look identical, and both wait for a person. A manual `loom stage retry` re-runs the same deterministic gate and blocks again.
 
 See [[mistakes/verification-v2-delivery]], "The Impact Gate Failed a Stage on Its Own Spawn Error".
 
@@ -59,23 +59,9 @@ See [[mistakes/verification-v2-delivery]], "The Impact Gate Failed a Stage on It
 
 Scope spans the daemon (retry policy, block record), the CLI (block and dispute surface), the adjudicator (a gate-waiver verdict kind) and status rendering, so it needs a plan.
 
-## `list_loom_branches` May Return Linked-Worktree Branches With a `+` Prefix
-
-`list_loom_branches` (`loom/src/git/branch/operations.rs`) parses `git branch --list loom/*` and strips only the `*` current-branch marker. Git marks a branch checked out in another linked worktree with `+`, so a stage branch with a live worktree would come back as `+ loom/<id>`. Suspected from git's output format, not tested; the guard's stage-work listing avoids it with `for-each-ref --format=%(refname)` and strips `refs/heads/` itself. Fix direction: list with `for-each-ref` here too.
-
 ## An Archive Failure at Plan Completion Is Visible Only in the Daemon Log
 
-`archive_run_state` returns an error when memory journals exist and cannot be archived, and `mark_plan_done_if_all_merged` (`fs/plan_lifecycle.rs`) propagates it, so the plan stays `IN_PROGRESS`. Under the daemon, `finish_orchestration` (`daemon/server/orchestrator.rs`) only prints `Warning: Failed to mark plan as done` and then writes the completion marker, which the status broadcaster turns into `OrchestrationComplete`. The run therefore reports complete while the plan is not done, and nothing retries it; only the daemon log shows the cause. In the foreground, `run()` ends once the graph is complete and the caller retries completion, which was read from the code, not executed. A status hint on the failed completion would close the gap.
-
 A retry after a successful archive whose DONE rename then failed writes another timestamped archive directory under `.loom/memory/archive/`. The clutter is harmless; an archive-once guard would remove it.
-
-## Retry session identity and startup recovery
-
-Explicit retry clears the previous session pointer on the simple path (`commands/stage/skip_retry.rs:236-243`). A retry with recovery context assigns a new session id (`:216`); `apply_retry_delta` persists the planned identity under the stages lock (`:313-336`). Orphan adoption runs at startup (`orchestrator/core/run.rs:70`). Any residual recovery issue requires a trace distinguishing the context path from the simple retry path.
-
-## Status Dashboard: `started_at` not refreshed on retry, stage appears "stale/orphaned"
-
-The claim that explicit retry retains the dead session start time is incorrect. `loom/src/commands/stage/skip_retry.rs` clears `started_at` and `attempt_started_at` before queuing a retry. `Stage::try_mark_executing` stamps the new start at spawn, and `begin_attempt` starts the attempt clock. Status elapsed time therefore measures from the fresh retry start.
 
 ## A Retry Reset a Completed Stage's Branch, and the Stage Still Read `merged: true`
 
@@ -88,12 +74,3 @@ main" as merged). The root cause was NOT identified in this plan. Until it is, a
 checked with `git merge-base --is-ancestor <stage tip> <target>` before dependants trust it, and the stage tip is
 recoverable from `git fsck --no-reflogs` (see [phantom-merges](../mistakes/phantom-merges.md)). A retry that starts from
 a completed stage should refuse when `commits_ahead_of(branch, base) > 0` and route to NeedsHandoff instead.
-
-## Uncommitted Edits in the Main Checkout Hold a Merge Until an Operator Acts
-
-A stage merge whose files overlap tracked, uncommitted edits in the operator's checkout is refused as `UncommittedOverlap` (`git/merge/checkout_state.rs`, `checkout_apply.rs`): loom never stashes or rewrites tracked work. The daemon's blocked retry (`merge_handler/blocked_retry.rs`) only re-attempts when the checkout fingerprint changes, so the stage stays `merge-blocked` and every dependent stays waiting until a person commits, stashes or moves the edits. Nothing escalates a long hold: in one run an interactive session's uncommitted edits to two files the stage also changed held the merge 8h45m overnight, though the edits sat in different hunks and a stash, merge and pop applied cleanly.
-
-Open options, none implemented:
-
-- **Auto-land non-colliding overlaps:** per overlapping path, three-way merge the working copy against the old and new target blobs (`git merge-file`); when every path merges clean, advance the target and write the merged bytes, keeping the originals in the quarantine used for displaced files (`land_displacing`). Any collision keeps today's block. This changes the checkout-safety contract, so it needs its own design and tests for partial failure and for edits made during the land.
-- **Escalate a long hold:** raise an attention item or notification once a merge has been blocked longer than a configurable threshold, naming the paths and the remedy.

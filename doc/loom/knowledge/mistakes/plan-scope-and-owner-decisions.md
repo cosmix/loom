@@ -171,3 +171,13 @@
 **Prevention:** for a change to how loom starts Claude, or to the environment it passes, check each sign-in mode: a claude.ai login, a stored Console key, `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` in the environment, and `apiKeyHelper`. A mode that worked before must work after. Parity with a path that is already broken for that mode is a defect to fix, never a reason.
 
 **Fix:** give the `claude` process its sign-in variables, and keep them out of the commands the agent runs.
+
+## A Change to Starting Claude Ignored a Sign-In Mode
+
+**What happened:** loom started `claude` with an environment that dropped the API key and token variables, so a user signing in that way could not run sessions, while knowledge said the drop was hygiene.
+
+**Why:** the environment allowlist was designed around a claude.ai login and no other mode was checked.
+
+**Prevention:** check every sign-in mode when changing how loom starts `claude` ([convention](../conventions/config-plan-and-gate-rules.md#check-every-sign-in-mode-when-changing-how-loom-starts-claude)).
+
+**Fix:** sign-in variables reach `claude` only.

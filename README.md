@@ -373,7 +373,7 @@ Everything else is an explicit, inspectable outcome rather than a hang:
 | `NeedsHandoff`          | Context ceiling reached; a handoff was written                                                                                                                                   |
 | `WaitingForInput`       | The agent asked a question (raised automatically by the AskUser hooks)                                                                                                           |
 | `MergeConflict`         | Auto-merge hit a real conflict; a resolution session works on it in the stage's worktree                                                                                         |
-| `MergeBlocked`          | Merge held by an operation in progress in your checkout, the target checked out elsewhere, or overlapping local changes (retried automatically); a quarantine directory left by a merge that could not put files back holds the stage until you move them back and delete it; other failures get a resolver   |
+| `MergeBlocked`          | Merge held by an operation in progress in your checkout, the target checked out elsewhere, or overlapping local changes (retried automatically; after ten minutes the daemon tells you with one line and a desktop notification); a quarantine directory left by a merge that could not put files back holds the stage until you move them back and delete it; other failures get a resolver   |
 | `CompletedWithFailures` | Work finished but acceptance did not pass                                                                                                                                        |
 | `NeedsHumanReview`      | Escalated to a person                                                                                                                                                            |
 | `NeedsAdjudication`     | A dispute is awaiting a verdict, or a verdict changed nothing and the daemon's completion job is running                                                                         |
@@ -592,6 +592,10 @@ Loom is under active development. Signed binaries are published for Linux x86_64
 | `sccache`                  | shared dependency compiles across stage worktrees                   | optional                                                                                |
 | `codex` CLI                | the codex implementer lane and the second review of `loom pressure` | optional                                                                                |
 | `agy` (Antigravity CLI)    | the agy implementer lane, the agy review of `loom pressure`, and the agy backend of `loom ask` | optional; sign loom in once with `loom agy login` |
+
+### Signing in
+
+`loom run`, the planner and `loom knowledge bootstrap` work with every way Claude Code signs in: a claude.ai login, an API key or token in the environment (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`) or a cloud provider. The key reaches `claude` and not the commands an agent runs in the sandbox. Where a login works without the variables, sessions use the login. Restart `loom run` after changing the login or rotating a key.
 
 ### Install script
 
@@ -1254,8 +1258,8 @@ loom:
           rejects: "an implementation that stores the empty name"
       reachable:
         - symbol: "create_user"
-          from: "main"
-          description: "the handler is reachable from main"
+          from: "dispatch"
+          description: "the handler is reachable from the request dispatcher"
 ```
 
 In a `version: 2` plan, `loom plan verify` rejects a plan that does not have exactly one `knowledge-distill` stage, a distill stage that another stage depends on, a stage that is not an ancestor of the distill stage, and, in a plan with two or more standard stages, a `standard` stage that is not an ancestor of an `integration-verify` stage (a plan with exactly one standard stage has no `integration-verify` stage); a version-1 plan gets each of these as a warning. Stage types are resolved as the plan runs them, so an omitted `stage_type` counts by the stage's id and name.
@@ -1337,7 +1341,7 @@ A stage with `bug_fix: true` requires a `regression_test` block naming the test 
 
 ### Disputes, Adjudication, and Amendments
 
-`loom stage dispute-criteria` is how an agent challenges a criterion instead of quietly weakening it; `--field wiring`, `--field wiring-tests`, `--field artifacts` or `--field reachable` makes the index point into those lists instead of `acceptance`; `loom stage complete` labels a failure `[criterion n]`, `[wiring n]`, `[wiring_tests n]`, `[artifact n]` or `[reachable n]`, and `n` is the index to file. The daemon moves the stage to `NeedsAdjudication` and spawns a real session — with the full tool surface, running the disputed criterion itself — to judge it; `loom stage adjudicate` records that session's verdict, and a stage's own worktree session is refused so it can never judge its own dispute.
+`loom stage dispute-criteria` is how an agent challenges a criterion instead of quietly weakening it; `--field wiring`, `--field wiring-tests`, `--field artifacts` or `--field reachable` makes the index point into those lists instead of `acceptance`; `loom stage complete` labels a failure `[criterion n]`, `[wiring n]`, `[wiring_tests n]`, `[artifact n]` or `[reachable n]`, and `n` is the index to file. When the `wiring` or `reachable` entries of several stages fail integration-verify for one cause, one filing names each as `--criterion <stage>:<n>` (repeated) in place of `--criterion-index` and `--owner-stage`. The daemon moves the stage to `NeedsAdjudication` and spawns a real session — with the full tool surface, running the disputed criterion itself — to judge it; `loom stage adjudicate` records that session's verdict, and a stage's own worktree session is refused so it can never judge its own dispute.
 
 A criterion that fails only because of where completion runs (no network, unreadable git metadata, the command timeout, a sandbox denial) is disputed, never blocked: `--criterion-index` repeats, so one filing names every such criterion. After filing, the session runs `loom stage verdict <stage-id> --wait 540` once, in the foreground, with a shell-call timeout longer than the wait. It waits for the filings to reach loom, reports a refused filing with the command to rerun, and prints the verdict (again while it prints `pending`); the session continues with what it prints. A credential, a host install or a decision only a person can make is not a dispute, and loom refuses a block while the latest `loom stage complete` shows a failing criterion; the agent runs `loom stage block <stage-id> "<what is needed and why>"`. A block, the agent's or the operator's, retires the stage's live session, so the agent's later exit is not filed as a crash, and shows the reason in `loom status`.
 
@@ -1423,7 +1427,7 @@ Knowledge writes are protected by the sandbox defaults: agents update knowledge 
 
 ### Bootstrapping a repo not managed by loom
 
-`loom knowledge bootstrap [--structural-only] [--refresh] [--dry-run] [--model M] [--effort E]` builds `doc/loom/knowledge/` from scratch for a repository that has no loom plans — retrieval needs the directory to exist before `sync`/`context` can do anything. It runs a deterministic host phase (scaffold the tree, rebuild the catalog and source graph, partition the repo into directory clusters with content digests) followed by an interactive foreground Claude session that writes knowledge only through `loom knowledge ...` and which is stopped, with no receipt written, when it shows no progress for `pressure.step_timeout_secs` seconds (default 1800), then a host finalization that refreshes the index and writes a receipt. The session needs a host that can confine it; on one that cannot, nothing is started, and `--structural-only` is what runs there. The session reads user and project settings only, so a sign-in set only in `.claude/settings.local.json` does not apply to it.
+`loom knowledge bootstrap [--structural-only] [--refresh] [--dry-run] [--model M] [--effort E]` builds `doc/loom/knowledge/` from scratch for a repository that has no loom plans — retrieval needs the directory to exist before `sync`/`context` can do anything. It runs a deterministic host phase (scaffold the tree, rebuild the catalog and source graph, partition the repo into directory clusters with content digests) followed by an interactive foreground Claude session, run under a loom capsule, that writes knowledge only through `loom knowledge ...` and which is stopped, with no receipt written, when it shows no progress for `pressure.step_timeout_secs` seconds (default 1800), then a host finalization that refreshes the index and writes a receipt. The session needs a host that can confine it; on one that cannot, nothing is started, and `--structural-only` is what runs there. The session reads user and project settings only, so a sign-in set only in `.claude/settings.local.json` does not apply to it.
 
 - `--structural-only` stops after the deterministic phase — no model session is launched.
 - `--refresh` narrows the work to clusters whose digest changed since the last receipt, any removed cluster, and any tier-1 file still at its template content; with nothing changed it prints `knowledge is current` and spawns nothing.

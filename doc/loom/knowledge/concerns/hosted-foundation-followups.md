@@ -26,15 +26,11 @@
 
 ## Behaviour Gaps
 
-- A hosted restart keeps returned queued input and delivers it to nobody
-  (`chat/returned.rs`); the queue needs a person identity, which the rooms work must add.
 - The operator log has no turn started or ended event naming the person and feature, which section 09
   promises (`hosted/oplog.rs`).
 - The Fetch card still offers "Always allow" on a hosted planner, where it always fails
   (`web/src/plan/chat/permission-fetch.tsx`); the hosted Never refusal points at Settings
   (`plan_session/web_fetch.rs::TURNED_OFF`).
-- With no provider, `Target::Standalone` yields `Owner` before the `GrantRoles` refusal
-  (`access/enforce.rs`).
 - A chat grant lists features existing when written (`chat/write_grant.rs`).
 - A kickoff reservation can outlive a session that failed to launch after the guidance step, for up to
   an hour (`chat/dispatch.rs`); unverified.
@@ -45,9 +41,6 @@
   (`membership/store.rs`).
 - Without a pinned public URL every `Host` is accepted, so a DNS-rebinding page can drive an open
   planner on an internal network; the open warning does not mention `--public-url`.
-- `read_plan_overview` (`orchestrator/signals/generate/context.rs`) parses `.loom/work/config.toml` with
-  `parse::<toml::Value>()`, which reads one value, so it returns `None` and stage signals carry no
-  plan overview. Parse a `toml::Table`.
 
 ## Shutdown
 

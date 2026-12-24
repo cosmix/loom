@@ -355,3 +355,12 @@ Package-manager cache paths are not checked here; their own signal note covers t
 Running `loom status` FROM INSIDE a stage's own sandboxed session reports that stage's session as orphaned/dead (`session_alive` false, `render/graph.rs::push_session_annotations`), even though it is the live session asking the question. **Why:** bubblewrap's PID namespace hides the host PID from the sandboxed process, so the liveness check (which compares against a host PID) cannot see its own process as alive. This is a sandbox artifact of the caller inspecting itself from inside its own namespace, not evidence the session actually died — treat a self-reported "orphaned" from inside a stage sandbox as uninformative, never as a signal to intervene.
 
 **Boundary-aware tests:** Unix-socket availability depends on the emitted sandbox policy of the path under test, so tests must report the actual boundary they exercise. A native worker boundary, local TCP listener or tmux server can still require host execution. Use focused transport/route fixtures where the caller sandbox prevents the real boundary, and do not count a skipped boundary test as successful execution.
+
+## Sign-In Variables Reach `claude` Only
+
+Signing in through an API key or token in the environment is supported. `main` takes `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS` out of loom's environment before any thread exists (`process/sign_in.rs::take_from_process`), so no build script, git call or criterion inherits them; each start of `claude` adds them back.
+
+- An unattended session gets them only when no login works without them (`claude/auth.rs::session_sign_in`, probed once per process): a working login is never moved to API billing. A daemon needs a new `loom run` after the login changes or a key is rotated.
+- The key crosses tmux and the wrapper as `LOOM_CLAUDE_API_KEY`, and the capsule sets an `apiKeyHelper` that prints it. An interactive `claude` that finds a new `ANTHROPIC_API_KEY` stops to ask about it.
+- The wrapper takes `LOOM_CLAUDE_API_KEY` plus only the `session_sign_in` names and unsets every other sign-in name, so a shell startup file or `tmux.conf` export cannot override a working login. Such an export still reaches the shell that runs the wrapper.
+- The sandbox denies these variables to the commands an agent runs.
