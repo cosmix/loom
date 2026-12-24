@@ -89,14 +89,37 @@ impl Confinement {
         )
     }
 
-    /// Keep the capsule's files and return the lines `--dry-run` prints.
+    /// Keep the capsule's files and return the lines `--dry-run` prints, after
+    /// warning on stderr when the command takes values from the shell.
     pub(super) fn dry_run(mut self, claude_path: &Path, args: &[String]) -> String {
         self.keep = true;
+        if let Some(warning) = self.exposure_warning() {
+            eprintln!("{warning}");
+        }
         format!(
             "capsule: {}\n{}",
             self.capsule.settings_path,
             self.command_line(claude_path, args)
         )
+    }
+
+    /// One line naming the variables the printed command takes from the shell,
+    /// whose values pasting it exposes; `None` when it takes none.
+    pub(super) fn exposure_warning(&self) -> Option<String> {
+        let names: Vec<_> = self
+            .capsule
+            .env
+            .iter()
+            .map(|(name, _)| name.to_string_lossy())
+            .filter(|name| !may_print(name))
+            .collect();
+        (!names.is_empty()).then(|| {
+            format!(
+                "warning: pasting this command puts the values of {} in the arguments of env, \
+                 which other users of this machine can read until claude starts",
+                names.join(", ")
+            )
+        })
     }
 
     /// The command that starts the same session from a shell: in the checkout,

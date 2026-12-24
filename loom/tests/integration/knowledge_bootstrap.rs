@@ -252,6 +252,9 @@ fn an_unconfinable_claude_is_refused_and_leaves_no_brief() {
                    nothing was started (--structural-only runs without a model)";
     assert!(text.contains(refusal), "{text}");
     assert!(text.contains("required session isolation flags"), "{text}");
+    for flag in ["--settings", "--setting-sources", "--strict-mcp-config"] {
+        assert!(text.contains(flag), "{flag}: {text}");
+    }
     assert!(!sandbox.log_exists());
     assert_eq!(leftover_briefs(repo.path()), 0);
     assert!(receipt_ids(repo.path()).is_none());
