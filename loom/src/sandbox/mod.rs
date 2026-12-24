@@ -26,6 +26,7 @@ pub(crate) use host_sockets::{
 pub(crate) use merge_resolver::{
     release_worktree_write_denies, stage_sandbox, stage_sandbox_for, worktree_write_denies,
 };
+pub(crate) use package_caches::ensure_cargo_cache_dirs;
 pub use package_caches::PACKAGE_MANAGER_CACHE_WRITE_PATHS;
 pub use settings::{apply_default_mode, generate_settings_json};
 pub(crate) use settings::{target_is_worktree, validate_emittable, SettingsTarget};

@@ -139,10 +139,12 @@ credential-bearing parent: `~/.cargo` as a whole is not granted
 (`~/.cargo/credentials.toml` lives there), nor `~/.rustup/toolchains`, `~/.m2`,
 `~/.gradle` or `~/.config`.
 
-**Two limits, same as any `allowWrite` entry:** (1) a directory that does not exist on the
-host at session start is skipped by the sandbox, not created, so a Cargo or rustup cache of
-a machine that never ran them fails until it exists (the stage cache root is `ensure()`d
-before the capsule names it); (2) a relocation by `CARGO_HOME` or `RUSTUP_HOME` is not
+**An `allowWrite` directory has to exist at session start:** the sandbox skips an absent one, and
+the session cannot create it. `LaunchHost::write_capsule` creates `~/.cargo/registry` and
+`~/.cargo/git` first (`ensure_cargo_cache_dirs`) on a host with a `~/.cargo` or with `cargo` on
+PATH; cargo needs no more than those two directories (measured with an empty Cargo home under
+bubblewrap). The stage cache root is `ensure()`d the same way. The rustup entries and a plan's own
+`allow_write` entries are not created. A relocation by `CARGO_HOME` or `RUSTUP_HOME` is not
 covered and needs an explicit plan `allow_write` entry.
 
 **Detection rule:** `EROFS` / `Read-only file system` from Cargo or rustup inside a stage
@@ -272,7 +274,10 @@ absolute path and as a project path, and a `//` entry as absolute only; more den
 Two more facts from the same pass:
 
 - On Linux and WSL2, a `denyWrite` entry for a path that does not exist yet is still enforced: the
-  sandbox mounts a 0-byte read-only placeholder for it while the sandboxed command runs.
+  sandbox mounts a 0-byte read-only placeholder for it while the sandboxed command runs, and the
+  host's empty file can outlive the command. A directory loom denies and later needs is therefore
+  created before the spawn: `session_denies` calls `ensure_denied_dir` (`git/worktree/checks.rs`)
+  for the checkout's `.worktrees` and `.claude`.
 - `--setting-sources` that excludes a settings source drops that source's `sandbox.filesystem`
   entries, `Edit` rules and `Read` denies from the sandbox — not just its `permissions.*` block.
 
@@ -292,7 +297,9 @@ bind mount of `/dev/null`. Observed at `<cwd>/.mcp.json`, at the worktree root a
 a session's commands had run from: `stat` reports a character special file
 (size 0, owner `nobody`, mtime of the device node), and `/proc/self/mountinfo` lists it as a
 `devtmpfs udev` mount. On the host the mount point is an empty regular file that exists while a
-sandboxed command runs and is removed afterwards
+sandboxed command runs and is normally removed afterwards; one left behind at `.worktrees` blocked
+every worktree stage
+([A Denied Absent `.worktrees` Became a File](../mistakes/sandbox-and-settings.md#a-denied-absent-worktrees-became-a-file-and-blocked-every-worktree-stage))
 ([Claude Code Grants a Linked Worktree Its Whole Git Common Directory](#claude-code-grants-a-linked-worktree-its-whole-git-common-directory)).
 
 Consequences for a stage session, which runs git inside its sandbox:

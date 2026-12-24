@@ -21,16 +21,15 @@
 //! there); `~/.m2`, `~/.gradle`, `~/.config` are not on the list at all.
 //! Claude Code's sandbox SKIPS a listed path that does not exist
 //! (`[Sandbox Linux] Skipping non-existent write path`), so an entry for a
-//! manager the user never installed costs nothing.
+//! manager the user never installed costs nothing, and a session cannot create
+//! the directory itself. [`ensure_cargo_cache_dirs`] therefore creates cargo's
+//! before the capsule names them.
 //!
-//! **Two limits:**
-//! 1. A cache directory that does not exist at session start is not bound: a
-//!    manager used for the very first time on the host fails until the
-//!    directory exists.
-//! 2. A cache relocated by an env var (`CARGO_HOME`, `RUSTUP_HOME`) is not
-//!    covered.
-//!
-//! Both are granted through the plan's `sandbox.filesystem.allow_write`.
+//! **Limit:** a cache relocated by an env var (`CARGO_HOME`, `RUSTUP_HOME`) is
+//! not covered; the plan's `sandbox.filesystem.allow_write` grants it.
+
+use anyhow::{Context, Result};
+use std::path::Path;
 
 /// Per-user cargo and rustup cache directories, tilde form, granted to EVERY stage.
 ///
@@ -52,9 +51,52 @@ pub const PACKAGE_MANAGER_CACHE_WRITE_PATHS: [&str; 8] = [
     "~/.rustup/update-hashes",
 ];
 
+/// The entries of [`PACKAGE_MANAGER_CACHE_WRITE_PATHS`] cargo needs before it can
+/// store its first download, relative to the home directory. The lock files are
+/// left out: cargo runs without them when it cannot create them.
+const CARGO_CACHE_DIRS: [&str; 2] = [".cargo/registry", ".cargo/git"];
+
+/// Create cargo's cache directories under `home` for a host that uses cargo: one
+/// with a `~/.cargo`, or with `cargo_installed`. Any other home is left alone.
+pub(crate) fn ensure_cargo_cache_dirs(home: &Path, cargo_installed: bool) -> Result<()> {
+    if !cargo_installed && !home.join(".cargo").is_dir() {
+        return Ok(());
+    }
+    for dir in CARGO_CACHE_DIRS.map(|dir| home.join(dir)) {
+        std::fs::create_dir_all(&dir)
+            .with_context(|| format!("cannot create {}", dir.display()))?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cargo_cache_directories_are_created_where_cargo_is_used() {
+        for (has_cargo_home, installed) in [(true, false), (false, true), (true, true)] {
+            let home = tempfile::TempDir::new().unwrap();
+            if has_cargo_home {
+                std::fs::create_dir(home.path().join(".cargo")).unwrap();
+            }
+
+            ensure_cargo_cache_dirs(home.path(), installed).unwrap();
+            ensure_cargo_cache_dirs(home.path(), installed).unwrap();
+
+            for dir in CARGO_CACHE_DIRS {
+                assert!(home.path().join(dir).is_dir(), "{dir}");
+                assert!(PACKAGE_MANAGER_CACHE_WRITE_PATHS.contains(&format!("~/{dir}").as_str()));
+            }
+        }
+    }
+
+    #[test]
+    fn a_home_without_cargo_gets_no_cargo_directory() {
+        let home = tempfile::TempDir::new().unwrap();
+        ensure_cargo_cache_dirs(home.path(), false).unwrap();
+        assert!(!home.path().join(".cargo").exists());
+    }
 
     #[test]
     fn every_entry_is_a_tilde_path_without_traversal() {

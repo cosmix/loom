@@ -69,6 +69,22 @@ fn a_stage_session_capsule_allows_writing_the_stage_cache_root_and_the_root_exis
     );
 }
 
+#[test]
+fn a_launch_creates_the_cargo_caches_its_capsule_grants() {
+    let mut fixture = fixture();
+    let home = tempfile::TempDir::new().unwrap();
+    std::fs::create_dir(home.path().join(".cargo")).unwrap();
+    fixture.host.home = Some(home.path().to_path_buf());
+
+    let (session, _) = launch(&fixture, SessionType::Stage);
+
+    let granted = allow_write(&fixture, &session);
+    for dir in [".cargo/registry", ".cargo/git"] {
+        assert!(granted.contains(&format!("~/{dir}")), "{granted:?}");
+        assert!(home.path().join(dir).is_dir(), "{dir} was not created");
+    }
+}
+
 /// Wrapper only: under `cfg(test)` the cache root sits in the repository's
 /// `.loom/work`, which is inside the cwd of every non-Stage kind, so the
 /// capsule builder drops the redundant grant for them

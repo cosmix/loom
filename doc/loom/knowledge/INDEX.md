@@ -39,7 +39,7 @@
 | [daemon-owned-commits](architecture/daemon-owned-commits.md) | How a session's disposition is proven trustworthy | 185 |
 | [directory-structure](architecture/directory-structure.md) | Tree | 50 |
 | [docs-root](architecture/docs-root.md) | Docs root: name rule, resolution, delivery, loom docs move | 52 |
-| [execution-containment](architecture/execution-containment.md) |  | 366 |
+| [execution-containment](architecture/execution-containment.md) |  | 373 |
 | [global-statistics](architecture/global-statistics.md) | Statistics view: reader, routes, wire fixture | 67 |
 | [hook-system](architecture/hook-system.md) |  | 395 |
 | [host-git-routing](architecture/host-git-routing.md) | Which git directory each host git call is pinned to | 30 |
@@ -217,7 +217,7 @@
 | [review-integration-verification](mistakes/review-integration-verification.md) | Review integration | 331 |
 | [review-remediation-stage-practice](mistakes/review-remediation-stage-practice.md) | Stage practice: scratch, cwd, fmt, briefs | 160 |
 | [review-tracker](mistakes/review-tracker.md) |  | 363 |
-| [sandbox-and-settings](mistakes/sandbox-and-settings.md) |  | 390 |
+| [sandbox-and-settings](mistakes/sandbox-and-settings.md) |  | 400 |
 | [sandbox-protected-hooks-dir](mistakes/sandbox-protected-hooks-dir.md) | Protected hooks/ dir, inert Write() rules | 113 |
 | [sandbox-state-channels](mistakes/sandbox-state-channels.md) |  | 299 |
 | [sandbox-tooling-and-network](mistakes/sandbox-tooling-and-network.md) |  | 397 |

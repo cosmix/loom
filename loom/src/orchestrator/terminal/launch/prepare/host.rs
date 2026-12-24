@@ -117,6 +117,7 @@ impl LaunchHost {
         ) {
             tracing::warn!(%error, "could not create the agy roots that sessions deny");
         }
+        self.ensure_cargo_caches();
         let contracts = &launch.stage.contracts;
         let contract_files: Vec<String> = contracts.iter().map(|c| c.file.clone()).collect();
         write_session_capsule(&CapsuleRequest {
@@ -141,6 +142,18 @@ impl LaunchHost {
                 harness: &launch.stage.harness,
             },
         })
+    }
+
+    /// Create the cargo caches the capsule grants, for the same reason as
+    /// [`LaunchHost::stage_cache`]; a failure never blocks the session.
+    fn ensure_cargo_caches(&self) {
+        let Some(home) = self.home.as_deref() else {
+            return;
+        };
+        let installed = which::which("cargo").is_ok();
+        if let Err(error) = crate::sandbox::ensure_cargo_cache_dirs(home, installed) {
+            tracing::warn!(%error, "could not create the cargo caches that sessions may write");
+        }
     }
 
     /// The stage's cache root, the one its host jobs use, created before the
