@@ -21,6 +21,8 @@ mod account_switch_contract_tests;
 #[cfg(test)]
 mod agy_contract_tests;
 #[cfg(test)]
+mod expired_login_contract_tests;
+#[cfg(test)]
 mod freshness_contract_tests;
 
 /// `resets_at` values further apart than this belong to different reset

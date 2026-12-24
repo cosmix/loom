@@ -57,9 +57,16 @@ fn resolver_view(stage: &StageSummary) -> Option<String> {
 }
 
 /// A typed block never gets a merge resolver: the daemon retries the merge
-/// every tick and lands it once the block's cause is gone.
-pub(super) fn merge_block_guidance(sentence: &str) -> Guidance {
-    Guidance::automatic(format!(
-        "{sentence}; loom retries the merge automatically once that changes"
-    ))
+/// every tick and lands it once the block's cause is gone; some causes
+/// require the operator to clear them first.
+pub(super) fn merge_block_guidance(sentence: &str, needs_operator: bool) -> Guidance {
+    if needs_operator {
+        Guidance::manual(format!(
+            "{sentence}; clear that cause, and loom then retries the merge on its own"
+        ))
+    } else {
+        Guidance::automatic(format!(
+            "{sentence}; loom retries the merge automatically once that changes"
+        ))
+    }
 }

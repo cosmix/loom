@@ -1,5 +1,4 @@
 use super::*;
-use crate::quota::claude::RateLimited;
 use crate::quota::model::{QuotaWindow, WindowKind};
 use std::cell::Cell;
 #[cfg(unix)]
@@ -233,7 +232,7 @@ fn a_corrupt_state_file_is_treated_as_default_and_overwritten() {
 }
 
 #[test]
-fn stale_state_of_other_keys_is_pruned_but_locks_and_fresh_state_stay() {
+fn stale_state_and_unheld_locks_of_other_keys_are_pruned_but_fresh_state_stays() {
     let dir = tempdir().unwrap();
     let old = dir.path().join("claude-bb.json");
     std::fs::write(&old, "{}").unwrap();
@@ -253,7 +252,7 @@ fn stale_state_of_other_keys_is_pruned_but_locks_and_fresh_state_stay() {
     poll_shared(dir.path(), "aa", 1_000, || Ok(quota(1_000))).unwrap();
 
     assert!(!old.exists());
-    assert!(lock_path.exists());
+    assert!(!lock_path.exists());
     assert!(fresh.exists());
     assert!(dir.path().join("claude-aa.json").exists());
 }
@@ -322,4 +321,80 @@ fn pruning_keeps_the_inode_for_a_lock_opened_before_cleanup() {
     waiting.lock_exclusive().unwrap();
     let newcomer = open_lock(&lock_path).unwrap();
     assert!(FileExt::try_lock_exclusive(&newcomer).is_err());
+}
+
+fn age_past_stale(file: &File) {
+    file.set_modified(SystemTime::now() - STALE_KEY_AGE - Duration::from_secs(60 * 60))
+        .unwrap();
+}
+
+#[test]
+fn an_old_lock_without_state_is_pruned_unless_held() {
+    let dir = tempdir().unwrap();
+    let free = dir.path().join("claude-bb.lock");
+    age_past_stale(&open_lock(&free).unwrap());
+    let held_path = dir.path().join("claude-cc.lock");
+    let held = open_lock(&held_path).unwrap();
+    age_past_stale(&held);
+    held.lock_exclusive().unwrap();
+
+    poll_shared(dir.path(), "aa", 1_000, || Ok(quota(1_000))).unwrap();
+
+    assert!(!free.exists());
+    assert!(held_path.exists());
+}
+
+#[test]
+fn an_old_lock_with_fresh_state_is_kept() {
+    let dir = tempdir().unwrap();
+    let lock_path = dir.path().join("claude-bb.lock");
+    age_past_stale(&open_lock(&lock_path).unwrap());
+    std::fs::write(dir.path().join("claude-bb.json"), "{}").unwrap();
+
+    poll_shared(dir.path(), "aa", 1_000, || Ok(quota(1_000))).unwrap();
+
+    assert!(lock_path.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_poller_waiting_on_a_removed_lock_holds_the_one_now_at_the_path() {
+    let dir = tempdir().unwrap();
+    let lock_path = dir.path().join("claude-aa.lock");
+    let held = open_lock(&lock_path).unwrap();
+    held.lock_exclusive().unwrap();
+
+    let path = dir.path().to_path_buf();
+    let waiter = std::thread::spawn(move || {
+        poll_shared(&path, "aa", 1_000, || {
+            let newcomer = open_lock(&path.join("claude-aa.lock")).unwrap();
+            assert!(
+                FileExt::try_lock_exclusive(&newcomer).is_err(),
+                "the poller holds a lock nobody else can see"
+            );
+            Ok(quota(1_000))
+        })
+    });
+    // Time for the waiter to open the file that is about to be removed.
+    std::thread::sleep(Duration::from_millis(200));
+    std::fs::remove_file(&lock_path).unwrap();
+    FileExt::unlock(&held).unwrap();
+
+    waiter.join().unwrap().unwrap();
+}
+
+#[test]
+fn an_expired_login_keeps_the_interval_and_the_last_reading() {
+    let dir = tempdir().unwrap();
+    poll_shared(dir.path(), "aa", 1_000, || Ok(quota(1_000))).unwrap();
+    let expired = || Err(LoginExpired.into());
+    let first = poll_shared(dir.path(), "aa", 5_000, expired).unwrap();
+    let state = poll_shared(dir.path(), "aa", first.next_poll_at, expired).unwrap();
+
+    let interval = POLL_INTERVAL.as_secs();
+    assert_eq!(state.interval_secs, interval);
+    assert_eq!(state.next_poll_at, first.next_poll_at + interval as i64);
+    assert_eq!(state.consecutive_rate_limits, 0);
+    assert_eq!(display_error(&state), Some(LoginExpired.to_string()));
+    assert_eq!(state.quota.unwrap().observed_at, 1_000);
 }

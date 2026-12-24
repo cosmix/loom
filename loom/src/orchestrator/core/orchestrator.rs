@@ -167,6 +167,7 @@ pub struct Orchestrator {
     /// memoized (a transient lock clears with nothing the fingerprint sees):
     /// such a retry runs at most once a minute.
     pub(super) refused_merge_attempts: HashMap<String, Instant>,
+    pub(super) held_merges: HashMap<String, super::merge_handler::HeldMerge>,
     /// Merged stages whose leftover cleanup is deferred: when the deferral
     /// was first seen, and whether its warning is recorded. In memory only.
     pub(super) deferred_cleanups: HashMap<String, (Instant, bool)>,
@@ -239,6 +240,7 @@ impl Orchestrator {
             queued_since: HashMap::new(),
             blocked_merge_inputs: HashMap::new(),
             refused_merge_attempts: HashMap::new(),
+            held_merges: HashMap::new(),
             deferred_cleanups: HashMap::new(),
             settled_leftovers: HashSet::new(),
             target_hold: None,

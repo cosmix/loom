@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::super::types::EmbeddedContext;
 use crate::fs::memory::format_memory_for_signal;
@@ -67,25 +67,29 @@ pub fn build_embedded_context_with_stage_and_session(
     context
 }
 
-/// Read the plan overview from the plan file referenced in config.toml
+/// Read the plan overview from the plan file referenced in config.toml.
 fn read_plan_overview(work_dir: &Path) -> Option<String> {
-    let config_path = work_dir.join("config.toml");
-    if !config_path.exists() {
-        return None;
-    }
+    let (configured, resolved) = match crate::fs::resolve_source(work_dir) {
+        Ok(Some(pair)) => pair,
+        Ok(None) => return None,
+        Err(error) => {
+            tracing::warn!(
+                "plan overview: cannot resolve plan source from {}: {error:#}",
+                work_dir.join("config.toml").display()
+            );
+            return None;
+        }
+    };
 
-    let config_content = fs::read_to_string(&config_path).ok()?;
-    let config: toml::Value = config_content.parse().ok()?;
+    let plan_content = match fs::read_to_string(&resolved) {
+        Ok(content) => content,
+        Err(error) => {
+            tracing::warn!("plan overview: cannot read {}: {error}", resolved.display());
+            return None;
+        }
+    };
 
-    let source_path = config.get("plan")?.get("source_path")?.as_str()?;
-
-    let plan_path = PathBuf::from(source_path);
-    if !plan_path.exists() {
-        return None;
-    }
-
-    let plan_content = fs::read_to_string(&plan_path).ok()?;
-    extract_plan_overview_from(&plan_content, source_path)
+    extract_plan_overview_from(&plan_content, &configured.display().to_string())
 }
 
 /// Hard cap, in bytes, on the overview text embedded in a signal — unconditional,
@@ -206,5 +210,60 @@ fn finish_overview(overview: &str, plan_label: &str) -> Option<String> {
             MAX_PLAN_OVERVIEW_BYTES,
             plan_label,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    use crate::fs::stage_store::save_stage;
+    use crate::models::stage::Stage;
+
+    fn setup_project_with_plan(plan_content: &str) -> (tempfile::TempDir, PathBuf) {
+        let root = tempfile::tempdir().unwrap();
+        let work_dir = root.path().join(".loom/work");
+        fs::create_dir_all(&work_dir).unwrap();
+        let plan_rel = "doc/plans/PLAN-x.md";
+        let config = format!("[plan]\nsource_path = \"{plan_rel}\"\n");
+        fs::write(work_dir.join("config.toml"), config).unwrap();
+        let plan_path = root.path().join(plan_rel);
+        fs::create_dir_all(plan_path.parent().unwrap()).unwrap();
+        fs::write(plan_path, plan_content).unwrap();
+        (root, work_dir)
+    }
+
+    #[test]
+    fn reads_overview_from_plan_table_in_config() {
+        let (_root, work_dir) = setup_project_with_plan("## Overview\nThis plan does X.\n");
+
+        let overview = read_plan_overview(&work_dir).expect("overview should be returned");
+        assert!(overview.contains("This plan does X."), "{overview}");
+    }
+
+    #[test]
+    fn stage_plan_overview_false_suppresses_overview() {
+        let (_root, work_dir) = setup_project_with_plan("## Overview\nThis plan does X.\n");
+        fs::create_dir_all(work_dir.join("stages")).unwrap();
+        let stage = Stage {
+            id: "s1".to_string(),
+            plan_overview: Some(false),
+            ..Stage::default()
+        };
+        save_stage(&stage, &work_dir).unwrap();
+
+        let context = build_embedded_context_with_stage(&work_dir, None, Some(&stage.id));
+        assert!(context.plan_overview.is_none());
+    }
+
+    #[test]
+    fn unparsable_config_returns_none() {
+        let root = tempfile::tempdir().unwrap();
+        let work_dir = root.path().join(".loom/work");
+        fs::create_dir_all(&work_dir).unwrap();
+        fs::write(work_dir.join("config.toml"), "[plan\nsource_path = \"x\"").unwrap();
+
+        assert!(read_plan_overview(&work_dir).is_none());
     }
 }

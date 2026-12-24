@@ -73,7 +73,7 @@ impl fmt::Display for MergeBlock {
         match self {
             Self::OperatorOperation { marker } => write!(
                 f,
-                "the main checkout has an operation in progress ({marker}); finish or abort it first"
+                "the main checkout has an operation in progress ({marker}); finish or abort your own operation first, and if you did not start it, do not continue it (a rebase todo list can run commands): inspect it, then drop it with that operation's --quit"
             ),
             Self::TargetCheckedOutElsewhere { path } => write!(
                 f,
@@ -358,3 +358,16 @@ pub(crate) fn rev_parse(repo: &Path, rev: &str) -> Result<String> {
 mod messages;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod operator_operation_guidance_tests {
+    use super::MergeBlock;
+
+    #[test]
+    fn warns_against_continuing_an_unknown_operation() {
+        let block = MergeBlock::OperatorOperation {
+            marker: "rebase-merge".into(),
+        };
+        assert!(block.to_string().contains("do not continue it"));
+    }
+}

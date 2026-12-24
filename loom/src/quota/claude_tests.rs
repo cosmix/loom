@@ -156,3 +156,31 @@ fn five_hour_is_ordered_first_even_when_the_input_lists_weekly_first() {
     assert_eq!(quota.windows[0].kind, WindowKind::FiveHour);
     assert_eq!(quota.windows[1].kind, WindowKind::SevenDay);
 }
+
+#[test]
+fn unauthorized_is_login_expired_and_other_statuses_keep_their_types() {
+    assert!(status_error(401, None).unwrap().is::<LoginExpired>());
+    assert_eq!(status_error(403, None).unwrap().to_string(), "HTTP 403");
+    assert_eq!(
+        status_error(429, Some(42))
+            .unwrap()
+            .downcast_ref::<RateLimited>()
+            .unwrap()
+            .retry_after_secs,
+        Some(42)
+    );
+    assert!(status_error(200, None).is_none());
+}
+
+#[test]
+fn expired_account_fails_before_a_request() {
+    let client = build_client().unwrap();
+    let account = Account {
+        token: "invented".into(),
+        plan: None,
+        expires_at: Some(NOW),
+    };
+    assert!(fetch_account(&client, &account, NOW)
+        .unwrap_err()
+        .is::<LoginExpired>());
+}

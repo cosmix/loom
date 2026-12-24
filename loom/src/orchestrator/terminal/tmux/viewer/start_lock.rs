@@ -7,10 +7,11 @@
 //! tag 3.6). So between its bind and its listen a live server refuses connections
 //! exactly as a dead one does, and only this lock tells them apart.
 
+use crate::fs::locking::is_at_path;
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 /// Lock files replaced under one attempt before giving up. Each replacement means
@@ -58,15 +59,6 @@ impl StartLock {
             path.display()
         )))
     }
-}
-
-fn is_at_path(file: &File, path: &Path) -> io::Result<bool> {
-    let held = file.metadata()?;
-    Ok(match fs::symlink_metadata(path) {
-        Ok(current) => current.dev() == held.dev() && current.ino() == held.ino(),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
-        Err(error) => return Err(error),
-    })
 }
 
 /// Unlink, and the file closes after this body, as a tmux server does: a client

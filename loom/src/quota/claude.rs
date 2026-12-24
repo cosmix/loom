@@ -1,5 +1,6 @@
 //! Claude.ai usage polling: HTTP client, request, and response parsing.
 
+use super::credentials::Account;
 use crate::quota::model::{self, ProviderQuota, QuotaWindow, WindowKind};
 use crate::utils::parse_rfc3339_utc;
 use anyhow::{anyhow, Context, Result};
@@ -27,6 +28,41 @@ impl fmt::Display for RateLimited {
 
 impl std::error::Error for RateLimited {}
 
+/// The stored claude.ai access token is past its expiry, or the server
+/// rejected it. Claude Code refreshes it; loom never does.
+#[derive(Debug)]
+pub struct LoginExpired;
+
+impl fmt::Display for LoginExpired {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "login expired, waiting for Claude Code to refresh it")
+    }
+}
+
+impl std::error::Error for LoginExpired {}
+
+fn status_error(status: u16, retry_after_secs: Option<u64>) -> Option<anyhow::Error> {
+    match status {
+        200..=299 => None,
+        401 => Some(LoginExpired.into()),
+        429 => Some(RateLimited { retry_after_secs }.into()),
+        _ => Some(anyhow!("HTTP {status}")),
+    }
+}
+
+pub fn fetch_account(
+    client: &reqwest::blocking::Client,
+    account: &Account,
+    now: i64,
+) -> Result<ProviderQuota> {
+    if account.is_expired(now) {
+        return Err(LoginExpired.into());
+    }
+    let mut quota = fetch(client, &account.token, now)?;
+    quota.plan = account.plan.clone();
+    Ok(quota)
+}
+
 /// Build the HTTP client used to poll the usage endpoint.
 ///
 /// Mirrors `commands::self_update::client::create_http_client`'s security
@@ -52,16 +88,13 @@ pub fn fetch(client: &reqwest::blocking::Client, token: &str, now: i64) -> Resul
         .send()
         .context("failed to reach the claude usage endpoint")?;
 
-    if response.status().as_u16() == 429 {
-        let retry_after_secs = response
-            .headers()
-            .get(reqwest::header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.parse::<u64>().ok());
-        return Err(anyhow::Error::new(RateLimited { retry_after_secs }));
-    }
-    if !response.status().is_success() {
-        return Err(anyhow!("HTTP {}", response.status().as_u16()));
+    let retry_after_secs = response
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok());
+    if let Some(error) = status_error(response.status().as_u16(), retry_after_secs) {
+        return Err(error);
     }
 
     let mut body = String::new();

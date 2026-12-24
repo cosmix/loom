@@ -351,3 +351,42 @@ fn an_unavailable_lane_clears_the_cache_without_reading() {
 
     assert!(!cache::provider_path(dir.path(), "agy").exists());
 }
+
+#[test]
+fn new_token_makes_an_unhealthy_state_due() {
+    let now = Instant::now();
+    let mut state = ProviderState::new();
+    state.last_error = Some("login expired".into());
+    state.token_key = Some("old-key".into());
+    state.next_due = now + POLL_INTERVAL;
+    let mut recheck_at = now;
+    recheck_token(&mut state, now, &mut recheck_at, || Some("new-key".into()));
+    assert_eq!(state.next_due, now);
+    assert_eq!(recheck_at, now + TOKEN_RECHECK);
+}
+
+#[test]
+fn healthy_state_does_not_read_credentials() {
+    let now = Instant::now();
+    let mut state = ProviderState::new();
+    let mut recheck_at = now;
+    recheck_token(&mut state, now, &mut recheck_at, || {
+        panic!("unexpected lookup")
+    });
+    assert_eq!(recheck_at, now);
+}
+
+#[test]
+fn recheck_is_throttled_and_an_unchanged_token_keeps_the_schedule() {
+    let now = Instant::now();
+    let mut state = ProviderState::new();
+    state.interval = MAX_BACKOFF;
+    state.token_key = Some("same-key".into());
+    state.next_due = now + MAX_BACKOFF;
+    let mut recheck_at = now;
+    recheck_token(&mut state, now, &mut recheck_at, || Some("same-key".into()));
+    assert_eq!(state.next_due, now + MAX_BACKOFF);
+    recheck_token(&mut state, now, &mut recheck_at, || {
+        panic!("lookup was not throttled")
+    });
+}

@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::{Stage, StageStatus};
+use crate::git::target_guard::{target_key, Hold};
 use crate::git::MergeBlock;
 use crate::models::failure::{FailureInfo, FailureType};
 
@@ -49,6 +50,33 @@ fn is_zero(count: &u32) -> bool {
 }
 
 impl MergeBlock {
+    /// Whether clearing this block requires operator action.
+    pub fn needs_operator(&self) -> bool {
+        match self {
+            Self::TargetMoved => false,
+            Self::OperatorOperation { .. }
+            | Self::TargetCheckedOutElsewhere { .. }
+            | Self::UncommittedOverlap { .. }
+            | Self::FastForwardRefused { .. }
+            | Self::CheckoutRestoreIncomplete { .. }
+            | Self::TargetHeld { .. } => true,
+        }
+    }
+
+    /// This block as it reads while `hold` keeps `target` held. No retry runs
+    /// then, so a moved target no longer clears itself and reads as
+    /// [`Self::TargetHeld`]; every other block is unchanged.
+    pub fn under_hold(self, target: &str, hold: Option<&Hold>) -> Self {
+        match (self, hold) {
+            (Self::TargetMoved, Some(hold)) => Self::TargetHeld {
+                target: target_key(target).to_string(),
+                accepted: hold.accepted.clone(),
+                observed: hold.observed.clone(),
+            },
+            (block, _) => block,
+        }
+    }
+
     /// Whether this block names a merge quarantine directory that still
     /// exists, holding operator files a merge moved aside; an unreadable path
     /// counts as present. No merge of the stage may run while it does, from
@@ -244,3 +272,58 @@ impl Stage {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod operator_classification_tests {
+    use super::*;
+
+    #[test]
+    fn every_merge_block_is_classified() {
+        let blocks = [
+            (MergeBlock::TargetMoved, false),
+            (
+                MergeBlock::OperatorOperation {
+                    marker: "rebase-merge".into(),
+                },
+                true,
+            ),
+            (
+                MergeBlock::TargetCheckedOutElsewhere {
+                    path: "other".into(),
+                },
+                true,
+            ),
+            (
+                MergeBlock::UncommittedOverlap {
+                    paths: vec!["a.rs".into()],
+                },
+                true,
+            ),
+            (
+                MergeBlock::FastForwardRefused {
+                    detail: "refused".into(),
+                },
+                true,
+            ),
+            (
+                MergeBlock::CheckoutRestoreIncomplete {
+                    quarantine: "quarantine".into(),
+                    failures: vec![],
+                    detail: None,
+                },
+                true,
+            ),
+            (
+                MergeBlock::TargetHeld {
+                    target: "main".into(),
+                    accepted: "a".into(),
+                    observed: "b".into(),
+                },
+                true,
+            ),
+        ];
+        for (block, expected) in blocks {
+            assert_eq!(block.needs_operator(), expected, "{block:?}");
+        }
+    }
+}

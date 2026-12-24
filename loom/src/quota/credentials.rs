@@ -32,18 +32,27 @@ pub fn keychain_argv() -> (&'static str, [&'static str; 4]) {
     )
 }
 
+pub struct Account {
+    pub token: String,
+    pub plan: Option<String>,
+    pub expires_at: Option<i64>,
+}
+
+impl Account {
+    pub fn is_expired(&self, now: i64) -> bool {
+        self.expires_at.is_some_and(|expiry| expiry <= now)
+    }
+}
+
 /// Resolve a claude.ai OAuth access token and plan from the same credential source.
 ///
 /// On macOS, tries the Keychain first, then falls back (on every OS) to
 /// `~/.claude/.credentials.json`. Returns a generic error if no usable token is found.
-pub fn account(home: &Path) -> Result<(String, Option<String>)> {
+pub fn account(home: &Path) -> Result<Account> {
     resolve_account(home, keychain_raw)
 }
 
-fn resolve_account(
-    home: &Path,
-    keychain: impl FnOnce() -> Option<String>,
-) -> Result<(String, Option<String>)> {
+fn resolve_account(home: &Path, keychain: impl FnOnce() -> Option<String>) -> Result<Account> {
     let raw = if cfg!(target_os = "macos") {
         keychain()
             .filter(|raw| extract_access_token(raw).is_some())
@@ -53,7 +62,21 @@ fn resolve_account(
     }
     .ok_or_else(|| anyhow!("no claude.ai login"))?;
     let token = extract_access_token(&raw).ok_or_else(|| anyhow!("no claude.ai login"))?;
-    Ok((token, extract_plan(&raw)))
+    let expires_at = serde_json::from_str::<serde_json::Value>(&raw)
+        .ok()
+        .and_then(|value| {
+            let expiry = value.get("claudeAiOauth")?.get("expiresAt")?;
+            expiry.as_i64().or_else(|| {
+                let number = expiry.as_f64()?;
+                (number >= i64::MIN as f64 && number < -(i64::MIN as f64)).then_some(number as i64)
+            })
+        })
+        .map(super::model::normalize_epoch);
+    Ok(Account {
+        token,
+        plan: extract_plan(&raw),
+        expires_at,
+    })
 }
 
 /// The subscription's current offering name. Credentials still record the

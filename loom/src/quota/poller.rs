@@ -11,7 +11,8 @@
 //! fetches, the others adopt its result into their project cache and wake on
 //! the account's schedule. A 429 is shown as `rate limited` only after
 //! `RATE_LIMIT_CONFIRMATIONS` in a row; until then the last good reading stays
-//! in the cache with no error.
+//! in the cache with no error. While the Claude state is unhealthy, the token
+//! is rechecked every `TOKEN_RECHECK`, and a changed one is polled at once.
 
 use super::agy;
 use super::claude;
@@ -29,6 +30,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 pub(crate) const POLL_INTERVAL: Duration = Duration::from_secs(180);
+const TOKEN_RECHECK: Duration = Duration::from_secs(30);
 const MAX_BACKOFF: Duration = Duration::from_secs(900);
 const RATE_LIMIT_MIN_BACKOFF: Duration = Duration::from_secs(300);
 const CODEX_DEADLINE: Duration = Duration::from_secs(15);
@@ -66,6 +68,7 @@ pub(super) struct ProviderState {
     next_due: Instant,
     interval: Duration,
     last_error: Option<String>,
+    token_key: Option<String>,
 }
 
 impl ProviderState {
@@ -74,6 +77,7 @@ impl ProviderState {
             next_due: Instant::now(),
             interval: POLL_INTERVAL,
             last_error: None,
+            token_key: None,
         }
     }
 }
@@ -89,9 +93,16 @@ fn run_quota_poller(work_root: &Path, shutdown: &Arc<AtomicBool>) {
     let mut claude_state = ProviderState::new();
     let mut codex_state = ProviderState::new();
     let mut agy_state = ProviderState::new();
+    let mut recheck_at = Instant::now();
 
     while !shutdown.load(Ordering::SeqCst) {
         let now = Instant::now();
+        recheck_token(&mut claude_state, now, &mut recheck_at, || {
+            let home = dirs::home_dir()?;
+            credentials::account(&home)
+                .ok()
+                .map(|account| shared::token_key(&account.token))
+        });
         if now >= claude_state.next_due {
             poll_claude(work_root, &mut claude_state);
         }
@@ -104,6 +115,23 @@ fn run_quota_poller(work_root: &Path, shutdown: &Arc<AtomicBool>) {
             poll_agy(work_root, &mut agy_state, shutdown);
         }
         thread::sleep(SLEEP_SLICE);
+    }
+}
+
+fn recheck_token(
+    state: &mut ProviderState,
+    now: Instant,
+    recheck_at: &mut Instant,
+    current: impl FnOnce() -> Option<String>,
+) {
+    if (state.last_error.is_none() && state.interval <= POLL_INTERVAL) || now < *recheck_at {
+        return;
+    }
+    *recheck_at = now + TOKEN_RECHECK;
+    if let Some(key) = current() {
+        if state.token_key.as_ref() != Some(&key) {
+            state.next_due = now;
+        }
     }
 }
 
@@ -156,11 +184,13 @@ fn poll_claude(work_root: &Path, state: &mut ProviderState) {
     };
     // No claude.ai login is a common, expected state (e.g. codex-only use) -
     // skip silently rather than treat it as a poll failure worth logging.
-    let Ok((token, plan)) = credentials::account(&home) else {
+    let Ok(account) = credentials::account(&home) else {
         let _ = cache::clear_provider(work_root, "claude");
         state.next_due = Instant::now() + state.interval;
         return;
     };
+    let key = shared::token_key(&account.token);
+    state.token_key = Some(key.clone());
     let client = match claude::build_client() {
         Ok(client) => client,
         Err(e) => {
@@ -176,11 +206,8 @@ fn poll_claude(work_root: &Path, state: &mut ProviderState) {
 
     let now = epoch_now();
     let dir = shared::shared_dir(&home);
-    let key = shared::token_key(&token);
     match shared::poll_shared(&dir, &key, now, || {
-        let mut quota = claude::fetch(&client, &token, epoch_now())?;
-        quota.plan = plan;
-        Ok(quota)
+        claude::fetch_account(&client, &account, epoch_now())
     }) {
         Ok(account) => project_account(work_root, state, &account, now),
         Err(e) => {
