@@ -67,12 +67,13 @@ impl Manifest {
     }
 }
 
-/// `relative` read from `directory`; `None` when it leaves the repository.
+/// `relative` read from `directory`; `None` when it leaves the repository, as
+/// an absolute path does.
 fn normalized(directory: &str, relative: &str) -> Option<String> {
-    let normal = normalize_lexically(Path::new(&join(directory, relative)))?;
-    if normal.has_root() {
+    if Path::new(relative).has_root() {
         return None;
     }
+    let normal = normalize_lexically(Path::new(&join(directory, relative)))?;
     normal.to_str().map(str::to_string)
 }
 
@@ -139,6 +140,13 @@ impl Packages {
             })
             .collect();
         named.first().copied().filter(|_| named.len() == 1)
+    }
+
+    /// The library file of the nearest manifest above `from`, when it is indexed.
+    pub(super) fn own_library(&self, from: &str, indexed: &BTreeSet<String>) -> Option<&str> {
+        let (_, manifest) = self.ancestors(directory_of(from)).next()?;
+        let own = manifest.library.as_ref()?;
+        indexed.contains(&own.file).then_some(own.file.as_str())
     }
 
     /// The directory and package `dependency` of the manifest in `directory`

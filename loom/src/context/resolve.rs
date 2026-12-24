@@ -294,3 +294,7 @@ mod own_package_contract_tests;
 #[cfg(test)]
 #[path = "resolve/tests_crate_exports.rs"]
 mod tests_crate_exports;
+
+#[cfg(test)]
+#[path = "resolve/tests_glob_locals.rs"]
+mod tests_glob_locals;

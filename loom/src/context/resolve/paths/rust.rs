@@ -17,6 +17,11 @@
 //! dependencies (see [`super::packages`]). It is then read from that library's
 //! directory, and names the library file when nothing below it matches.
 //!
+//! Such a proven crate name, not declared as a module by the citing file, is
+//! hidden only by a child of the citing module: a module file that is in scope
+//! elsewhere is written `crate::x`. In a `lib.rs`, `main.rs` or `mod.rs`, whose
+//! siblings may belong to another root, only a declaration hides it.
+//!
 //! Anchoring is what separates two files of the same name: `crate::codex` is
 //! `<crate root>/codex.rs` and never the `codex.rs` sitting four directories
 //! deeper. A relative anchor is weaker than a rooted one and is used as such:
@@ -49,7 +54,7 @@ pub(super) fn module_files(paths: &PathIndex, spec: &str, from: &str) -> Vec<Str
     let written = written_path(spec);
     let (root, rest) = written.split_once("::").unwrap_or((written, ""));
     if !ANCHORS.contains(&root) {
-        let local = unanchored(paths, &to_path(written), from);
+        let local = local_files(paths, written, from);
         if local.is_empty() {
             return in_library(paths, written, from);
         }
@@ -109,6 +114,20 @@ fn unanchored(paths: &PathIndex, relative: &str, from: &str) -> Vec<String> {
     matched
 }
 
+/// The local files that answer `written`, a path with no anchor. A proven crate
+/// name is hidden by a child of the citing module, and in a module root file,
+/// where [`library_of`] has already looked for a declaration, by nothing.
+fn local_files(paths: &PathIndex, written: &str, from: &str) -> Vec<String> {
+    let relative = to_path(written);
+    if library_of(paths, written, from).is_none() {
+        return unanchored(paths, &relative, from);
+    }
+    if MODULE_ROOT_FILES.contains(&last_segment(from)) || written.starts_with("::") {
+        return Vec::new();
+    }
+    under(paths, &module_dir(from), &relative)
+}
+
 /// Candidates for a path starting with a crate name: the rest of the path below
 /// that library's directory, else the library file itself.
 fn in_library(paths: &PathIndex, written: &str, from: &str) -> Vec<String> {
@@ -150,6 +169,11 @@ impl PathIndex {
         library_of(self, name, from).map(|(library, _)| library)
     }
 
+    /// The indexed library file of the package `from` belongs to.
+    pub(in crate::context::resolve) fn own_library(&self, from: &str) -> Option<&str> {
+        self.packages.own_library(from, &self.files)
+    }
+
     /// The first of `candidates` that is a Rust file of the graph.
     pub(in crate::context::resolve) fn first_rust_file(
         &self,
@@ -158,8 +182,8 @@ impl PathIndex {
         self.first_exact(FAMILY, candidates).pop()
     }
 
-    /// The library file and the rest of the path, for a Rust path that no local
-    /// module answers and that starts with a crate name.
+    /// The library file and the rest of the path, for a Rust path that starts
+    /// with a crate name no local file hides, as [`local_files`] says.
     pub(in crate::context::resolve) fn through_library<'b>(
         &self,
         spec: &'b str,
@@ -169,7 +193,7 @@ impl PathIndex {
         let root = written.split("::").next().unwrap_or(written);
         if family_of(from) != Some(FAMILY)
             || ANCHORS.contains(&root)
-            || !unanchored(self, &to_path(written), from).is_empty()
+            || !local_files(self, written, from).is_empty()
         {
             return None;
         }
@@ -180,7 +204,10 @@ impl PathIndex {
 /// The crate-root directory `file` belongs to: the deepest one holding it.
 /// `None` for a file outside every crate root — an integration test, bench,
 /// example or build script, or any file of a graph with no crate root.
-pub(super) fn own_crate_root<'a>(paths: &'a PathIndex, file: &str) -> Option<&'a str> {
+pub(in crate::context::resolve) fn own_crate_root<'a>(
+    paths: &'a PathIndex,
+    file: &str,
+) -> Option<&'a str> {
     paths
         .crate_roots
         .iter()
@@ -191,7 +218,7 @@ pub(super) fn own_crate_root<'a>(paths: &'a PathIndex, file: &str) -> Option<&'a
 
 /// Whether `file` lies in `dir` or below it, compared on path components. The
 /// empty directory is the repository root and holds every file.
-fn is_within(file: &str, dir: &str) -> bool {
+pub(in crate::context::resolve) fn is_within(file: &str, dir: &str) -> bool {
     dir.is_empty()
         || file
             .strip_prefix(dir)

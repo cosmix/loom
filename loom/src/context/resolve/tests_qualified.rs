@@ -338,3 +338,26 @@ fn a_module_qualified_call_resolves_inside_the_file_it_names() {
     );
     assert_eq!(stats.retargeted, 1);
 }
+
+#[test]
+fn a_leading_double_colon_never_names_a_local_module() {
+    let caller = func_id("src/app.rs", "invoke");
+    let mut graph = graph_of(vec![
+        (
+            "src/app.rs",
+            source_file(
+                "src/app.rs",
+                &["invoke"],
+                seeking(&caller, SourceEdgeKind::Calls, "::ghost::load"),
+            ),
+        ),
+        (
+            "src/defs.rs",
+            nested_file("src/defs.rs", &[&["ghost", "load"]], vec![]),
+        ),
+    ]);
+
+    resolve_graph(&mut graph);
+
+    assert_eq!(graph.files["src/app.rs"].edges[0].to, UNRESOLVED_TARGET);
+}
