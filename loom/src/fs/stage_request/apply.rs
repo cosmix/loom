@@ -87,22 +87,7 @@ fn dispatch_request(
         StageRequest::Block { reason } => {
             handle_agent_block_for_session(work_dir, stage_id, reason, Some(session_id))?
         }
-        StageRequest::Dispute {
-            field,
-            criterion_indices,
-            owner_stage,
-            reason,
-            evidence_commit,
-            failure_output,
-        } => handle_dispute_criteria_for_session(
-            work_dir,
-            stage_id,
-            CriterionTarget::new(*field, criterion_indices.clone(), owner_stage.clone()),
-            reason.clone(),
-            evidence_commit.clone(),
-            failure_output.clone(),
-            (Some(request_id), Some(session_id)),
-        )?,
+        StageRequest::Dispute { .. } => dispatch_criteria(work_dir, stage_id, request, ids)?,
         StageRequest::FreezeContracts {
             head,
             tree_digest,
@@ -121,6 +106,41 @@ fn dispatch_request(
             (Some(request_id), Some(session_id)),
         )?,
     })
+}
+
+/// File the criterion dispute `request` spooled.
+fn dispatch_criteria(
+    work_dir: &Path,
+    stage_id: &str,
+    request: &StageRequest,
+    (session_id, request_id): (&str, &str),
+) -> Result<Response> {
+    let StageRequest::Dispute {
+        field,
+        criterion_indices,
+        owner_stage,
+        more_owners,
+        reason,
+        evidence_commit,
+        failure_output,
+    } = request
+    else {
+        anyhow::bail!("not a criterion dispute request");
+    };
+    handle_dispute_criteria_for_session(
+        work_dir,
+        stage_id,
+        CriterionTarget {
+            field: *field,
+            criterion_indices: criterion_indices.clone(),
+            owner_stage: owner_stage.clone(),
+            more_owners: more_owners.clone(),
+        },
+        reason.clone(),
+        evidence_commit.clone(),
+        failure_output.clone(),
+        (Some(request_id), Some(session_id)),
+    )
 }
 
 fn dispatch_freeze(

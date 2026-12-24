@@ -39,9 +39,10 @@ fn a_list_entry_still_needs_its_index() {
                 field: CriterionField::Wiring,
                 ref criterion_indices,
                 owner_stage: None,
+                ref more_owners,
             },
             ..
-        } if criterion_indices == &[2]
+        } if criterion_indices == &[2] && more_owners.is_empty()
     ));
     let missing = parsed(&["--field", "wiring"]).err().unwrap();
     assert!(missing.to_string().contains("needs --criterion-index"));
@@ -88,9 +89,10 @@ fn reachable_list_takes_indexes_and_an_owner_stage() {
                 field: CriterionField::Reachable,
                 ref criterion_indices,
                 owner_stage: None,
+                ref more_owners,
             },
             ..
-        } if criterion_indices == &[1]
+        } if criterion_indices == &[1] && more_owners.is_empty()
     ));
 
     let owned = parsed(&[
@@ -182,4 +184,60 @@ fn dispute_contract_without_a_contract_or_a_replacement_is_refused() {
     assert!(
         Cli::try_parse_from(["loom", "stage", "dispute-contract", "s1", "--reason", "r"]).is_err()
     );
+}
+
+#[test]
+fn criteria_group_owners_and_match_the_single_owner_form() {
+    let entry = |args: &[&str]| match parsed(args).unwrap() {
+        CriteriaDispute::Entry { target, .. } => target,
+        _ => panic!("expected criterion"),
+    };
+    let multi = entry(&[
+        "--field",
+        "wiring",
+        "--criterion",
+        "up:1",
+        "--criterion",
+        "b:0",
+        "--criterion",
+        "up:0",
+    ]);
+    assert_eq!(multi.owner_stage.as_deref(), Some("up"));
+    assert_eq!(multi.criterion_indices, vec![0, 1]);
+    assert_eq!(
+        multi.more_owners,
+        vec![OwnerEntries {
+            stage: "b".into(),
+            criterion_indices: vec![0]
+        }]
+    );
+    assert_eq!(
+        entry(&["--field", "wiring", "--criterion", "up:1"]),
+        entry(&[
+            "--field",
+            "wiring",
+            "--owner-stage",
+            "up",
+            "--criterion-index",
+            "1"
+        ])
+    );
+}
+
+#[test]
+fn criteria_reject_invalid_combinations_and_ids() {
+    for args in [
+        &["--field", "acceptance", "--criterion", "up:0"][..],
+        &[
+            "--field",
+            "wiring",
+            "--criterion",
+            "up:0",
+            "--criterion-index",
+            "0",
+        ][..],
+        &["--field", "wiring", "--criterion", "../up:0"][..],
+    ] {
+        assert!(parsed(args).is_err());
+    }
 }

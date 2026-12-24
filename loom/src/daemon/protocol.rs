@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::models::dispute::{CriterionField, DisputeKind};
+use crate::models::dispute::{CriterionField, DisputeKind, OwnerEntries};
 use crate::models::stage::StageStatus;
 use crate::plan::schema::ContractChoices;
 use crate::verify::review::fingerprint::ChangeFingerprint;
@@ -149,6 +149,8 @@ pub enum Request {
         /// integration-verify stage's aggregated wiring re-verification.
         #[serde(default)]
         owner_stage: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        more_owners: Vec<OwnerEntries>,
         reason: String,
         evidence_commit: Option<String>,
         failure_output: Option<String>, // pre-truncated to 4KB by the CLI

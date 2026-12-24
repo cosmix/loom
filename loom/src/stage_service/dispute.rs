@@ -35,6 +35,7 @@ use chrono::Utc;
 use std::os::fd::AsRawFd;
 use std::path::Path;
 
+use super::dispute_owners::{owner_refusal, prepare};
 use super::dispute_store::{file_under_stage_lock, lock_stage_disputes};
 use super::Response;
 use crate::fs::safe_fs::{safe_open_dirfd, safe_remove_in_workdir};
@@ -47,7 +48,7 @@ use crate::models::dispute::{
 use crate::models::stage::dispute_budgets::{
     criterion_exhaustion, stage_budget_messages, Exhaustion, MAX_DISPUTES_PER_KIND,
 };
-use crate::models::stage::{Stage, StageStatus, StageType};
+use crate::models::stage::{Stage, StageStatus};
 
 pub fn handle_dispute_criteria(
     work_dir: &Path,
@@ -118,7 +119,7 @@ pub(crate) fn handle_dispute_criteria_for_session(
         if let Some(existing) = super::receipts::existing(s, request_id)? {
             return Ok(existing);
         }
-        if let Some(refused) = refusal(s, &target, owner_len.as_ref(), &reason) {
+        if let Some(refused) = refusal(s, &target, &owner_len, &reason) {
             return Ok(refused);
         }
         #[cfg(test)]
@@ -135,26 +136,6 @@ pub(crate) fn handle_dispute_criteria_for_session(
         super::dispute_race_tests::after_publication();
         Ok(Response::DisputeCreated { id })
     })
-}
-
-/// `target` with its indices sorted and distinct (the wire carries any list),
-/// and the length of the owner's list when it names one.
-///
-/// The owner is read BEFORE the stage lock: `update_stage` holds the stage
-/// store lock, and loading another stage inside it would wait on that lock.
-/// The owner is a completed stage, so its lists cannot move under the filing.
-fn prepare(
-    work_dir: &Path,
-    stage_id: &str,
-    mut target: CriterionTarget,
-) -> (CriterionTarget, Option<Result<usize, String>>) {
-    target.criterion_indices.sort_unstable();
-    target.criterion_indices.dedup();
-    let owner_len = target
-        .owner_stage
-        .as_deref()
-        .map(|owner| owner_list_len(work_dir, stage_id, target.field, owner));
-    (target, owner_len)
 }
 
 /// The refusal for a malformed `stage_id`, checked BEFORE any FS touch. The
@@ -175,38 +156,11 @@ fn invalid_stage_id(stage_id: &str) -> Option<Response> {
 fn refusal(
     stage: &mut Stage,
     target: &CriterionTarget,
-    owner_len: Option<&Result<usize, String>>,
+    owner_len: &[Result<usize, String>],
     reason: &str,
 ) -> Option<Response> {
-    let field = target.field;
-    if target.criterion_indices.is_empty() {
-        return Some(error(format!(
-            "--field {} needs --criterion-index",
-            field.as_str()
-        )));
-    }
-    let len = match owner_len {
-        None => field.entries_in(stage),
-        Some(_) if stage.stage_type != StageType::IntegrationVerify => {
-            return Some(error(format!(
-                "stage '{}' is not an integration-verify stage; only one re-verifies another \
-                 stage's wiring and reachable entries, so only one disputes them with \
-                 --owner-stage",
-                stage.id
-            )));
-        }
-        Some(Ok(len)) => *len,
-        Some(Err(message)) => return Some(error(message.clone())),
-    };
-    let owner = target
-        .owner_stage
-        .as_ref()
-        .map_or_else(|| "stage".to_string(), |owner| format!("stage '{owner}'"));
-    if let Some(index) = target.criterion_indices.iter().find(|&&index| index >= len) {
-        return Some(error(format!(
-            "criterion index {index} out of range for --field {} ({owner} has {len} entries)",
-            field.as_str()
-        )));
+    if let Some(message) = owner_refusal(stage, target, owner_len) {
+        return Some(error(message));
     }
     if let Some(limit) = criterion_exhaustion(stage) {
         return Some(exhausted_refusal(stage, limit));
@@ -216,52 +170,6 @@ fn refusal(
 
 fn error(message: String) -> Response {
     Response::Error { message }
-}
-
-/// The length of `owner`'s `field` list, which the filing stage may dispute
-/// only as the integration-verify stage whose aggregated re-verification runs
-/// it (checked by [`refusal`]): `owner` is another stage of the plan, already
-/// `Completed` and merged, and the field is `wiring` or `reachable`. `Err` is
-/// the refusal message.
-fn owner_list_len(
-    work_dir: &Path,
-    filing_stage: &str,
-    field: CriterionField,
-    owner: &str,
-) -> Result<usize, String> {
-    if !matches!(field, CriterionField::Wiring | CriterionField::Reachable) {
-        return Err(
-            "--owner-stage names another stage's list; use it with --field wiring \
-             or --field reachable"
-                .into(),
-        );
-    }
-    if let Err(invalid) = crate::validation::validate_id(owner) {
-        return Err(format!("invalid --owner-stage: {invalid}"));
-    }
-    if owner == filing_stage {
-        return Err("--owner-stage names the filing stage; dispute its own list without it".into());
-    }
-    let owner_stage = crate::fs::stage_store::load_stage(owner, work_dir)
-        .map_err(|error| format!("--owner-stage '{owner}': {error:#}"))?;
-    if owner_stage.status != StageStatus::Completed {
-        return Err(format!(
-            "stage '{owner}' is {}, not completed; aggregated re-verification runs only \
-             completed stages' wiring and reachable entries",
-            owner_stage.status
-        ));
-    }
-    // An accepted verdict amends the owner's list, and amending a stage that
-    // has not landed clears its `completed_commit`, which the merge needs. An
-    // unmerged owner's code is not in the merged tree either, so its gap is
-    // the merge's to close, never a wrong check.
-    if !(owner_stage.merged || owner_stage.merge_assumed) {
-        return Err(format!(
-            "stage '{owner}' is completed but not merged; its entries are disputed only once \
-             its work is in the merged tree"
-        ));
-    }
-    Ok(field.entries_in(&owner_stage))
 }
 
 /// The refusal when `stage` cannot move to `NeedsAdjudication`. The transition

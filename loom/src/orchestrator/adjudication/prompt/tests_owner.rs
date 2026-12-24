@@ -52,6 +52,7 @@ fn owner_request() -> DisputeRequest {
             field: CriterionField::Wiring,
             criterion_indices: vec![1],
             owner_stage: Some("up".to_string()),
+            more_owners: Vec::new(),
         }),
         reason: "the integration fix replaced the export".to_string(),
         evidence_commit: None,
@@ -153,6 +154,120 @@ fn an_owner_wiring_dispute_quotes_the_owners_list_and_plan_block() {
         evidence.contains("up-plan-marker"),
         "the plan excerpt is the owner's block:\n{evidence}"
     );
+}
+
+/// A version 2 owner stage holding `wiring` and `reachable`, saved in `work`.
+fn save_owner(
+    work: &std::path::Path,
+    id: &str,
+    wiring: Vec<WiringCheck>,
+    reachable: Vec<crate::plan::schema::ReachableCheck>,
+) {
+    let owner = Stage {
+        id: id.to_string(),
+        name: id.to_string(),
+        plan_version: 2,
+        wiring,
+        reachable,
+        ..Stage::default()
+    };
+    crate::fs::stage_store::save_stage(&owner, work).unwrap();
+}
+
+#[test]
+fn a_dispute_over_two_owners_briefs_both_lists_and_asks_for_stages() {
+    let tmp = tempfile::tempdir().unwrap();
+    let plan = tmp.path().join("PLAN.md");
+    std::fs::write(&plan, PLAN).unwrap();
+    let work = tmp.path().join(".loom").join("work");
+    std::fs::create_dir_all(work.join("stages")).unwrap();
+    for (id, pattern) in [("up", "use up_marker;"), ("side", "use side_marker;")] {
+        save_owner(&work, id, vec![check(pattern, id)], Vec::new());
+    }
+    let mut request = owner_request();
+    request.kind = DisputeKind::from_target(CriterionTarget {
+        field: CriterionField::Wiring,
+        criterion_indices: vec![0],
+        owner_stage: Some("up".to_string()),
+        more_owners: vec![crate::models::dispute::OwnerEntries {
+            stage: "side".to_string(),
+            criterion_indices: vec![0],
+        }],
+    });
+    let iv = Stage {
+        id: "iv".to_string(),
+        ..Stage::default()
+    };
+    let prompt = build(&plan, &iv, &request, &work);
+
+    for expected in [
+        "- pattern: `use up_marker;`",
+        "- pattern: `use side_marker;`",
+        "One cause may explain them all",
+        "\"stages\": [",
+        "{ \"stage\": \"side\", \"patches\"",
+    ] {
+        assert!(
+            prompt.instructions.contains(expected),
+            "{expected}:\n{}",
+            prompt.instructions
+        );
+    }
+    for expected in [
+        "Owner stage: up, indices: 0",
+        "Stage 'side' wiring check list",
+    ] {
+        assert!(
+            prompt.evidence.contains(expected),
+            "{expected}:\n{}",
+            prompt.evidence
+        );
+    }
+}
+
+#[test]
+fn a_two_owner_reachable_dispute_limits_what_a_verdict_may_change() {
+    let tmp = tempfile::tempdir().unwrap();
+    let plan = tmp.path().join("PLAN.md");
+    std::fs::write(&plan, PLAN).unwrap();
+    let work = tmp.path().join(".loom").join("work");
+    std::fs::create_dir_all(work.join("stages")).unwrap();
+    for id in ["up", "side"] {
+        let entry = crate::plan::schema::ReachableCheck {
+            symbol: format!("{id}_symbol"),
+            from: "main".to_string(),
+            min_confidence: None,
+            description: "reached".to_string(),
+        };
+        save_owner(&work, id, Vec::new(), vec![entry]);
+    }
+    let mut request = owner_request();
+    request.kind = DisputeKind::from_target(CriterionTarget {
+        field: CriterionField::Reachable,
+        criterion_indices: vec![0],
+        owner_stage: Some("up".to_string()),
+        more_owners: vec![crate::models::dispute::OwnerEntries {
+            stage: "side".to_string(),
+            criterion_indices: vec![0],
+        }],
+    });
+    let iv = Stage {
+        id: "iv".to_string(),
+        ..Stage::default()
+    };
+    let prompt = build(&plan, &iv, &request, &work);
+
+    for expected in [
+        "every other reachable entry `loom check` reports",
+        "replace or delete only a disputed reachable entry",
+        "name any other failing reachable entry",
+    ] {
+        assert!(
+            prompt.instructions.contains(expected),
+            "{expected}:\n{}",
+            prompt.instructions
+        );
+    }
 }
 
 /// An owner whose stage file cannot be read leaves no entry to observe: every

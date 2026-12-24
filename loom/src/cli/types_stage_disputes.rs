@@ -4,7 +4,7 @@
 //! round.
 
 use crate::commands::stage::{DisputeFiling, DisputeTarget};
-use crate::models::dispute::{CriterionField, CriterionTarget};
+use crate::models::dispute::{CriterionField, CriterionTarget, OwnerEntries};
 use crate::validation::{clap_description_validator, clap_id_validator};
 use crate::verify::impact_tests::check_failure_id;
 use anyhow::{bail, Result};
@@ -72,6 +72,15 @@ pub struct DisputeCriteriaArgs {
     #[arg(long = "owner-stage", value_parser = clap_id_validator)]
     pub owner_stage: Option<String>,
 
+    /// For several stages failing for one cause, name each entry as <stage>:<n>.
+    /// Repeat with --field wiring or --field reachable.
+    #[arg(
+        long = "criterion",
+        conflicts_with_all = ["owner_stage", "criterion_indices"],
+        value_parser = parse_criterion
+    )]
+    pub criteria: Vec<OwnerEntries>,
+
     /// With --field impact-tests: the id of a failing impact-selected test
     /// selection (`IT-<runner>:<package>`), as `loom stage complete` lists it.
     #[arg(long = "test", num_args = 1..)]
@@ -117,17 +126,29 @@ impl TryFrom<DisputeCriteriaArgs> for CriteriaDispute {
         if !args.tests.is_empty() {
             bail!("--test names failing impact-selected tests; use it with --field impact-tests");
         }
-        if args.criterion_indices.is_empty() {
+        if args.criterion_indices.is_empty() && args.criteria.is_empty() {
             bail!("--field {} needs --criterion-index", field.as_str());
         }
         let owner_list = matches!(field, CriterionField::Wiring | CriterionField::Reachable);
+        if !args.criteria.is_empty() && !owner_list {
+            bail!("--criterion requires --field wiring or --field reachable");
+        }
         if args.owner_stage.is_some() && !owner_list {
             bail!(
                 "--owner-stage names another stage's wiring or reachable list; use it with \
                  --field wiring or --field reachable"
             );
         }
-        let mut criterion_indices = args.criterion_indices;
+        let mut owners = group_owners(args.criteria);
+        let first = if owners.is_empty() {
+            None
+        } else {
+            Some(owners.remove(0))
+        };
+        let mut criterion_indices = first
+            .as_ref()
+            .map(|owner| owner.criterion_indices.clone())
+            .unwrap_or(args.criterion_indices);
         criterion_indices.sort_unstable();
         criterion_indices.dedup();
         Ok(CriteriaDispute::Entry {
@@ -135,7 +156,8 @@ impl TryFrom<DisputeCriteriaArgs> for CriteriaDispute {
             target: CriterionTarget {
                 field,
                 criterion_indices,
-                owner_stage: args.owner_stage,
+                owner_stage: first.map(|o| o.stage).or(args.owner_stage),
+                more_owners: owners,
             },
             reason: args.reason,
             evidence_commit: args.evidence_commit,
@@ -144,11 +166,40 @@ impl TryFrom<DisputeCriteriaArgs> for CriteriaDispute {
     }
 }
 
+fn parse_criterion(value: &str) -> std::result::Result<OwnerEntries, String> {
+    let (stage, index) = value.rsplit_once(':').ok_or("expected <stage>:<n>")?;
+    let stage = clap_id_validator(stage)?;
+    let index = index
+        .parse::<usize>()
+        .map_err(|_| "expected a non-negative criterion index")?;
+    Ok(OwnerEntries {
+        stage,
+        criterion_indices: vec![index],
+    })
+}
+
+fn group_owners(entries: Vec<OwnerEntries>) -> Vec<OwnerEntries> {
+    let mut owners: Vec<OwnerEntries> = Vec::new();
+    for entry in entries {
+        if let Some(owner) = owners.iter_mut().find(|owner| owner.stage == entry.stage) {
+            owner.criterion_indices.extend(entry.criterion_indices);
+        } else {
+            owners.push(entry);
+        }
+    }
+    for owner in &mut owners {
+        owner.criterion_indices.sort_unstable();
+        owner.criterion_indices.dedup();
+    }
+    owners
+}
+
 /// The dispute `--field impact-tests` files: failing tests named by `--test`.
 fn impact_tests_dispute(args: DisputeCriteriaArgs) -> Result<CriteriaDispute> {
     if !args.criterion_indices.is_empty()
         || args.failure_output.is_some()
         || args.owner_stage.is_some()
+        || !args.criteria.is_empty()
     {
         bail!(
             "--field impact-tests names the failing tests with --test; it takes no \

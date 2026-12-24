@@ -7,7 +7,8 @@
 //! Each kind of dispute has its own builder: `criterion` (a disputed
 //! acceptance criterion), `criterion_entry` (a disputed wiring check or wiring
 //! test), `criterion_artifacts` (a disputed artifact pattern),
-//! `criterion_reachable` (a disputed reachable entry), `findings` (review
+//! `criterion_reachable` (a disputed reachable entry), `criterion_owners` (one
+//! dispute over several completed stages' lists), `findings` (review
 //! findings), `contract` (a frozen contract), `integrity` (test-integrity events), `impact` (failing impact-selected
 //! tests) and `freeze_refusal` (a contract freeze loom refused). [`build`]
 //! routes by the request's kind and, for a criterion dispute, its field.
@@ -20,6 +21,7 @@ mod contract;
 mod criterion;
 mod criterion_artifacts;
 mod criterion_entry;
+mod criterion_owners;
 mod criterion_reachable;
 mod diff;
 mod execution_site;
@@ -155,11 +157,16 @@ pub fn build(plan_path: &Path, stage: &Stage, dispute: &DisputeRequest, work_dir
         worktree: site.worktree(),
         work_dir,
     };
+    let owners = dispute.kind.owners();
     let mut prompt = match &dispute.kind {
+        DisputeKind::Criterion { field, .. } if owners.len() > 1 => {
+            criterion_owners::build(&input, plan_path, *field, &owners)
+        }
         DisputeKind::Criterion {
             criterion_indices,
             field,
             owner_stage,
+            ..
         } => match field {
             CriterionField::Acceptance => criterion::build(&input, plan_path, criterion_indices),
             CriterionField::Wiring => criterion_entry::build_wiring(

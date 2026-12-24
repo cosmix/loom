@@ -7,29 +7,28 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 
+use super::amended::{amended_lines, current_lists};
 use super::refused_filing::RefusedFiling;
 use super::WaitRequest;
 use crate::commands::verify::unreturned_workers;
-use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{
     applied_marker, strip_control, truncate_to_byte_limit, verdict_file, ContractRulingKind,
-    DisputeRequest, DisputeVerdict, DisputeVerdictRecord, PlanPatch,
+    DisputeRequest, DisputeVerdict, DisputeVerdictRecord,
 };
 use crate::models::stage::Stage;
 use crate::orchestrator::adjudication::session::read_request;
-use crate::orchestrator::adjudication::{feedback, normalize_plan_patch, read_verdict_record};
+use crate::orchestrator::adjudication::{feedback, read_verdict_record};
 use crate::orchestrator::Orchestrator;
-use crate::plan::amendment::{AmendmentField, AmendmentPatch};
 use crate::subagent_lifecycle::store::ChildDisposition;
 use crate::verify::contracts::store::load_freeze;
 
 const MAX_REASONING_BYTES: usize = 2048;
 
 /// A dispute of the round with a verdict file that parses.
-struct Ruled {
-    id: u32,
-    request: Option<DisputeRequest>,
-    record: DisputeVerdictRecord,
+pub(super) struct Ruled {
+    pub(super) id: u32,
+    pub(super) request: Option<DisputeRequest>,
+    pub(super) record: DisputeVerdictRecord,
 }
 
 /// The report of a resumed session; `stage` is the stage as just observed.
@@ -225,114 +224,6 @@ fn label(verdict: &DisputeVerdict) -> &'static str {
     }
 }
 
-/// The patch a verdict applies; `None` when it amends nothing.
-fn applied_patch(verdict: &DisputeVerdict) -> Option<&PlanPatch> {
-    let patch = match verdict {
-        DisputeVerdict::Accept { plan_patch, .. } => plan_patch,
-        DisputeVerdict::ContractRulings {
-            rulings,
-            plan_patch,
-        } if rulings
-            .iter()
-            .any(|ruling| ruling.ruling == ContractRulingKind::Accept) =>
-        {
-            plan_patch
-        }
-        _ => return None,
-    };
-    // An accepted impact-tests dispute records an empty object.
-    let empty = patch.inner.as_object().is_some_and(|map| map.is_empty());
-    (!empty && !patch.inner.is_null()).then_some(patch)
-}
-
-fn amended_lines(verdict: &DisputeVerdict) -> String {
-    let Some(patch) = applied_patch(verdict) else {
-        return String::new();
-    };
-    let (field, patches, _) = match normalize_plan_patch(&patch.inner) {
-        Ok(normalized) => normalized,
-        Err(error) => return format!("  amended: unreadable patch ({})\n", indented(&error)),
-    };
-    let field = wire(&field);
-    patches
-        .iter()
-        .map(|patch| {
-            let (op, value) = match patch {
-                AmendmentPatch::Replace { value, .. } => ("replace", value.as_str()),
-                AmendmentPatch::Insert { value, .. } => ("insert", value.as_str()),
-                AmendmentPatch::Delete { .. } => ("delete", ""),
-            };
-            let line = format!(
-                "  amended {field}[{}] {op}: {}",
-                patch.index(),
-                indented(value.trim_end())
-            );
-            format!("{}\n", line.trim_end())
-        })
-        .collect()
-}
-
-/// Each amended list as the stage that owns it holds it now.
-fn current_lists(work_dir: &Path, stage: &Stage, ruled: &[Ruled]) -> String {
-    let mut amended: Vec<(&str, AmendmentField)> = Vec::new();
-    for entry in ruled {
-        let Some(patch) = applied_patch(&entry.record.verdict) else {
-            continue;
-        };
-        let Ok((field, _, _)) = normalize_plan_patch(&patch.inner) else {
-            continue;
-        };
-        let owner = entry.request.as_ref().map_or(stage.id.as_str(), |request| {
-            request.kind.amended_stage(&stage.id)
-        });
-        if !amended.contains(&(owner, field)) {
-            amended.push((owner, field));
-        }
-    }
-    amended
-        .into_iter()
-        .map(|(owner, field)| current_list(work_dir, stage, owner, field))
-        .collect()
-}
-
-fn current_list(work_dir: &Path, stage: &Stage, owner: &str, field: AmendmentField) -> String {
-    let name = wire(&field);
-    if owner == stage.id {
-        return format!("{name} now:\n{}", entries(stage, field));
-    }
-    let heading = format!("{name} of stage {} now:\n", strip_control(owner, &[]));
-    match load_stage(owner, work_dir) {
-        Ok(owner) => heading + &entries(&owner, field),
-        Err(error) => format!("{heading}  (could not be read: {error:#})\n"),
-    }
-}
-
-fn entries(stage: &Stage, field: AmendmentField) -> String {
-    let list = match field {
-        AmendmentField::Acceptance => serde_json::to_value(&stage.acceptance),
-        AmendmentField::Wiring => serde_json::to_value(&stage.wiring),
-        AmendmentField::WiringTests => serde_json::to_value(&stage.wiring_tests),
-        AmendmentField::Contracts => serde_json::to_value(&stage.contracts),
-        AmendmentField::Harness => serde_json::to_value(&stage.harness),
-        AmendmentField::Artifacts => serde_json::to_value(&stage.artifacts),
-        AmendmentField::Reachable => serde_json::to_value(&stage.reachable),
-    };
-    let Ok(Value::Array(items)) = list else {
-        return "  (could not be rendered)\n".to_string();
-    };
-    items
-        .iter()
-        .enumerate()
-        .map(|(index, item)| {
-            let text = match item {
-                Value::String(text) => indented(text),
-                other => indented(&other.to_string()),
-            };
-            format!("  [{index}] {text}\n")
-        })
-        .collect()
-}
-
 fn accepts_a_contract(ruled: &Ruled) -> bool {
     matches!(
         &ruled.record.verdict,
@@ -370,12 +261,12 @@ fn feedback_section(work_dir: &Path, stage_id: &str) -> String {
     }
 }
 
-fn indented(text: &str) -> String {
+pub(super) fn indented(text: &str) -> String {
     strip_control(text, &['\n', '\t']).replace('\n', "\n    ")
 }
 
 /// A unit enum as its files spell it.
-fn wire<T: Serialize>(value: &T) -> String {
+pub(super) fn wire<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
         Ok(Value::String(name)) => name,
         _ => "unknown".to_string(),

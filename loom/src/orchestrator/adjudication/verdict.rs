@@ -35,7 +35,7 @@ use crate::models::stage::Stage;
 use super::plan_patch::{accept_question, admitted_fields};
 use super::verdict_indices::{disputed_list_patches, unfiled_patch, unfiled_question};
 use super::verdict_narrowing::{check_narrowing, narrowing_inputs};
-use super::{plan_patch, verdict_contract, verdict_freeze_refusal, verdict_kinds};
+use super::{plan_patch, verdict_contract, verdict_freeze_refusal, verdict_kinds, verdict_owners};
 
 /// Result of parsing + validating raw JSON from the model.
 ///
@@ -86,6 +86,9 @@ fn checked_outcome(raw: &str, kind: &DisputeKind) -> Result<ValidationOutcome, S
         }
     };
     let outcome = match parse_json_object(raw) {
+        Ok(json) if kind.owners().len() > 1 => {
+            return verdict_owners::check(json, disputed, &kind.owners())
+        }
         Ok(json) => classify_and_validate(json, disputed),
         Err(coerced) => coerced,
     };
@@ -213,7 +216,7 @@ fn extract_first_object(s: &str) -> Option<&str> {
 }
 
 /// A criterion dispute's verdict; `disputed` is the list the dispute contests.
-fn classify_and_validate(json: Value, disputed: CriterionField) -> ValidationOutcome {
+pub(super) fn classify_and_validate(json: Value, disputed: CriterionField) -> ValidationOutcome {
     let Some(normalized) = verdict_tag(&json) else {
         return needs_more_evidence(
             "Adjudicator output missing required 'verdict' field. Must be one of: accept, reject, needs-more-evidence.",

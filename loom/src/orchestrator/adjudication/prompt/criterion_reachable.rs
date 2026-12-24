@@ -23,7 +23,7 @@ use crate::testrun::command::shell_quote;
 const NOUN: &str = "reachable entry";
 
 /// When an entry passes, and which edges an origin cannot sit above.
-const GRAPH_RULES: &str = "\
+pub(super) const GRAPH_RULES: &str = "\
 A reachable entry passes when the source graph has a path of resolved call,
 reference, implements, extends, contains or import edges from a node named
 exactly `from` to a node named exactly `symbol`. The graph does not bind an
@@ -111,12 +111,7 @@ fn run_the_entries(input: &KindPromptInput<'_>, disputed: &Disputed<'_>) -> Stri
     s.push_str(&judge_every_failing(NOUN));
     for &index in disputed.indices {
         match disputed.entries.get(index) {
-            Some(entry) => s.push_str(&format!(
-                "```bash\n# reachable entry {index}\ncd {path}\nloom map --impact {}\n\
-                 loom map --find-all {}\n```\n\n",
-                shell_quote(&entry.symbol),
-                shell_quote(&entry.from)
-            )),
+            Some(entry) => s.push_str(&entry_commands(index, &path, entry)),
             None => s.push_str(&format!(
                 "The reachable list no longer has an entry at index {index} — it may have\n\
                  been amended away since the dispute was filed. Say so, and patch nothing\n\
@@ -128,6 +123,17 @@ fn run_the_entries(input: &KindPromptInput<'_>, disputed: &Disputed<'_>) -> Stri
     s.push_str(&worktree_gone_warning(site));
     s.push_str(&what_the_run_decides());
     s
+}
+
+/// The graph searches for the two ends of reachable entry `index`, run from
+/// `path` (already shell-quoted).
+pub(super) fn entry_commands(index: usize, path: &str, entry: &ReachableCheck) -> String {
+    format!(
+        "```bash\n# reachable entry {index}\ncd {path}\nloom map --impact {}\n\
+         loom map --find-all {}\n```\n\n",
+        shell_quote(&entry.symbol),
+        shell_quote(&entry.from)
+    )
 }
 
 /// Step 1 of recording the verdict: the criterion schema with `field` pinned
@@ -189,7 +195,7 @@ fn build_evidence(
 }
 
 /// A reachable entry as one line of the evidence's list.
-fn entry_line(entry: &ReachableCheck) -> String {
+pub(super) fn entry_line(entry: &ReachableCheck) -> String {
     format!(
         "{} from {}: {}",
         entry.symbol, entry.from, entry.description

@@ -4,11 +4,13 @@
 //! re-verification (D11) and the recorded review gate (D12). Later v2 checks
 //! belong here too.
 
+use super::aggregated::{combined_dispute_line, gap_indices};
 use super::{
     completed_definitions, CheckSink, OutputStream, VerificationChecks, CONTRACTS_LABEL,
     IMPACT_TESTS_LABEL,
 };
 use crate::context::worktree_graph::{build_for_worktree, WorktreeGraph};
+use crate::models::dispute::CriterionField;
 use crate::models::stage::StageType;
 use crate::plan::schema::StageDefinition;
 use crate::verify::criteria::plan_confinement;
@@ -122,10 +124,7 @@ fn reverify_reachable(checks: &VerificationChecks<'_>) -> Result<()> {
     let worktree_root = worktree(checks, "re-verify reachable units in")?;
     let graph = build_for_worktree(worktree_root)
         .context("building the worktree source graph for reachable re-verification");
-    let failures: Vec<String> = definitions
-        .iter()
-        .flat_map(|definition| reachable_failures(&checks.stage.id, definition, &graph))
-        .collect();
+    let failures = reachable_report(&checks.stage.id, &definitions, &graph);
     if failures.is_empty() {
         (checks.emit)(
             OutputStream::Stdout,
@@ -139,17 +138,43 @@ fn reverify_reachable(checks: &VerificationChecks<'_>) -> Result<()> {
     )
 }
 
-/// The failure lines of one completed stage: one per gap, then the dispute
-/// `iv_stage` files against that stage's `reachable` list.
+/// All per-stage reachable failure lines, followed by the combined dispute
+/// line when two or more owner stages have gaps.
+fn reachable_report(
+    iv_stage: &str,
+    definitions: &[StageDefinition],
+    graph: &Result<WorktreeGraph>,
+) -> Vec<String> {
+    let mut failures = Vec::new();
+    let mut owner_indices = Vec::new();
+    for definition in definitions {
+        let (lines, indices) = reachable_failures(iv_stage, definition, graph);
+        if !indices.is_empty() {
+            owner_indices.push((definition.id.clone(), indices));
+        }
+        failures.extend(lines);
+    }
+    if let Some(combined) =
+        combined_dispute_line(iv_stage, CriterionField::Reachable, &owner_indices)
+    {
+        failures.push(combined);
+    }
+    failures
+}
+
+/// The failure lines of one completed stage and the `[reachable n]` indices of
+/// its gaps: one line per gap, then the dispute `iv_stage` files against that
+/// stage's `reachable` list.
 fn reachable_failures(
     iv_stage: &str,
     definition: &StageDefinition,
     graph: &Result<WorktreeGraph>,
-) -> Vec<String> {
+) -> (Vec<String>, Vec<usize>) {
     let gaps = match graph {
         Ok(graph) => verify_reachable(&definition.reachable, graph),
         Err(error) => unevaluated_gaps(&definition.reachable, error),
     };
+    let indices = gap_indices(CriterionField::Reachable, &gaps);
     let owner = &definition.id;
     let mut lines: Vec<String> = gaps
         .iter()
@@ -167,5 +192,58 @@ fn reachable_failures(
              --reason \"<why>\""
         ));
     }
-    lines
+    (lines, indices)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plan::schema::ReachableCheck;
+
+    fn reachable_def(id: &str, symbols: &[&str]) -> StageDefinition {
+        StageDefinition {
+            id: id.to_string(),
+            reachable: symbols
+                .iter()
+                .map(|s| ReachableCheck {
+                    symbol: (*s).to_string(),
+                    from: "main".to_string(),
+                    min_confidence: None,
+                    description: format!("{s} is wired"),
+                })
+                .collect(),
+            ..StageDefinition::default()
+        }
+    }
+
+    #[test]
+    fn two_owners_with_reachable_gaps_print_the_combined_dispute_line() {
+        let defs = vec![
+            reachable_def("alpha", &["a0", "a1"]),
+            reachable_def("beta", &["b0"]),
+        ];
+        let graph: Result<WorktreeGraph> = Err(anyhow::anyhow!("no graph"));
+        let lines = reachable_report("iv", &defs, &graph);
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some(
+                "One cause for several stages: loom stage dispute-criteria iv --field reachable \
+                 --criterion alpha:0 --criterion alpha:1 --criterion beta:0 --reason \"<why>\""
+            ),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn one_owner_with_reachable_gaps_omits_the_combined_dispute_line() {
+        let defs = vec![reachable_def("alpha", &["a0"])];
+        let graph: Result<WorktreeGraph> = Err(anyhow::anyhow!("no graph"));
+        let lines = reachable_report("iv", &defs, &graph);
+        assert!(
+            lines
+                .iter()
+                .all(|line| !line.contains("One cause for several stages:")),
+            "{lines:?}"
+        );
+    }
 }

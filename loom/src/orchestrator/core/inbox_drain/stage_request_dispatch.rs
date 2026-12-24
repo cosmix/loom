@@ -20,22 +20,9 @@ pub(super) fn dispatch_stage_request(
             &reason,
             Some(&record.id),
         ),
-        StageRequest::Dispute {
-            field,
-            criterion_indices,
-            owner_stage,
-            reason,
-            evidence_commit,
-            failure_output,
-        } => crate::stage_service::handle_dispute_criteria_for_session(
-            work_dir,
-            stage_id,
-            crate::models::dispute::CriterionTarget::new(field, criterion_indices, owner_stage),
-            reason,
-            evidence_commit,
-            failure_output,
-            (Some(request_id), Some(&record.id)),
-        ),
+        dispute @ StageRequest::Dispute { .. } => {
+            dispatch_criteria(work_dir, stage_id, dispute, (&record.id, request_id))
+        }
         StageRequest::FreezeContracts { .. } => unreachable!("freeze settled by caller"),
         StageRequest::FileDispute {
             kind,
@@ -50,6 +37,41 @@ pub(super) fn dispatch_stage_request(
             (Some(request_id), Some(&record.id)),
         ),
     }
+}
+
+/// File the criterion dispute `request` relayed.
+fn dispatch_criteria(
+    work_dir: &Path,
+    stage_id: &str,
+    request: StageRequest,
+    (session_id, request_id): (&str, &str),
+) -> anyhow::Result<Response> {
+    let StageRequest::Dispute {
+        field,
+        criterion_indices,
+        owner_stage,
+        more_owners,
+        reason,
+        evidence_commit,
+        failure_output,
+    } = request
+    else {
+        anyhow::bail!("not a criterion dispute request");
+    };
+    crate::stage_service::handle_dispute_criteria_for_session(
+        work_dir,
+        stage_id,
+        crate::models::dispute::CriterionTarget {
+            field,
+            criterion_indices,
+            owner_stage,
+            more_owners,
+        },
+        reason,
+        evidence_commit,
+        failure_output,
+        (Some(request_id), Some(session_id)),
+    )
 }
 
 pub(super) fn settle_freeze(

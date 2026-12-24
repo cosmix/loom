@@ -147,6 +147,7 @@ fn relay_mode_writes_exactly_one_ticket_with_truncated_failure_output() {
             field: CriterionField::Acceptance,
             criterion_indices: vec![0],
             owner_stage: None,
+            more_owners: Vec::new(),
             reason: "flaky".to_string(),
             evidence_commit: None,
             failure_output: None,
@@ -193,7 +194,6 @@ fn an_adjudication_session_is_refused_before_any_ticket_is_written() {
         0
     );
 }
-
 #[test]
 fn relay_mode_dispute_carries_its_field_and_owner_stage() {
     use crate::models::session::SessionType;
@@ -210,6 +210,7 @@ fn relay_mode_dispute_carries_its_field_and_owner_stage() {
                 field: CriterionField::Wiring,
                 criterion_indices: vec![1],
                 owner_stage: Some("up".to_string()),
+                more_owners: Vec::new(),
             },
             "wrong check".to_string(),
             None,
