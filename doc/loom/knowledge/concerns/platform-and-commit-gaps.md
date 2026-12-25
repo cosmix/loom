@@ -217,3 +217,15 @@ Claude Code can sign in through a cloud provider chosen by environment variables
 Measured on Claude Code 2.1.357 with invented values: `claude auth status --json` reports `loggedIn: true` and `authMethod: third_party` for each of the three when it sees the variables, and also for Bedrock selected in the `env` block of a settings file. Sessions load the user's settings, so the `env` block of `~/.claude/settings.json` is the likely workaround. No stage has been run that way.
 
 A fix has to pass the variables to `claude` alone, keep the secret ones from the agent's commands with `sandbox.credentials.envVars`, and leave out names an ordinary build also reads (`AWS_PROFILE`, `GOOGLE_APPLICATION_CREDENTIALS`) unless a provider is selected. Credentials the provider's tools keep in files (`~/.aws`, `~/.config/gcloud`) are denied to the agent's commands and need a check that `claude` itself still reads them.
+
+## Linux CI Jobs Still Resolve Java Through Adoptium
+
+The `test` job of `.github/workflows/ci.yml` and the `toolchain-probes` job of `.github/workflows/nightly.yml` use `actions/setup-java` with `distribution: temurin`. When the runner image holds no matching JDK, the action asks `api.adoptium.net`, which was taken offline during a security incident on 2026-12-24 and answered HTTP 403. These jobs passed during the outage. If one fails at `Set up Java` with that 403, give it `distribution: corretto`, as the `test-macos` and `macos-probes` jobs have. The macOS jobs can return to Temurin once the API is back.
+
+## A macOS Launch Without PATH Gives claude Only the Xcode Directories
+
+`stage_cache/session.rs::wrapper_exports` passes the host `PATH` to `DeveloperTools::environment`, and `stage_cache/environment.rs::developer_tools` appends it only when it is set and not empty. The resulting `PATH` replaces the wrapper's own, including its `/usr/bin:/bin` default (`wrapper/script_text.rs`). When loom runs on macOS with `PATH` unset or empty, claude would find no shell. Read from the code, not observed: a normal launch always has `PATH`. The remedy is the same `/usr/bin:/bin` default in `wrapper_exports`.
+
+## The Pre-Push Hook Still Outlasts the Push Connection on a Cold Build
+
+`loom/.githooks/pre-push` compiles clippy, rustdoc and every test target while git holds an idle connection to the remote. With a cold build cache on 2026-12-24 it ran past ten minutes, GitHub closed the connection, and `git push` exited 141 with nothing pushed although every check had passed. A second push with the warm cache finished in under a minute. Until the checks run before git connects, warm the cache first or push again, and confirm the push from its exit status ([cause](../mistakes/ci-toolchain-and-cargo.md)).

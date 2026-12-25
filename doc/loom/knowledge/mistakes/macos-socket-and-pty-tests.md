@@ -53,3 +53,13 @@
 **Prevention:** a test that needs a stub executable on PATH writes a `#!/bin/sh` script with mode 0755 into its scratch directory; never link to or exec `/bin/true` in a test that runs on macOS.
 
 **Fix:** the fixture writes `bin/claude` as an `exit 0` script.
+
+## A Fixture Host Map Without PATH Left claude No Shell on macOS (2026-12-24)
+
+**What happened:** `a_command_gets_every_stage_cache_variable_under_bash_and_zsh` (`orchestrator/terminal/launch/wrapper/tests_command_env.rs`) passed on Linux and failed the nightly macOS lib job with `No such file or directory` when it started a shell.
+
+**Why:** the fixture's host variable map held only `HOME`. On macOS `wrapper_exports` builds `PATH` from the Xcode directories plus the map's `PATH`, so claude's `PATH` held no shell. Linux has no developer tools to add, so the gap did not show. The sibling test checked `PATH` on Linux only.
+
+**Prevention:** a fixture that stands in for the host environment carries every variable the code under test reads from it, `PATH` included. An assertion limited to one platform gets a counterpart for the other.
+
+**Fix:** the map carries `PATH=/usr/bin:/bin`, the sibling test checks on every platform that claude's `PATH` ends with it, and a failed spawn names the shell and the `PATH`.

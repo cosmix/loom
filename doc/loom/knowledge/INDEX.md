@@ -178,7 +178,7 @@
 | [ledger-tui-rendering](mistakes/ledger-tui-rendering.md) |  | 84 |
 | [live-collaboration-delivery](mistakes/live-collaboration-delivery.md) | yrs fork, merge and fixture traps | 73 |
 | [live-state-pollution](mistakes/live-state-pollution.md) |  | 153 |
-| [macos-socket-and-pty-tests](mistakes/macos-socket-and-pty-tests.md) | macOS socket, PTY and /bin/true traps | 55 |
+| [macos-socket-and-pty-tests](mistakes/macos-socket-and-pty-tests.md) | macOS socket, PTY and /bin/true traps | 65 |
 | [maintainability-baseline](mistakes/maintainability-baseline.md) |  | 134 |
 | [merge-cleanup-boundary](mistakes/merge-cleanup-boundary.md) |  | 244 |
 | [merge-in-operator-checkout](mistakes/merge-in-operator-checkout.md) |  | 77 |
@@ -286,7 +286,7 @@
 | [planner-ui-repair-followups](concerns/planner-ui-repair-followups.md) | UI | 215 |
 | [planning-document-model-followups](concerns/planning-document-model-followups.md) |  | 166 |
 | [planning-session-sandbox-limits](concerns/planning-session-sandbox-limits.md) |  | 242 |
-| [platform-and-commit-gaps](concerns/platform-and-commit-gaps.md) |  | 219 |
+| [platform-and-commit-gaps](concerns/platform-and-commit-gaps.md) |  | 231 |
 | [priority-fixes-review-suggestions](concerns/priority-fixes-review-suggestions.md) | Priority-fixes: open suggestions | 77 |
 | [rebuild-cleanup-followups](concerns/rebuild-cleanup-followups.md) | Cleanup leftovers | 50 |
 | [review-remediation-followups](concerns/review-remediation-followups.md) | Remediation: open findings | 109 |
