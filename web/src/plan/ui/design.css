@@ -210,14 +210,16 @@
 /* ── Shell ────────────────────────────────────────────────────────────────── */
 
 /* The footer pairs with the app bar (header/header.css): a hairline on the edge facing the page,
-   the page gutter, and fine type, so the provider limits read as chrome, never as content. Its one
-   `minmax(0, 1fr)` track gives the meters a real width, so their container queries lay the
-   providers side by side or in their own narrow layouts. */
+   the page gutter, and fine type, so the provider limits read as chrome, never as content. The
+   hairline spans the window; the one track stops where the bar's 1920px column does
+   (header/header.tsx) and is centred like it. The track is sized, never `auto`, so the meters
+   measure a real width and their container queries lay the providers out. */
 .plan-footer {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, calc(1920px - 2 * var(--page-gutter)));
   flex-shrink: 0;
   align-items: center;
+  justify-content: center;
   min-width: 0;
   min-height: 36px;
   padding: var(--space-2) var(--page-gutter);
