@@ -139,10 +139,10 @@ fn srt_settings(settings: &Value, cwd: &Path, home: &Path) -> Value {
 /// One settings path as the absolute path srt takes: `~/` under the session's home, `//`
 /// collapsed, a relative entry under the working directory, and a directory's trailing `/**`
 /// cut. `None` for any other glob, which srt would expand by walking the tree; no probe here
-/// depends on one.
+/// depends on one. A literal `[` is spelled `[[]` and is kept.
 fn srt_path(entry: &str, cwd: &Path, home: &Path) -> Option<String> {
     let entry = entry.strip_suffix("/**").unwrap_or(entry);
-    if entry.contains(['*', '?', '[', '{']) {
+    if entry.replace("[[]", "").contains(['*', '?', '[', '{']) {
         return None;
     }
     let path = match (entry.strip_prefix("~/"), entry.strip_prefix("//")) {

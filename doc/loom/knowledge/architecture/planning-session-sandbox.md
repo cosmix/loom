@@ -32,7 +32,8 @@ them and writes `settings.json` and `guard.json` (0600, no-follow) into the sess
    the archive, as literal existing paths. `allowWrite` grants the runtime `drafts/`, `claims/` and
    `summaries.lock`. `denyRead` is `policy::mandatory_deny_read`, `state_root::token_deny_paths`,
    the state root's `terminal-history` and the planning runtime root (`~/.loom/plan`, following
-   `LOOM_HOME`), with the three runtime grants carved back out through `allowRead`.
+   `LOOM_HOME`), with the three runtime grants carved back out through `allowRead`, plus the
+   project's sensitive files that exist at spawn (`sandbox/layer.rs`, [Sensitive Files](sensitive-files.md)).
 2. **Permission rules.** `Edit(//<abs>)` allow and deny rules only (`Write(path)` is never emitted:
    [Sandbox Settings Emission](execution-containment.md#sandbox-settings-emission--editpath-never-writepath)),
    the `Bash(loom ...)` allows and asks of the session's scope (below), `WebSearch` allowed, `WebFetch` asking (the

@@ -171,6 +171,7 @@ fn configure_workspace(repo_root: &Path) -> Result<()> {
     ensure_loom_permissions(repo_root)?;
     println!("  {} Permissions configured", "✓".green().bold());
     install_codex_hooks_advisory();
+    install_agy_hooks_advisory();
 
     if let Ok(paths) = crate::assets::install::default_paths() {
         let rules = paths.claude_dir.join("CLAUDE.md");
@@ -234,6 +235,23 @@ fn install_codex_hooks_advisory() {
         ),
         Err(error) => eprintln!(
             "  {} Codex hook setup skipped: {}",
+            "!".yellow().bold(),
+            error
+        ),
+    }
+}
+
+fn install_agy_hooks_advisory() {
+    match crate::fs::permissions::install_agy_hooks() {
+        Ok(Some(install)) => println!(
+            "  {} agy hooks configured in {}: {}",
+            "✓".green().bold(),
+            install.hooks_file.display(),
+            crate::fs::permissions::AGY_HOOK_SUMMARY
+        ),
+        Ok(None) => {}
+        Err(error) => eprintln!(
+            "  {} agy hook setup skipped: {}",
             "!".yellow().bold(),
             error
         ),

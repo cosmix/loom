@@ -23,7 +23,8 @@
 | Topic | Blurb | Lines |
 | --- | --- | --- |
 | [adjudication-lifecycle](architecture/adjudication-lifecycle.md) |  | 182 |
-| [agy-boundary](architecture/agy-boundary.md) | agy login, run homes, boundary launch | 39 |
+| [agy-boundary](architecture/agy-boundary.md) | agy login, run homes, boundary launch | 41 |
+| [agy-hooks](architecture/agy-hooks.md) | agy hook keys and contract | 27 |
 | [agy-quota-and-accounting](architecture/agy-quota-and-accounting.md) | agy quota, budget routing, usage, token flow | 21 |
 | [agy-worker-lane](architecture/agy-worker-lane.md) | agy workers: ACP machine, supervisor, selectors | 48 |
 | [check-slots](architecture/check-slots.md) | Check ceiling, exclusive, concurrency | 28 |
@@ -62,12 +63,13 @@
 | [planner-web-shell](architecture/planner-web-shell.md) | Shell | 170 |
 | [planning-document-model](architecture/planning-document-model.md) | Docs | 305 |
 | [planning-session-bridge](architecture/planning-session-bridge.md) |  | 386 |
-| [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 200 |
+| [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 201 |
 | [planning-trace](architecture/planning-trace.md) |  | 135 |
 | [read-gate](architecture/read-gate.md) |  | 221 |
 | [remote-control](architecture/remote-control.md) |  | 84 |
 | [run-handoff](architecture/run-handoff.md) |  | 52 |
 | [security-and-isolation](architecture/security-and-isolation.md) | Deny | 209 |
+| [sensitive-files](architecture/sensitive-files.md) | Secret files: guard, mask, override | 34 |
 | [signal-generation](architecture/signal-generation.md) |  | 275 |
 | [skill-catalog](architecture/skill-catalog.md) |  | 191 |
 | [source-graph](architecture/source-graph.md) |  | 389 |
@@ -144,10 +146,10 @@
 | [ambient-filesystem-trust](mistakes/ambient-filesystem-trust.md) |  | 200 |
 | [briefs-and-bug-reports](mistakes/briefs-and-bug-reports.md) |  | 396 |
 | [cargo-under-confinement](mistakes/cargo-under-confinement.md) | Cargo in sandboxes: audit fetches, cold builds, Seatbelt | 100 |
-| [checkout-identity](mistakes/checkout-identity.md) | Persisted checkout identity: pin path and inode, never st_dev | 13 |
+| [checkout-identity](mistakes/checkout-identity.md) | Pin path and inode, never st_dev | 13 |
 | [ci-gate-rollout](mistakes/ci-gate-rollout.md) | CI gate rollout slips: untested gates, known-red runs | 174 |
 | [ci-toolchain-and-cargo](mistakes/ci-toolchain-and-cargo.md) |  | 399 |
-| [closed-pipe-panics](mistakes/closed-pipe-panics.md) | println! on a closed stdout panics a server thread | 23 |
+| [closed-pipe-panics](mistakes/closed-pipe-panics.md) | println! on a closed stdout panics | 23 |
 | [codex-lane-rogue-wrapper](mistakes/codex-lane-rogue-wrapper.md) |  | 207 |
 | [codex-navigation](mistakes/codex-navigation.md) | Reader | 212 |
 | [codex-worker-briefing](mistakes/codex-worker-briefing.md) |  | 290 |
@@ -168,7 +170,7 @@
 | [failed-test-parsers](mistakes/failed-test-parsers.md) | Partial runs read as complete | 13 |
 | [fixture-replay-waits](mistakes/fixture-replay-waits.md) | Test waits that race async writes | 25 |
 | [gate-pass-reuse-delivery](mistakes/gate-pass-reuse-delivery.md) | State invalidation, restore, HOME race, zero-test filters | 83 |
-| [hooks-macos-and-bash32](mistakes/hooks-macos-and-bash32.md) | macOS Bash 3.2 and BSD tool faults that Linux hook runs hid | 96 |
+| [hooks-macos-and-bash32](mistakes/hooks-macos-and-bash32.md) | macOS Bash 3.2 and BSD tool faults | 96 |
 | [hooks-shell-portability](mistakes/hooks-shell-portability.md) |  | 329 |
 | [host-verify-group-containment](mistakes/host-verify-group-containment.md) |  | 57 |
 | [hosted-foundation-delivery](mistakes/hosted-foundation-delivery.md) | Hosted mode build: no-op web gates, cwd, session writes | 144 |
@@ -176,7 +178,7 @@
 | [knowledge-cli-invariants](mistakes/knowledge-cli-invariants.md) | Rules | 241 |
 | [knowledge-write-channel](mistakes/knowledge-write-channel.md) | Writes | 166 |
 | [ledger-tui-rendering](mistakes/ledger-tui-rendering.md) |  | 84 |
-| [live-collaboration-delivery](mistakes/live-collaboration-delivery.md) | yrs fork, merge and fixture traps | 73 |
+| [live-collaboration-delivery](mistakes/live-collaboration-delivery.md) | yrs fork, merge, fixture traps | 73 |
 | [live-state-pollution](mistakes/live-state-pollution.md) |  | 153 |
 | [macos-socket-and-pty-tests](mistakes/macos-socket-and-pty-tests.md) | macOS socket, PTY and /bin/true traps | 65 |
 | [maintainability-baseline](mistakes/maintainability-baseline.md) |  | 134 |
@@ -200,7 +202,7 @@
 | [planner-polish](mistakes/planner-polish.md) | Polish | 172 |
 | [planner-redesign](mistakes/planner-redesign.md) |  | 131 |
 | [planner-review-fixes](mistakes/planner-review-fixes.md) |  | 149 |
-| [planner-rooms-and-reviews](mistakes/planner-rooms-and-reviews.md) | Two-mode streams, plan moves, fix lanes, timeouts | 163 |
+| [planner-rooms-and-reviews](mistakes/planner-rooms-and-reviews.md) | Streams, plan moves, fix lanes | 163 |
 | [planner-solo-chats](mistakes/planner-solo-chats.md) | Solo multi-chat: pins, shared atoms, web tests | 85 |
 | [planner-ui-repair](mistakes/planner-ui-repair.md) | Repair | 245 |
 | [planning-sandbox-delivery](mistakes/planning-sandbox-delivery.md) |  | 98 |
@@ -209,7 +211,7 @@
 | [push-and-ci-watch](mistakes/push-and-ci-watch.md) | Unread push results and CI watches | 23 |
 | [redesign-briefs](mistakes/redesign-briefs.md) | Redesigns that tuned a broken mechanism | 67 |
 | [refactor-stragglers](mistakes/refactor-stragglers.md) |  | 371 |
-| [release-process](mistakes/release-process.md) | Release-cut mistakes: CI cancellation by a later push | 13 |
+| [release-process](mistakes/release-process.md) | A later push cancelled release CI | 13 |
 | [remediation-delivery](mistakes/remediation-delivery.md) | Remediation: weak tests, test environments, slips | 53 |
 | [retrieval-adoption-delivery](mistakes/retrieval-adoption-delivery.md) | Tests, fixtures, pins, guard rows | 91 |
 | [review-continuation-verification](mistakes/review-continuation-verification.md) | Repair | 331 |
@@ -224,7 +226,7 @@
 | [schema-reuse-and-silent-skips](mistakes/schema-reuse-and-silent-skips.md) |  | 150 |
 | [session-identity-env](mistakes/session-identity-env.md) | Env | 126 |
 | [sessions-and-liveness](mistakes/sessions-and-liveness.md) |  | 389 |
-| [shared-tree-git-stash](mistakes/shared-tree-git-stash.md) | No git stash on a tree a background subagent is still editing | 20 |
+| [shared-tree-git-stash](mistakes/shared-tree-git-stash.md) | No git stash beside a live subagent | 20 |
 | [shell-command-matchers](mistakes/shell-command-matchers.md) |  | 325 |
 | [source-graph-delivery](mistakes/source-graph-delivery.md) | Misses | 182 |
 | [spawn-observer-and-group-retirement-races](mistakes/spawn-observer-and-group-retirement-races.md) | Spawn observer races | 70 |
@@ -291,7 +293,7 @@
 | [rebuild-cleanup-followups](concerns/rebuild-cleanup-followups.md) | Cleanup leftovers | 50 |
 | [review-remediation-followups](concerns/review-remediation-followups.md) | Remediation: open findings | 109 |
 | [runtime-and-session-safety](concerns/runtime-and-session-safety.md) |  | 227 |
-| [sandbox-and-confinement-gaps](concerns/sandbox-and-confinement-gaps.md) |  | 378 |
+| [sandbox-and-confinement-gaps](concerns/sandbox-and-confinement-gaps.md) |  | 380 |
 | [source-graph-known-gaps](concerns/source-graph-known-gaps.md) | Limits | 120 |
 | [source-graph-review-backlog](concerns/source-graph-review-backlog.md) | Todo | 272 |
 | [stage-cache-tool-gaps](concerns/stage-cache-tool-gaps.md) | Tools the stage cache cannot redirect, and what still fails for them | 80 |

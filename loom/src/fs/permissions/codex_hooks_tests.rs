@@ -10,7 +10,7 @@ use crate::fs::permissions::constants::LOOM_HOOKS;
 
 const LOOM_BIN: &str = "/opt/loom/bin/loom";
 
-/// The six Bash handlers, in order, under the Codex root `codex_dir`.
+/// The seven Bash handlers, in order, under the Codex root `codex_dir`.
 fn expected_bash_handlers(codex_dir: &Path) -> Value {
     let guard =
         |name: &str| json!({"type": "command", "command": format!("{LOOM_BIN} hook run {name}")});
@@ -22,6 +22,7 @@ fn expected_bash_handlers(codex_dir: &Path) -> Value {
         guard("worktree-isolation"),
         {"type": "command", "command": advisory.to_str().unwrap()},
         guard("poll-guard"),
+        guard("sensitive-files"),
     ])
 }
 
@@ -220,6 +221,22 @@ fn a_repeat_install_keeps_the_user_hook_once_and_writes_the_same_bytes() {
     assert_eq!(pre.as_array().unwrap().len(), 3, "{pre}");
     assert_eq!(pre[0], user);
     assert_eq!(pre[1]["hooks"], expected_bash_handlers(temp.path()));
+}
+
+#[test]
+fn a_patch_is_judged_by_the_sensitive_files_guard() {
+    let temp = TempDir::new().unwrap();
+
+    install_with(temp.path(), Path::new(LOOM_BIN)).unwrap();
+
+    let rule = read_config(temp.path())["hooks"]["PreToolUse"][1].clone();
+    assert_eq!(rule["matcher"], "^apply_patch$");
+    let command = format!("{LOOM_BIN} hook run sensitive-files");
+    assert_eq!(rule["hooks"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        rule["hooks"][2],
+        json!({"type": "command", "command": command})
+    );
 }
 
 #[test]

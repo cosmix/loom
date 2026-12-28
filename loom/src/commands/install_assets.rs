@@ -5,6 +5,7 @@ use colored::Colorize;
 use std::path::Path;
 
 use crate::assets::install::{default_paths, install_all, InstallReport};
+use crate::fs::permissions::AGY_HOOK_SUMMARY;
 use crate::skills::SkillLayout;
 
 /// Install into `~/.claude`, `~/.codex` and `~/.gemini`, the only roots Claude
@@ -49,6 +50,13 @@ fn print_summary(report: &InstallReport) {
         "✓".green(),
         report.codex_hooks
     );
+    println!(
+        "  {} agy hooks updated: {} in {}",
+        "✓".green(),
+        report.agy_hooks.scripts,
+        report.agy_hooks.hooks_file.display()
+    );
+    println!("    agy gets {AGY_HOOK_SUMMARY}");
     for (client, skills) in [
         ("Claude", report.claude_skills),
         ("Codex", report.codex_skills),

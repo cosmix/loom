@@ -17,7 +17,7 @@ use crate::git::is_pre_commit_hook_installed;
 #[cfg(test)]
 mod tests;
 
-/// Check the git hooks, Claude permissions, and Codex-native hook installation.
+/// Check the git hooks, Claude permissions, and the Codex and agy hook installations.
 pub(super) fn check(repo_root: &Path) -> Vec<DetectedIssue> {
     let mut issues = Vec::new();
 
@@ -34,8 +34,23 @@ pub(super) fn check(repo_root: &Path) -> Vec<DetectedIssue> {
     if let Some(issue) = codex_hooks_issue_for(crate::fs::permissions::codex_hooks_need_install()) {
         issues.push(issue);
     }
+    if let Some(issue) = agy_hooks_issue_for(crate::fs::permissions::agy_hooks_need_install()) {
+        issues.push(issue);
+    }
 
     issues
+}
+
+pub(super) fn agy_hooks_issue_for(needs_install: bool) -> Option<DetectedIssue> {
+    needs_install.then(|| DetectedIssue {
+        action: RepairAction::Workspace(super::workspace::WorkspaceFix::HookScripts),
+        severity: Severity::Info,
+        description: "agy hook installation incomplete or outdated".to_string(),
+        fix_description: format!(
+            "Install Loom's agy hooks: {}",
+            crate::fs::permissions::AGY_HOOK_SUMMARY
+        ),
+    })
 }
 
 pub(super) fn codex_hooks_issue_for(needs_install: bool) -> Option<DetectedIssue> {
@@ -161,7 +176,7 @@ fn has_all_loom_permissions(val: &serde_json::Value) -> bool {
         .unwrap_or(false)
 }
 
-/// Install Claude Code and Codex hooks, configure permissions, and rebuild the
+/// Install Claude Code, Codex and agy hooks, configure permissions, and rebuild the
 /// skill keyword index. `verbose = true` (`loom repair --fix`) keeps today's
 /// per-step output; `verbose = false` (`loom init`'s unattended repair pass)
 /// does the identical work through the quiet variants and prints nothing.
@@ -170,41 +185,57 @@ pub(super) fn fix_hooks(repo_root: &Path, verbose: bool) -> Result<()> {
     if verbose {
         fix_hooks_with(
             repo_root,
-            install_hook_assets,
+            install_client_hooks,
             ensure_loom_permissions,
             rebuild_skill_index,
+            install_agy,
         )?;
     } else {
         fix_hooks_with(
             repo_root,
-            install_hook_assets,
+            install_client_hooks,
             ensure_loom_permissions_quiet,
             rebuild_skill_index_quiet,
+            install_agy,
         )?;
     }
     Ok(())
 }
 
 pub(super) fn install_hook_assets() -> Result<()> {
+    install_client_hooks()?;
+    install_agy()
+}
+
+fn install_client_hooks() -> Result<()> {
     crate::fs::permissions::install_loom_hooks()?;
     crate::fs::permissions::install_codex_hooks()?;
     Ok(())
 }
 
-pub(super) fn fix_hooks_with<I, P, R>(
+fn install_agy() -> Result<()> {
+    crate::fs::permissions::install_agy_hooks().map(drop)
+}
+
+/// `agy` runs last: a hooks file of the user's that it cannot read must not
+/// keep the Claude settings from being repaired.
+pub(super) fn fix_hooks_with<I, P, R, A>(
     repo_root: &Path,
     install: I,
     permissions: P,
     rebuild: R,
+    agy: A,
 ) -> Result<()>
 where
     I: FnOnce() -> Result<()>,
     P: FnOnce(&Path) -> Result<()>,
     R: FnOnce() -> Result<()>,
+    A: FnOnce() -> Result<()>,
 {
     install()?;
     permissions(repo_root)?;
-    rebuild()
+    rebuild()?;
+    agy()
 }
 
 /// Rebuild the skill keyword index using the built-in skill_index command

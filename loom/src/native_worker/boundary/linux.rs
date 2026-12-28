@@ -14,7 +14,8 @@ use anyhow::{Context, Result};
 use self::home::PlanHome;
 use super::environment::{environment, host_map, lookup, with_stage_cache, LOOM_BIN};
 use super::mounts::{self, CodexPackage};
-use super::{tmpdir, BoundarySpec, SpawnedBoundary, BOUNDARY_TMPDIR};
+use super::{sensitive_mask, tmpdir, BoundarySpec, SpawnedBoundary, BOUNDARY_TMPDIR};
+use crate::fs::sensitive::SensitiveFiles;
 use crate::os_confine::bwrap;
 use crate::os_confine::roots::{self, EnvView, ReadRoots};
 use crate::os_confine::scratch::CargoScratch;
@@ -216,6 +217,8 @@ pub(super) fn command(
     if let Some(launch) = &plan.launch {
         bind_launch(&mut command, &launch.loom_program, &launch.proxy_dir);
     }
+    // Last of the mounts, so none exposes a masked file again.
+    sensitive_mask::bind(&mut command, &plan.worktree, &SensitiveFiles::load());
     command.arg("--chdir").arg(&plan.worktree);
     bwrap::finish(&mut command, &plan.program, &plan.args);
     tmpdir::refuse_mount_targets(&command)?;

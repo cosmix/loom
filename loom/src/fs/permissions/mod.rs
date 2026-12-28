@@ -1,9 +1,10 @@
-//! Claude Code and Codex permissions and hook management for Loom.
+//! Claude Code, Codex and agy permissions and hook management for Loom.
 //!
 //! Manages two settings files:
 //! - `.claude/settings.json` - team-shared permissions (committed to git)
 //! - `.claude/settings.local.json` - user-local hooks and env vars (gitignored)
 
+mod agy_hooks;
 pub(crate) mod approved;
 mod codex_hooks;
 pub mod constants;
@@ -23,6 +24,10 @@ pub(crate) mod scratch_home;
 mod tests;
 
 // Re-export public API
+pub use agy_hooks::{
+    agy_hooks_dir, agy_hooks_need_install, agy_hooks_need_install_in, install_agy_hooks,
+    install_agy_hooks_to, AgyInstall, AGY_HOOK_SUMMARY,
+};
 pub use codex_hooks::{
     codex_hooks_need_install, codex_hooks_need_install_in, install_codex_hooks,
     install_codex_hooks_to,

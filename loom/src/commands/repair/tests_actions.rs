@@ -271,6 +271,7 @@ fn host_dependent_hook_and_jq_detectors_select_actions() {
     let expected = RepairAction::Workspace(workspace::WorkspaceFix::HookScripts);
     for mut issue in [
         hooks::codex_hooks_issue_for(true).unwrap(),
+        hooks::agy_hooks_issue_for(true).unwrap(),
         settings_checks::hook_scripts_issue_for(1, "fixture hooks").unwrap(),
     ] {
         assert_eq!(issue.action, expected);
@@ -278,6 +279,7 @@ fn host_dependent_hook_and_jq_detectors_select_actions() {
         assert_eq!(issue.action, expected);
     }
     assert!(hooks::codex_hooks_issue_for(false).is_none());
+    assert!(hooks::agy_hooks_issue_for(false).is_none());
     assert!(settings_checks::hook_scripts_issue_for(0, "fixture hooks").is_none());
 
     let mut jq = settings_checks::jq_missing_issue_for(false).unwrap();

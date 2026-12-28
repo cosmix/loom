@@ -31,7 +31,7 @@ fn test_hooks_config_structure() {
         ("Glob", "worktree-file-guard.sh"),
         ("Grep", "worktree-file-guard.sh"),
     ];
-    assert_eq!(pre_tool.len(), 41);
+    assert_eq!(pre_tool.len(), 48);
     for (entry, (matcher, script)) in pre_tool.iter().zip(expected_prefix) {
         assert_hook(entry, matcher, script);
     }
@@ -255,6 +255,31 @@ fn test_credential_guard_registered_for_every_file_tool() {
             "credential-guard.sh not registered as PreToolUse hook for matcher '{tool}'"
         );
     }
+}
+
+/// One entry per tool that opens a file. `Glob` lists names only.
+#[test]
+fn the_sensitive_files_guard_is_registered_for_every_opening_tool() {
+    let hooks = loom_hooks_config().unwrap();
+    let matchers: Vec<&str> = hooks["PreToolUse"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| hook_command(entry).ends_with(" hook run sensitive-files"))
+        .map(|entry| entry["matcher"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        matchers,
+        [
+            "Read",
+            "Grep",
+            "Edit",
+            "MultiEdit",
+            "Write",
+            "NotebookEdit",
+            "Bash"
+        ]
+    );
 }
 
 const FOREIGN_COMMAND: &str = "/home/user/.claude/hooks/my-custom-hook.sh";

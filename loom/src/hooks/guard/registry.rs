@@ -1,7 +1,7 @@
 //! The built-in guards by name.
 
 use super::verdict::GuardFn;
-use super::{discipline, finish, git, isolation, relay, tools};
+use super::{discipline, files, finish, git, isolation, relay, tools};
 
 pub(crate) mod interest;
 
@@ -22,18 +22,22 @@ pub(crate) struct Guard {
     pub requires_env: &'static [&'static str],
 }
 
-static GROUPS: [&[Guard]; 6] = [
+static GROUPS: [&[Guard]; 7] = [
     git::GUARDS,
     isolation::GUARDS,
     relay::GUARDS,
     finish::GUARDS,
     discipline::GUARDS,
     tools::GUARDS,
+    files::GUARDS,
 ];
 
 /// Guards that read tools besides Bash, by name; every other guard sees
 /// Bash calls only and allows the rest unread.
-static TOOL_SCOPES: &[(&str, &[&str])] = &[(tools::graph_answer::NAME, tools::graph_answer::TOOLS)];
+static TOOL_SCOPES: &[(&str, &[&str])] = &[
+    (tools::graph_answer::NAME, tools::graph_answer::TOOLS),
+    (files::sensitive::NAME, files::sensitive::TOOLS),
+];
 
 impl Guard {
     /// Whether the guard judges calls of `tool`.

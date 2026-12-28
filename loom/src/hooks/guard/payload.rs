@@ -11,7 +11,7 @@ const MAX_PAYLOAD_BYTES: u64 = 1024 * 1024;
 
 /// How long the payload may take to arrive in full. Claude Code closes stdin
 /// once the payload is written, so a stdin held open is a bad payload.
-const READ_DEADLINE: Duration = Duration::from_secs(1);
+pub(super) const READ_DEADLINE: Duration = Duration::from_secs(1);
 
 /// The payload when it arrives within the deadline and size bound, is a JSON
 /// object and holds a non-empty string `tool_name`.

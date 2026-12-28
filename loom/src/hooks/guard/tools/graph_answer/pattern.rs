@@ -67,7 +67,7 @@ const GREP_LONG_VALUES: &[&str] = &[
 /// is taken as self-contained (`-n`, `--glob=*.rs`): a value flag a newer
 /// release adds belongs in the table, or its value reads as the pattern.
 #[derive(Clone, Copy)]
-enum Tool {
+pub(in crate::hooks::guard) enum Tool {
     Rg,
     Grep,
 }
@@ -85,7 +85,7 @@ impl Tool {
 
     /// Short flags whose value is the rest of the cluster, else the next word.
     /// `-e` and `-f` are not here: they name patterns and have their own rule.
-    fn short_values(self) -> &'static str {
+    pub(in crate::hooks::guard) fn short_values(self) -> &'static str {
         match self {
             Tool::Rg => "ABCEMTdgjmrt",
             Tool::Grep => "ABCDdm",
@@ -93,7 +93,7 @@ impl Tool {
     }
 
     /// Long flags whose value is the next word unless given as `--flag=value`.
-    fn long_values(self) -> &'static [&'static str] {
+    pub(in crate::hooks::guard) fn long_values(self) -> &'static [&'static str] {
         match self {
             Tool::Rg => RG_LONG_VALUES,
             Tool::Grep => GREP_LONG_VALUES,

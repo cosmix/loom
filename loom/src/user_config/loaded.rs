@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use toml_edit::DocumentMut;
 
 use super::{
-    ceilings, docs, models, native, parse, plan, plan_hosted, pressure, read_user_file,
+    ceilings, docs, guard, models, native, parse, plan, plan_hosted, pressure, read_user_file,
     ConfigProblem, UserConfig,
 };
 
@@ -108,6 +108,7 @@ pub(crate) fn parse_document_lenient(text: &str) -> Result<(UserConfig, Vec<Conf
         models: models::ModelsSection::parse(&doc),
         efforts: super::efforts::EffortSection::parse(&doc),
         docs: docs::DocsSection::parse(&doc),
+        guard: guard::GuardSection::parse(&doc),
         native: native::NativeSection::parse(&doc),
         ceilings: ceilings::CeilingsSection::parse(&doc),
     };

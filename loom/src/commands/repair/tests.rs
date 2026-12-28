@@ -14,6 +14,7 @@ fn hook_repair_propagates_skill_index_write_failure() {
         || Ok(()),
         |_| Ok(()),
         || anyhow::bail!("simulated skill-index write failure"),
+        || Ok(()),
     )
     .expect_err("a failed skill-index rebuild must fail the repair action");
 
@@ -401,4 +402,23 @@ fn fix_issue_does_not_route_worktrees_issue_to_work_gitignore_fixer() {
             .any(|l| l.trim() == ".loom/work/" || l.trim() == ".loom/work"),
         "the .worktrees issue must not be routed to the work-gitignore fixer"
     );
+}
+
+/// The user's own agy hooks file cannot be read: the Claude settings are still
+/// repaired, and the repair still fails.
+#[test]
+#[serial_test::serial]
+fn a_malformed_agy_hooks_file_does_not_block_the_other_repairs() {
+    let home = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let _env = crate::assets::install::test_env::InstallRootsEnv::isolate(home.path());
+    let gemini = home.path().join(".gemini");
+    fs::create_dir_all(gemini.join("antigravity-cli")).unwrap();
+    fs::create_dir_all(gemini.join("config")).unwrap();
+    fs::write(gemini.join("config/hooks.json"), "{not json").unwrap();
+
+    let error = super::hooks::fix_hooks(root.path(), false).unwrap_err();
+
+    assert!(format!("{error:#}").contains("hooks.json"), "{error:#}");
+    assert!(root.path().join(".claude/settings.json").is_file());
 }

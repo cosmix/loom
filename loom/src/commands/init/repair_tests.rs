@@ -185,7 +185,7 @@ fn init_repair_renders_no_line_for_a_clean_workspace() {
     install_pre_commit_hook(root).unwrap();
     install_reference_transaction_hook(root).unwrap();
 
-    // Everything repo-local is now clean. The installed Claude and Codex hook
+    // Everything repo-local is now clean. The installed Claude, Codex and agy hook
     // checks read `HOME`, not the scratch repo — `startup_repairs_isolated`
     // points that at a scratch directory too, so they are the only repairs a
     // returned vector may still carry here.
@@ -193,7 +193,9 @@ fn init_repair_renders_no_line_for_a_clean_workspace() {
     for repair in &repairs {
         assert!(
             repair.description.contains("Loom hook scripts")
-                || repair.description == "Codex hook installation incomplete or outdated",
+                || repair.description == "Codex hook installation incomplete or outdated"
+                // Raised only on a host where the agy CLI is installed.
+                || repair.description == "agy hook installation incomplete or outdated",
             "unexpected non-clean repair on an otherwise clean workspace: {repairs:?}"
         );
     }

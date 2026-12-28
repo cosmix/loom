@@ -13,6 +13,8 @@ use super::hooks::config::{loom_command, Handler};
 use super::hooks::install_loom_hooks_to;
 use super::hooks::loom_bin::loom_binary;
 
+const SENSITIVE_FILES: &str = "hook run sensitive-files";
+
 const BASH_HOOKS: &[Handler] = &[
     Handler::Loom("hook run prefer-modern-tools"),
     Handler::Loom("hook run commit-filter"),
@@ -20,6 +22,7 @@ const BASH_HOOKS: &[Handler] = &[
     Handler::Loom("hook run worktree-isolation"),
     Handler::Script("no-preexisting-failures.sh"),
     Handler::Loom("hook run poll-guard"),
+    Handler::Loom(SENSITIVE_FILES),
 ];
 
 /// Install Codex hook scripts and merge their registrations into hooks.json,
@@ -120,6 +123,7 @@ fn desired_hooks(hooks_dir: &Path, loom_bin: &Path) -> Map<String, Value> {
     let apply_patch_handlers = vec![
         handler(hooks_dir, "codex-apply-patch.sh", Some("pre")),
         handler(hooks_dir, "no-preexisting-failures.sh", None),
+        command_handler(loom_command(loom_bin, SENSITIVE_FILES)),
     ];
 
     Map::from_iter([

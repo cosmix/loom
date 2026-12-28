@@ -15,7 +15,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use crate::completions;
-use crate::fs::permissions::install_loom_hooks_to;
+use crate::fs::permissions::{install_loom_hooks_to, AgyInstall};
 use crate::skills::{keyword_index::execute_in_agent_dir, SkillLayout, CATALOG_DIR_NAME};
 
 pub(super) use doctrine::install_doctrine;
@@ -38,6 +38,8 @@ pub struct InstallReport {
     pub pruned_agents: Vec<PathBuf>,
     pub hooks: usize,
     pub codex_hooks: usize,
+    /// agy's hooks file and the scripts installed for it.
+    pub agy_hooks: AgyInstall,
     pub claude_skills: SkillCounts,
     pub codex_skills: SkillCounts,
     pub agy_skills: SkillCounts,
@@ -59,6 +61,7 @@ pub fn install_all(
 ) -> Result<InstallReport> {
     ensure_distinct_dirs(paths)?;
     doctrine::check_destinations(paths)?;
+    AgyInstall::check_destination(&paths.gemini_dir)?;
     let layout = layout.unwrap_or_else(|| SkillLayout::read(&paths.claude_dir));
     let (agents, commands, mut backups, pruned_agents) = claude::install_files(
         &paths.claude_dir,
@@ -68,6 +71,8 @@ pub fn install_all(
     let hooks = install_loom_hooks_to(&paths.claude_hooks_dir())?;
     let codex_hooks = crate::fs::permissions::install_codex_hooks_to(&paths.codex_dir)?;
     let [claude_skills, codex_skills, agy_skills] = install_client_skills(paths, layout)?;
+    // After the skills: agy's hooks include the keyword index built from them.
+    let agy_hooks = crate::fs::permissions::install_agy_hooks_to(&paths.gemini_dir)?;
     backups.extend(install_doctrine(paths)?);
     claude::write_layout(&paths.claude_dir, layout)?;
     execute_in_agent_dir(&paths.claude_dir, false)?;
@@ -82,6 +87,7 @@ pub fn install_all(
         pruned_agents,
         hooks,
         codex_hooks,
+        agy_hooks,
         claude_skills,
         codex_skills,
         agy_skills,
@@ -203,7 +209,7 @@ fn back_up_asset(dest: &Path) -> Result<PathBuf> {
 /// backup taken and nothing reported. Shared by the doctrine files
 /// (`doctrine.rs`) and `claude::write_assets`, so both refuse it with
 /// the same message.
-fn ensure_not_dangling_symlink(dest: &Path) -> Result<()> {
+pub(crate) fn ensure_not_dangling_symlink(dest: &Path) -> Result<()> {
     let Some(metadata) = placement::symlink_metadata(dest)? else {
         return Ok(());
     };

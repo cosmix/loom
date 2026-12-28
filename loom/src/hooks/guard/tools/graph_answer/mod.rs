@@ -3,7 +3,7 @@
 //! answer names where it is defined, once per identifier per agent. The
 //! search always runs: this guard never blocks, denies or rewrites a call.
 
-mod pattern;
+pub(in crate::hooks::guard) mod pattern;
 #[cfg(test)]
 mod tests;
 

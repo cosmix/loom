@@ -1,6 +1,6 @@
 # Planner Rooms And Reviews
 
-> Two-mode streams, plan moves, fix lanes, timeouts
+> Streams, plan moves, fix lanes
 
 ## A Second Publish Stream Silenced One Mode
 

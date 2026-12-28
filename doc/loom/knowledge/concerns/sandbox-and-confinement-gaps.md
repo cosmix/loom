@@ -135,7 +135,9 @@ A stage agent's Bash is confined by the bubblewrap sandbox (the file-tool guard 
 Rule 10 forbids a stage from reading outside its worktree, but only the file tools enforce it
 (`loom-hooks/worktree-file-guard.sh`, PreToolUse on Read, Write, Edit, MultiEdit, NotebookEdit,
 Glob and Grep). From Bash a stage reads every sibling worktree under `R/.worktrees/` and the whole
-main checkout, untracked operator files such as `R/.env` included. `R/.git/config` stays readable
+main checkout, untracked operator files included. The `sensitive-files` hook refuses a command that
+names `R/.env` ([Sensitive Files](../architecture/sensitive-files.md)); a script that opens it itself
+still reads it, because the stage sandbox does not deny it. `R/.git/config` stays readable
 whatever loom does, because in-session git reads it; remote URLs there can carry tokens.
 
 Sibling-worktree reads are open, and the optional tail that would close them was not built. The

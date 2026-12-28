@@ -14,9 +14,12 @@ pub(crate) enum ParseInterest {
         also_all: &'static [&'static str],
         also_any: &'static [&'static str],
     },
+    /// A parse failure blocks when any of these words is present; the shared
+    /// needles do not count.
+    Named(&'static [&'static str]),
 }
 
-/// Words that make every blocking guard refuse an unparsable command.
+/// Words that make every `Blocking` guard refuse an unparsable command.
 pub(crate) const UNPARSED_NEEDLES: &[&str] = &["loom", "relay_v1", "git"];
 
 /// A blocking row that adds no words to [`UNPARSED_NEEDLES`].
@@ -43,6 +46,9 @@ const SHARED_ONLY: ParseInterest = ParseInterest::Blocking {
 /// - `poll-guard`: it blocks only retriable nudges.
 /// - `prefer-modern-tools`: it only advises.
 /// - `graph-answer`: it only advises.
+/// - `sensitive-files`: it blocks a command that opens a file with a sensitive name, or
+///   one that touches the user's allow list. The words are the names an agent meets in
+///   a project; the rarer ones pass, since this guard is a guardrail.
 const INTERESTS: &[(&str, ParseInterest)] = &[
     ("git-add-guard", SHARED_ONLY),
     ("loom-relay-guard", SHARED_ONLY),
@@ -65,6 +71,16 @@ const INTERESTS: &[(&str, ParseInterest)] = &[
     ("poll-guard", ParseInterest::Never),
     ("prefer-modern-tools", ParseInterest::Never),
     ("graph-answer", ParseInterest::Never),
+    (
+        "sensitive-files",
+        ParseInterest::Named(&[
+            ".env",
+            "id_rsa",
+            "id_ed25519",
+            ".pem",
+            "sensitive_files_allow",
+        ]),
+    ),
 ];
 
 /// The row of the guard `name`; a name without one never blocks.
@@ -79,6 +95,7 @@ pub(crate) fn parse_interest(name: &str) -> ParseInterest {
 pub(crate) fn blocks_on_unparsed(name: &str, text: &str) -> bool {
     match parse_interest(name) {
         ParseInterest::Never => false,
+        ParseInterest::Named(words) => mentions_any(text, words),
         ParseInterest::Blocking { also_all, also_any } => {
             mentions_any(text, UNPARSED_NEEDLES)
                 || (!also_all.is_empty() && mentions_all(text, also_all))
@@ -174,7 +191,7 @@ mod tests {
     #[test]
     fn ansi_c_quoting_blocks_every_blocking_row_only() {
         for name in interest_names() {
-            let blocking = matches!(parse_interest(name), ParseInterest::Blocking { .. });
+            let blocking = !matches!(parse_interest(name), ParseInterest::Never);
             assert_eq!(blocks_on_unparsed(name, "$'x' \"oops"), blocking, "{name}");
         }
     }
@@ -192,6 +209,23 @@ mod tests {
             "loom-relay-guard",
             r#"LOOM_R=1 true "oops"#
         ));
+    }
+
+    #[test]
+    fn sensitive_files_blocks_on_its_own_words_only() {
+        for text in [
+            r#"cat .env "oops"#,
+            r#"cat .e"n"v 'oops"#,
+            r#"cat ~/.ssh/id_rsa "oops"#,
+            r#"cat ID_ED25519 "oops"#,
+            r#"cat server.pem "oops"#,
+            r#"loom config -k guard.sensitive_files_allow "oops"#,
+        ] {
+            assert!(blocks_on_unparsed("sensitive-files", text), "{text:?}");
+        }
+        for text in [r#"git add x "oops"#, r#"loom status "oops"#] {
+            assert!(!blocks_on_unparsed("sensitive-files", text), "{text:?}");
+        }
     }
 
     #[test]

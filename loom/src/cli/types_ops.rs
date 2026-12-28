@@ -10,6 +10,7 @@
 use std::net::IpAddr;
 
 use super::types::parse_web_host;
+use crate::commands::hook::agy::AgyHookEvent;
 use crate::validation::clap_id_validator;
 use clap::{Args, Subcommand, ValueEnum};
 
@@ -286,6 +287,16 @@ pub enum HookCommands {
     Run {
         /// The guard to run, e.g. `git-add-guard`
         name: String,
+        /// Read agy's payload and answer in its format, for the guards agy is
+        /// registered with; agy reads a refusal from stdout with exit 0
+        #[arg(long)]
+        agy: bool,
+    },
+
+    /// agy SessionStart and PreInvocation entry point: emit context, or nothing
+    Agy {
+        /// The agy event being answered
+        event: AgyHookEvent,
     },
 
     /// Internal maintenance entry point invoked by the UserPromptSubmit hook

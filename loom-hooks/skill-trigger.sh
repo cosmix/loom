@@ -2,7 +2,8 @@
 """Suggest skills from prompt keywords and Loom's shared project discovery.
 
 One line per qualifying skill names its installed SKILL.md path; --codex reads
-the Codex tree instead of the Claude one.
+the Codex tree instead of the Claude one, and --agy the agy tree under
+~/.gemini/config, whose catalog sits one level up in ~/.gemini.
 Project discovery is bounded and delegated to loom hook project-types.
 The hook is advisory: unavailable discovery never blocks a user prompt.
 
@@ -21,7 +22,8 @@ from _bounded_input import read_input
 from _skill_tokens import _WORD_RE, _stems, _word_variants, tokenize
 
 CODEX = "--codex" in sys.argv[1:]
-if CODEX and os.environ.get("LOOM_CODEX_FORWARD"):
+AGY = "--agy" in sys.argv[1:]
+if (CODEX or AGY) and os.environ.get("LOOM_CODEX_FORWARD"):
     sys.exit(0)
 MAX_SUGGESTIONS = 5
 MIN_SCORE = 2
@@ -120,19 +122,24 @@ def _ledger_record(path, names):
 
 
 def _agent_root():
-    # The tree this copy is installed in: ~/.claude and ~/.codex each hold one.
+    # The tree this copy is installed in: ~/.claude, ~/.codex and
+    # ~/.gemini/config each hold one.
     hook_dir = os.path.dirname(os.path.abspath(__file__))
     if os.path.basename(hook_dir) == "loom" and os.path.basename(os.path.dirname(hook_dir)) == "hooks":
         return os.path.dirname(os.path.dirname(hook_dir))
     if CODEX:
         return os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
+    if AGY:
+        return os.path.expanduser("~/.gemini/config")
     return os.path.expanduser("~/.claude")
 
 
 AGENT_ROOT = _agent_root()
 INDEX_FILE = os.path.join(AGENT_ROOT, "hooks/loom/skill-keywords.json")
 SKILLS_DIR = os.path.join(AGENT_ROOT, "skills")
-CATALOG_DIR = os.path.join(AGENT_ROOT, "loom-skill-catalog")
+# agy's catalog is beside its config directory, the others' inside their root.
+CATALOG_ROOT = os.path.dirname(AGENT_ROOT) if AGY else AGENT_ROOT
+CATALOG_DIR = os.path.join(CATALOG_ROOT, "loom-skill-catalog")
 DEBUG_LOG = os.path.join(AGENT_ROOT, "hooks/loom/skill-trigger.log")
 
 

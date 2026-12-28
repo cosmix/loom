@@ -1071,6 +1071,24 @@
       }
     },
     {
+      "name": "guard.sensitive_files_allow",
+      "help": "Comma-separated globs of files agents may open although their names look sensitive (such as tests/fixtures/*.pem)",
+      "kind": {
+        "type": "string"
+      },
+      "scopes": ["user"],
+      "default": "",
+      "user": {
+        "value": "",
+        "set": false
+      },
+      "project": null,
+      "effective": {
+        "value": "",
+        "source": "default"
+      }
+    },
+    {
       "name": "native.codex_subagents",
       "help": "Let Codex workers start subagents once a probe of the installed Codex passed",
       "kind": {

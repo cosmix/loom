@@ -234,18 +234,19 @@ fn workspace_repair_leaves_a_worktree_symlink_in_place() {
 /// way to call `WorkspaceFix::HooksAndSettings.apply(root, false)` and assert
 /// it touched nothing outside `root`, since it always does. What IS provable
 /// without touching the real home directory is `fix_hooks_with`'s own
-/// contract (install, then permissions, then rebuild, in that order) via
+/// contract (install, then permissions, then rebuild, then agy, in that order) via
 /// recording closures — this is the same seam `hook_repair_propagates_skill_index_write_failure`
 /// in `repair/tests.rs` exercises, just asserting order instead of failure
 /// propagation.
 #[test]
-fn fix_hooks_with_runs_install_then_permissions_then_rebuild_in_order() {
+fn fix_hooks_with_runs_install_then_permissions_then_rebuild_then_agy() {
     let root = tempfile::tempdir().unwrap();
     let calls: Rc<RefCell<Vec<&'static str>>> = Rc::new(RefCell::new(Vec::new()));
 
     let install_calls = Rc::clone(&calls);
     let permissions_calls = Rc::clone(&calls);
     let rebuild_calls = Rc::clone(&calls);
+    let agy_calls = Rc::clone(&calls);
 
     crate::commands::repair::hooks::fix_hooks_with(
         root.path(),
@@ -261,10 +262,17 @@ fn fix_hooks_with_runs_install_then_permissions_then_rebuild_in_order() {
             rebuild_calls.borrow_mut().push("rebuild");
             Ok(())
         },
+        move || {
+            agy_calls.borrow_mut().push("agy");
+            Ok(())
+        },
     )
     .unwrap();
 
-    assert_eq!(*calls.borrow(), vec!["install", "permissions", "rebuild"]);
+    assert_eq!(
+        *calls.borrow(),
+        vec!["install", "permissions", "rebuild", "agy"]
+    );
 }
 
 /// Pins `HOME` for a test's duration and restores whatever value (or

@@ -1,6 +1,6 @@
 # Live Collaboration Delivery
 
-> yrs fork, merge and fixture traps
+> yrs fork, merge, fixture traps
 
 ## The yrs Snapshot Fork Produced Malformed Updates
 

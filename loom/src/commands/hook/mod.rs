@@ -4,6 +4,7 @@
 //! answered here, from the filesystem alone. No subcommand under this module
 //! may make a model call or a network call.
 
+pub mod agy;
 pub mod blocks;
 pub mod context_ceilings;
 pub mod idle_stop;

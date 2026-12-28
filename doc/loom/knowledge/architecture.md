@@ -22,7 +22,7 @@ Full `loom/src/` module tree, `.loom/work/` state layout, repo-root asset direct
 
 ## Worktree Isolation (4-Layer Defense) and Security Model
 
-→ [Worktree Isolation & Security](architecture/security-and-isolation.md), [Host-Side Git Routing](architecture/host-git-routing.md)
+→ [Worktree Isolation & Security](architecture/security-and-isolation.md), [Host-Side Git Routing](architecture/host-git-routing.md), [Sensitive Files](architecture/sensitive-files.md)
 
 ## Context Budget Enforcement
 
@@ -68,7 +68,7 @@ Four verification layers; **`truths` is NOT one of them** — merged into accept
 
 The `loom-hooks/` scripts, how they are embedded and installed, the SessionStart `hookSpecificOutput` contract, and the enforcement layers that keep subagents inside their lane (`commit-filter`, the worktree guards). The guards resolve paths physically against a tracked cwd (`_containment.sh`) and record their blocks in a per-stage ledger read by `loom hook blocks`.
 
-→ [Hook System](architecture/hook-system.md)
+→ [Hook System](architecture/hook-system.md), [Agy Hooks](architecture/agy-hooks.md)
 
 ## Monitor Subsystem (orchestrator/monitor/)
 

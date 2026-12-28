@@ -13,6 +13,12 @@ use std::time::Duration;
 /// times, each bounded at one or two seconds.
 pub(super) const GUARD_DEADLINE: Duration = Duration::from_secs(20);
 
+/// The one deadline of a whole `--agy` invocation, payload read included. agy
+/// lets the call run when a hook outlives its registered timeout
+/// (`fs/permissions/agy_hooks.rs`, `GUARD_TIMEOUT`), so this stays well below
+/// it; a test ties the two together.
+pub(crate) const AGY_DEADLINE: Duration = Duration::from_secs(7);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
     Running,

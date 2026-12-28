@@ -1,6 +1,6 @@
 # Checkout Identity
 
-> Persisted checkout identity: pin path and inode, never st_dev
+> Pin path and inode, never st_dev
 
 ## The Persisted Checkout Identity Pinned st_dev and Broke After a Reboot
 

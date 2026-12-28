@@ -67,9 +67,12 @@ fn strip_whitespace(s: &str) -> String {
 /// `stats_export_contracts`'s `run_export` and `verification_skeleton_contracts`'s
 /// `loom` (both clear the environment), `queue_watch_contracts`'s `WATCH` and
 /// `units_skeleton_cli_contracts`'s `unit_claim_help` (both remove every
-/// `LOOM_*` variable), `units_native_cli_contracts`'s `loom` (clears the
-/// environment), and `test_support`'s `loom_command` (scrubs through `clear_loom_env`; its
-/// `write_guard_shim` only writes the path into a shim whose caller controls the environment).
+/// `LOOM_*` variable), `units_native_cli_contracts`'s `loom` and
+/// `sensitive_files_guard_contracts`'s `Project::run` (both clear the
+/// environment), `integration/agy_hooks`'s `Host::run` (clears the
+/// environment), and `test_support`'s `loom_command` (scrubs through
+/// `clear_loom_env`; its `write_guard_shim` only writes the path into a shim
+/// whose caller controls the environment).
 /// A new test target that
 /// spawns the binary directly must scrub the same way and be added to this list.
 const SANCTIONED_SPAWNERS: &[&str] = &[
@@ -106,6 +109,8 @@ const SANCTIONED_SPAWNERS: &[&str] = &[
     "queue_watch_contracts.rs",
     "units_native_cli_contracts.rs",
     "units_skeleton_cli_contracts.rs",
+    "sensitive_files_guard_contracts.rs",
+    "integration/agy_hooks.rs",
 ];
 
 /// Files (relative to `loom/tests/`) that name the binary handle without a

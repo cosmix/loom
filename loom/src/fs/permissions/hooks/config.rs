@@ -96,6 +96,13 @@ const PRE_TOOL_HOOKS: &[(&str, Handler)] = &[
     ("MultiEdit", Script("credential-guard.sh")),
     ("Write", Script("credential-guard.sh")),
     ("NotebookEdit", Script("credential-guard.sh")),
+    ("Read", Loom("hook run sensitive-files")),
+    ("Grep", Loom("hook run sensitive-files")),
+    ("Edit", Loom("hook run sensitive-files")),
+    ("MultiEdit", Loom("hook run sensitive-files")),
+    ("Write", Loom("hook run sensitive-files")),
+    ("NotebookEdit", Loom("hook run sensitive-files")),
+    ("Bash", Loom("hook run sensitive-files")),
     ("Bash", Script("no-preexisting-failures.sh")),
     ("Write", Script("no-preexisting-failures.sh")),
     ("Edit", Script("no-preexisting-failures.sh")),
@@ -151,7 +158,7 @@ mod tests {
     fn every_registered_guard_is_built_into_the_binary() {
         // A guard registered on several matchers is one built-in guard.
         let names: std::collections::BTreeSet<&str> = super::guard_names().collect();
-        assert_eq!(names.len(), 9, "{names:?}");
+        assert_eq!(names.len(), 10, "{names:?}");
         for name in names {
             assert!(
                 crate::hooks::guard::registry::find(name).is_some(),

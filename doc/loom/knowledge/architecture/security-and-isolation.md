@@ -202,7 +202,7 @@ it makes (`git/runner.rs` `NO_HOOKS_ARGS`, owner decision 10), which silently wi
 
 ## Native Codex Worker Boundary
 
-The worker supervisor runs outside the stage session. On Linux it runs Codex in a bubblewrap PID namespace. On macOS it runs Codex under a Seatbelt profile. Both use a private Codex home and an allowlist CONNECT proxy (`native_worker/boundary/`). Only the stage's main agent can relay a worker start, message or cancel through the `subagents:control` request and `loom-control-subagents` guard. The supervisor must prove the boundary empty before releasing ownership. See [Boundary and Proxy](codex-concurrency.md#boundary-and-proxy) and [macOS Boundary](codex-concurrency.md#macos-boundary-seatbelt).
+The worker supervisor runs outside the stage session. On Linux it runs Codex in a bubblewrap PID namespace. On macOS it runs Codex under a Seatbelt profile. Both use a private Codex home and an allowlist CONNECT proxy (`native_worker/boundary/`). Only the stage's main agent can relay a worker start, message or cancel through the `subagents:control` request and `loom-control-subagents` guard. The supervisor must prove the boundary empty before releasing ownership. The project's sensitive files are masked inside it ([Sensitive Files](sensitive-files.md)). See [Boundary and Proxy](codex-concurrency.md#boundary-and-proxy) and [macOS Boundary](codex-concurrency.md#macos-boundary-seatbelt).
 
 ## Bootstrap Capsule
 

@@ -4,11 +4,12 @@
 //! kind") and the guard's `guard.json` into a session directory. It is a builder beside
 //! `sandbox::settings`, never `generate_settings_json`, which adds the package-manager cache
 //! writes, the orchestration-state reads and plan-authored config a planning session must not
-//! have. Layer 1 is `filesystem` and [`read_denies`], layer 2 and the hooks `permissions`;
+//! have. Layer 1 is `layer` over `filesystem` and [`read_denies`], layer 2 and the hooks `permissions`;
 //! layer 3 is the guard (`plan_session::guard`) the `PreToolUse` hook runs.
 
 mod assert;
 pub(crate) mod filesystem;
+mod layer;
 mod permissions;
 mod reads;
 
@@ -38,6 +39,8 @@ mod tests_kinds_fixture;
 mod tests_kinds_more;
 #[cfg(test)]
 mod tests_scope;
+#[cfg(test)]
+mod tests_sensitive;
 
 use std::borrow::Cow;
 use std::fs::File;
@@ -163,7 +166,7 @@ pub fn build_settings(
         own: own_dir(inputs)?,
     };
     let permissions = permissions::permissions(&build)?; // creates directories layer 1 lists
-    let sandbox = sandbox_layer(&build)?;
+    let sandbox = layer::sandbox_layer(&build)?;
     let mut settings = json!({
         "sandbox": sandbox,
         "permissions": permissions,
@@ -197,41 +200,6 @@ fn hosted_authoring(inputs: &SandboxInputs<'_>) -> Result<bool> {
         );
     }
     Ok(true)
-}
-
-/// Layer 1, the `sandbox` object: the full OS-sandbox block, or `{"enabled": false}` alone when
-/// `plan.sandbox` is off (the filesystem and network blocks would be dead config).
-fn sandbox_layer(build: &Build<'_>) -> Result<Value> {
-    let inputs = build.inputs;
-    if !inputs.sandbox {
-        return Ok(json!({ "enabled": false }));
-    }
-    let (deny_write, allow_write) = filesystem::write_lists(build)?;
-    let session = inputs.session_dir.path();
-    let reads = read_denies(
-        inputs.home,
-        inputs.project_root,
-        &inputs.runtime.dir,
-        session,
-    )?;
-    let mut allow_read = reads.carve_outs;
-    if let Some(own) = &build.own {
-        allow_read.push(filesystem::text(own)?);
-    }
-    Ok(json!({
-        "enabled": true,
-        "failIfUnavailable": true,
-        "autoAllowBashIfSandboxed": false,
-        "allowUnsandboxedCommands": false,
-        "network": { "strictAllowlist": true },
-        "credentials": crate::process::sign_in::credential_denies(),
-        "filesystem": {
-            "denyWrite": deny_write,
-            "allowWrite": allow_write,
-            "denyRead": reads.denied,
-            "allowRead": allow_read,
-        },
-    }))
 }
 
 /// Create the runtime directory and its grants: `drafts/` and `claims/` (0700) and an empty

@@ -1,6 +1,6 @@
 # Shared Tree Git Stash
 
-> No git stash on a tree a background subagent is still editing
+> No git stash beside a live subagent
 
 ## Stashing the tree while a background subagent edits it
 

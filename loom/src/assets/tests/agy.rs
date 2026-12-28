@@ -325,3 +325,27 @@ fn command_skills_do_not_drift_from_their_commands() {
         assert!(skill(name).contains(needle), "{name} lost: {needle}");
     }
 }
+
+/// A hooks file of the user's that cannot be written stops the install before
+/// any client has anything new.
+#[test]
+fn an_unreadable_agy_hooks_file_leaves_nothing_half_installed() {
+    for dangling in [false, true] {
+        let temp = TempDir::new().unwrap();
+        let paths = paths(&temp);
+        let hooks = paths.gemini_dir.join("config/hooks.json");
+        fs::create_dir_all(hooks.parent().unwrap()).unwrap();
+        if dangling {
+            symlink(temp.path().join("dotfiles/hooks.json"), &hooks).unwrap();
+        } else {
+            fs::write(&hooks, "{not json").unwrap();
+        }
+
+        assert_refused(&paths, "hooks.json");
+
+        for dir in [&paths.claude_dir, &paths.codex_dir] {
+            assert!(!dir.exists(), "{}", dir.display());
+        }
+        assert!(!paths.agy_skills_dir().exists());
+    }
+}

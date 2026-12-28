@@ -25,6 +25,7 @@ pub mod safe_fs;
 mod safe_io_contract_tests;
 pub mod safe_read;
 pub mod safe_replace;
+pub(crate) mod sensitive;
 pub mod session_files;
 pub(crate) mod stage_admission;
 pub mod stage_events;

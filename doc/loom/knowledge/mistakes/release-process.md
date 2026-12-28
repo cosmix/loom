@@ -1,6 +1,6 @@
 # Release Process
 
-> Release-cut mistakes: CI cancellation by a later push
+> A later push cancelled release CI
 
 ## A Changelog Push Cancelled the Fix Commit's macOS CI Job
 

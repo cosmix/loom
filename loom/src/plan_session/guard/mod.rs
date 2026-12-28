@@ -24,6 +24,8 @@ mod tests_reads_fixture;
 #[cfg(test)]
 mod tests_scope;
 #[cfg(test)]
+mod tests_sensitive;
+#[cfg(test)]
 mod tests_writes;
 
 use std::io::Read;
@@ -37,6 +39,7 @@ use serde_json::{json, Value};
 use self::paths::{absolute_lexical, inside, ReadRules};
 use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::fs::safe_read::read_to_string_bounded;
+use crate::hooks::guard::files::sensitive;
 use crate::plan_session::kind::{sort_result, SessionDir, SessionKind};
 use crate::plan_session::sandbox::filesystem::OMISSIONS;
 use crate::plan_session::sandbox::PRE_TOOL_USE;
@@ -173,9 +176,12 @@ fn evaluate(policy: &GuardPolicy, payload: &Value) -> Result<(), String> {
         .and_then(Value::as_str)
         .ok_or("the payload has no tool_name")?;
     let access = match tool {
-        "Edit" | "Write" | "MultiEdit" | "NotebookEdit" => Access::Write,
-        "Read" => Access::Read,
-        "Grep" | "Glob" => Access::Search,
+        "Edit" | "Write" | "MultiEdit" | "NotebookEdit" => Some(Access::Write),
+        "Read" => Some(Access::Read),
+        "Grep" | "Glob" => Some(Access::Search),
+        // The OS sandbox confines a command's paths; only the sensitive-file
+        // rule reads its text.
+        "Bash" => None,
         _ => return Ok(()),
     };
     let input = payload
@@ -186,6 +192,10 @@ fn evaluate(policy: &GuardPolicy, payload: &Value) -> Result<(), String> {
         None | Some(Value::Null) => None,
         Some(Value::String(cwd)) => Some(Path::new(cwd.as_str())),
         Some(_) => return Err("cwd is not a string".into()),
+    };
+    let sensitive = sensitive::refusal(payload, &policy.project_root).map_or(Ok(()), Err);
+    let Some(access) = access else {
+        return sensitive;
     };
     let path = paths::tool_path(tool, input, cwd, &policy.project_root)?;
     match access {
@@ -199,7 +209,8 @@ fn evaluate(policy: &GuardPolicy, payload: &Value) -> Result<(), String> {
             ReadRules::new(policy)?.check(&path, true)?;
             search::check_search(&policy.project_root, tool, input, &path)
         }
-    }
+    }?;
+    sensitive
 }
 
 /// Section 12's write table for the policy's kind; anything no row allows is denied.

@@ -4,7 +4,7 @@
 //! own hooks/loom/skill-keywords.json. Claude and Codex indexes stay separate.
 
 mod install;
-pub use install::execute_in_agent_dir;
+pub use install::{execute_for_agy, execute_in_agent_dir};
 
 use anyhow::{Context, Result};
 use serde::Deserialize;

@@ -211,6 +211,7 @@ run_test "stage-terminal-guard: blocks completed/verified, allows others" "$SCRI
 run_test "stage-terminal-guard: blocks MultiEdit once the stage is terminal" "$SCRIPT_DIR/stage-terminal-guard-multiedit.sh"
 run_test "user-prompt-context: short prompt produces no output" "$SCRIPT_DIR/user-prompt-context-short-prompt.sh"
 run_test "skill-trigger: forwarded Codex is silent, Claude unchanged" "$SCRIPT_DIR/skill-trigger-forward.sh"
+run_test "skill-trigger: --agy names the agy tree, forwarded is silent" "$SCRIPT_DIR/skill-trigger-agy.sh"
 run_test "skill-trigger: no subprocess without a match, a failed ledger lookup keeps the suggestion, a compound word is one hit" "$SCRIPT_DIR/skill-trigger-ledger-order.sh"
 run_test "user-prompt-context: no LOOM_WORK_DIR exits silently" "$SCRIPT_DIR/user-prompt-context-no-workdir.sh"
 run_test "user-prompt-context: malformed JSON fails open" "$SCRIPT_DIR/user-prompt-context-malformed-json.sh"

@@ -318,6 +318,7 @@ fn to_toml_string_renders_every_key_resolved() {
     let ceilings_at = rendered.find("[ceilings]").unwrap();
     let context_at = rendered.find("[context]").unwrap();
     let docs_at = rendered.find("[docs]").unwrap();
+    let guard_at = rendered.find("[guard]").unwrap();
     let models_at = rendered.find("[models]").unwrap();
     let native_at = rendered.find("[native]").unwrap();
     let plan_at = rendered.find("[plan]").unwrap();
@@ -326,7 +327,8 @@ fn to_toml_string_renders_every_key_resolved() {
     assert!(
         ceilings_at < context_at
             && context_at < docs_at
-            && docs_at < models_at
+            && docs_at < guard_at
+            && guard_at < models_at
             && models_at < native_at
             && native_at < plan_at
             && plan_at < pressure_at
@@ -412,6 +414,7 @@ const LITERAL_DEFAULTS: &[(&str, &str)] = &[
     ("models.integration_verify_model", "opus"),
     ("models.integration_verify_effort", "high"),
     ("docs.root", "doc"),
+    ("guard.sensitive_files_allow", ""),
     ("native.codex_subagents", "true"),
     ("native.agy_subagents", "true"),
     ("ceilings.max_parallel", "6"),

@@ -16,17 +16,17 @@ use crate::agy::launch::{AGY_ENV, AGY_PROTECTED};
 /// A host HOME holding its own `.gemini` and `.ssh`, an agy root with a
 /// login home, this run and another run, a worktree, an agy executable, a
 /// launcher and a proxy socket directory.
-struct AgyFixture {
+pub(super) struct AgyFixture {
     _dir: TempDir,
     root: PathBuf,
     home: PathBuf,
     agy: PathBuf,
     run_dir: PathBuf,
-    w: PathBuf,
+    pub(super) w: PathBuf,
 }
 
 impl AgyFixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let (dir, root) = canonical_tempdir();
         let (home, agy) = (root.join("home"), root.join("loom/agy"));
         let run_dir = agy.join("runs/run-a");
@@ -90,7 +90,7 @@ impl AgyFixture {
         host(&self.home)
     }
 
-    fn argv(&self, writable: bool) -> Vec<OsString> {
+    pub(super) fn argv(&self, writable: bool) -> Vec<OsString> {
         let host = self.host();
         argv(
             &Plan::real(&self.spec(&self.w, writable), &host).unwrap(),

@@ -20,6 +20,8 @@
 //!   is refused, so the login home, the other runs and the leases stay out;
 //! - the agy executable, `--ro-bind` at its own path unless a read root
 //!   already holds it: read and run;
+//! - `/dev/null`, `--ro-bind` over each sensitive file of the worktree, after
+//!   every other mount (`sensitive_mask`): no read, no write;
 //! - the private Cargo home at [`AGY_CARGO_HOME`], `--bind`: an empty scratch
 //!   directory removed with the boundary, read and written, with the host's
 //!   Cargo `registry` and `git`, `--ro-bind`, over it: read only.

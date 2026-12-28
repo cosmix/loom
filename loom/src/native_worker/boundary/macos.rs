@@ -20,8 +20,10 @@ use super::handshake::Control;
 use super::macos_spec::{plan, MacPlan, MacPrivate};
 use super::private_root;
 use super::{
-    kill_mac, seatbelt_profile, stderr_tail, BoundarySpec, HomeKind, Quiescence, SpawnedBoundary,
+    kill_mac, seatbelt_profile, sensitive_mask, stderr_tail, BoundarySpec, HomeKind, Quiescence,
+    SpawnedBoundary,
 };
+use crate::fs::sensitive::SensitiveFiles;
 use crate::native_worker::model::MacIdentity;
 use crate::native_worker::protocol::wire::SandboxMode;
 use crate::process::{spawn_retrying_text_busy, OwnedProcess};
@@ -182,7 +184,13 @@ fn prepare(
         .context("read the bridge port")?
         .port();
     let plan = plan(spec, private, port, host)?;
-    let profile = seatbelt_profile::profile_with(&plan.seatbelt, &plan.host_files)?;
+    let mut profile = seatbelt_profile::profile_with(&plan.seatbelt, &plan.host_files)?;
+    // Last, so no allow of the profile exposes a sensitive file again.
+    let sensitive = SensitiveFiles::load();
+    profile.push_str(&sensitive_mask::seatbelt_rules(
+        &plan.seatbelt.worktree,
+        &sensitive,
+    )?);
     let (supervisor_end, bridge_end) =
         UnixStream::pair().context("create the bridge control channel")?;
     Ok(Prepared {

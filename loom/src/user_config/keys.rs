@@ -69,12 +69,16 @@ pub fn number_max(name: &str) -> u32 {
 
 /// Reject free text a [`ValueKind::String`] key cannot hold. `docs.root` is
 /// spliced into globs, pathspecs and shell patterns, so it must pass
-/// [`crate::fs::docs_root::DocsRoot::parse`]; every other string key takes any text.
+/// [`crate::fs::docs_root::DocsRoot::parse`]; `guard.sensitive_files_allow`
+/// lifts a restriction, so each glob must be valid and narrower than every
+/// file. Every other string key takes any text.
 /// Empty text passes: it clears a string key (`write::clears_key`).
 pub fn check_text(name: &str, raw: &str) -> Result<()> {
     match name {
         "docs.root" if !raw.is_empty() => crate::fs::docs_root::DocsRoot::parse(raw)
             .map(drop)
+            .map_err(|error| anyhow::anyhow!("{name}: {error}")),
+        "guard.sensitive_files_allow" => crate::fs::sensitive::check_allow_list(raw)
             .map_err(|error| anyhow::anyhow!("{name}: {error}")),
         _ => Ok(()),
     }
@@ -278,6 +282,13 @@ const TAIL_KEYS: &[KeySpec] = &[
         field: "root",
         kind: ValueKind::String,
         help: "First-level directory holding loom plans, product docs and knowledge (default doc); an existing loom tree wins",
+    },
+    KeySpec {
+        name: "guard.sensitive_files_allow",
+        section: "guard",
+        field: "sensitive_files_allow",
+        kind: ValueKind::String,
+        help: "Comma-separated globs of files agents may open although their names look sensitive (such as tests/fixtures/*.pem)",
     },
 ];
 

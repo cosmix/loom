@@ -16,6 +16,8 @@
 mod findings;
 #[path = "plan_session_confinement/fixture.rs"]
 mod fixture;
+#[path = "plan_session_confinement/sensitive.rs"]
+mod sensitive;
 #[path = "plan_session_confinement/srt.rs"]
 mod srt;
 

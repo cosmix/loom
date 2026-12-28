@@ -22,7 +22,7 @@ const fixture = configResponseSchema.parse(fixtureJson);
 describe("sectionRows", () => {
   const sections = sectionRows(fixture.entries);
 
-  it("groups the fixture into ten sections in registry order", () => {
+  it("groups the fixture into eleven sections in registry order", () => {
     expect(sections.map((s) => s.section)).toEqual([
       "update",
       "context",
@@ -30,6 +30,7 @@ describe("sectionRows", () => {
       "models",
       "plan",
       "docs",
+      "guard",
       "native",
       "lanes",
       "ask",

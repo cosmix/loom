@@ -1,6 +1,6 @@
 # Hooks Macos And Bash32
 
-> macOS Bash 3.2 and BSD tool faults that Linux hook runs hid
+> macOS Bash 3.2 and BSD tool faults
 
 ## BSD `wc` Padding and Bare `sha256sum` Skipped the Reviewer Harvest on macOS, and the Hook Suite Never Ran in CI (2026-10-06)
 

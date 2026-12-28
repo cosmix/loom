@@ -75,6 +75,7 @@ pub use value::ConfigValue;
 pub(crate) mod ceilings;
 mod docs;
 pub mod efforts;
+mod guard;
 mod loaded;
 mod models;
 mod native;
@@ -166,6 +167,7 @@ pub struct UserConfig {
     models: models::ModelsSection,
     efforts: efforts::EffortSection,
     docs: docs::DocsSection,
+    guard: guard::GuardSection,
     native: native::NativeSection,
     ceilings: ceilings::CeilingsSection,
 }

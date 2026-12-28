@@ -5,7 +5,8 @@
 //! Linux: a bubblewrap sandbox with its own pid namespace, no network (only
 //! loopback), a read-only root and an allowlisted environment. The stage
 //! worktree is the only writable project path; `.loom`, `.git` and `.claude`
-//! inside it stay read-only. The Codex home is a private tmpfs on which only
+//! inside it stay read-only, and its sensitive files cannot be opened
+//! (`sensitive_mask`, on both platforms). The Codex home is a private tmpfs on which only
 //! `sessions/`, the auth files and `AGENTS.md` are bound from the host.
 //! `/tmp` is a private tmpfs mounted under every bind; the boundary's
 //! `TMPDIR` is `BOUNDARY_TMPDIR`, an empty directory on it, and the Codex
@@ -44,6 +45,8 @@ mod quiescence;
 pub mod quiescence_scan;
 mod seatbelt_host_files;
 pub mod seatbelt_profile;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod sensitive_mask;
 #[cfg(target_os = "linux")]
 mod tmpdir;
 
@@ -301,6 +304,9 @@ mod codex_home_tests;
 
 #[cfg(all(test, target_os = "linux"))]
 mod agy_linux_tests;
+
+#[cfg(all(test, target_os = "linux"))]
+mod sensitive_mask_linux_tests;
 
 #[cfg(all(test, target_os = "linux"))]
 mod policy_tests;

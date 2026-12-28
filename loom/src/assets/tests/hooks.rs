@@ -38,6 +38,26 @@ fn every_embedded_hook_is_installed_executable() {
 }
 
 #[test]
+fn agy_receives_the_hook_scripts_and_an_index_of_its_skills() {
+    let temp = TempDir::new().unwrap();
+    let report = install(&temp, SkillLayout::Core);
+    let paths = paths(&temp);
+    let hooks_dir = paths.gemini_dir.join("config/hooks/loom");
+
+    assert_eq!(report.agy_hooks.scripts, LOOM_HOOKS.len());
+    for (filename, _) in LOOM_HOOKS {
+        assert!(hooks_dir.join(filename).is_file(), "{filename}");
+    }
+    let index: serde_json::Value =
+        serde_json::from_slice(&fs::read(hooks_dir.join("skill-keywords.json")).unwrap()).unwrap();
+    // A catalogued skill is indexed from agy's catalog, outside `config`.
+    assert!(index["rust"]
+        .as_array()
+        .unwrap()
+        .contains(&serde_json::json!("loom-rust")));
+}
+
+#[test]
 fn both_clients_receive_their_own_skill_keyword_index() {
     let temp = TempDir::new().unwrap();
     install(&temp, SkillLayout::Core);

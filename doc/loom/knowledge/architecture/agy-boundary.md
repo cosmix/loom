@@ -22,6 +22,8 @@ Sessions are kept out of the agy root: every Claude session loom configures deni
 
 `crate::agy::launch` builds a `ProviderLaunch` ([codex concurrency](codex-concurrency.md#boundary-and-proxy)): `worker_launch` (`agy acp --dangerously-skip-permissions`, worktree writable), `print_launch` and `usage_launch` (worktree read-only). Every launch uses `PackageKind::Executable` (the agy file alone, bound read-only at its own path; a script is refused), `HomeKind::Agy { run_dir }`, protected names `AGY_PROTECTED` (`.claude`, `.codex`, `.agents`, `.gemini`) and `extra_env` beginning with `AGY_ENV` (`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, `AGY_CLI_DISABLE_AUTO_UPDATE=1`). agy always runs with `--dangerously-skip-permissions` inside the boundary, because loom's boundary is the one enforced boundary on both platforms (a nested Seatbelt profile cannot start, and agy's own sandbox can be bypassed by the model); no nesting qualification is needed. A launch refuses any host bind source or Seatbelt root (worktree, read roots, stage cache, package) that is, contains or lies inside the agy root; the only path under it a boundary reaches is the current run's directory.
 
+The project's sensitive files are masked in every launch, read-only ones included ([Sensitive Files](sensitive-files.md)).
+
 The proxy allowlist is `AGY_SANDBOX_DOMAINS`: `daily-cloudcode-pa.googleapis.com`, `www.googleapis.com`, `oauth2.googleapis.com`. Telemetry, avatar and updater hosts are refused without effect.
 
 ## Linux

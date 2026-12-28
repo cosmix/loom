@@ -30,6 +30,9 @@ impl UserConfig {
         if let Some(resolved) = self.docs_value_of(spec) {
             return resolved;
         }
+        if let Some(resolved) = self.guard_value_of(spec) {
+            return resolved;
+        }
         if let Some(resolved) = self.ceilings_value_of(spec) {
             return resolved;
         }
@@ -65,11 +68,12 @@ impl UserConfig {
     /// with sections in alphabetical order as rendered by `loom config --print`.
     pub fn to_toml_string(&self) -> String {
         format!(
-            "{}\n{}\n[context]\nceiling_tokens = {}\n\n{}\n{}\n{}\n{}\n{}\n{}\n[update]\ncheck = {}\ncheck_interval_hours = {}\n",
+            "{}\n{}\n[context]\nceiling_tokens = {}\n\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n[update]\ncheck = {}\ncheck_interval_hours = {}\n",
             self.efforts_toml("ask"),
             self.ceilings_toml(),
             ConfigValue::Number(self.context_ceiling_tokens()).to_toml_literal(),
             self.docs_toml(),
+            self.guard_toml(),
             self.efforts_toml("lanes"),
             self.models_toml(),
             self.native_toml(),

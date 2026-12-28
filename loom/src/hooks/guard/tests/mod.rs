@@ -1,5 +1,6 @@
 //! Tests of the guard framework and git-add-guard.
 
+mod agy;
 mod block_ledger;
 mod context;
 mod control;
