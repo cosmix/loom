@@ -21,6 +21,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use toml_edit::{value, Item, Table};
 
+use super::network_domains::print_network_hint;
+
 // Plan / config writes go through the centralized `fs::work_dir` API using
 // `toml_edit`, which preserves comments and unknown keys across edits.
 
@@ -130,7 +132,7 @@ pub fn initialize_with_plan(
     let parsed_plan = &plan.parsed_plan;
 
     print_plan_notices(parsed_plan, repo_root);
-    suggest_network_domains(parsed_plan, repo_root);
+    print_network_hint(parsed_plan, canonical_path, repo_root);
 
     let stages = parsed_plan.stages.clone();
 
@@ -185,30 +187,6 @@ fn print_plan_notices(parsed_plan: &ParsedPlan, repo_root: &Path) {
     let sandbox_warnings = check_sandbox_recommendations(&parsed_plan.metadata, Some(repo_root));
     for warning in &sandbox_warnings {
         println!("  {} {}", "⚠".yellow().bold(), warning.yellow());
-    }
-}
-
-fn suggest_network_domains(parsed_plan: &ParsedPlan, repo_root: &Path) {
-    // If plan has no sandbox network domains, suggest some based on project type
-    if parsed_plan
-        .metadata
-        .loom
-        .sandbox
-        .network
-        .allowed_domains
-        .is_empty()
-    {
-        let domains = crate::language::suggested_network_domains(repo_root);
-        if !domains.is_empty() {
-            println!(
-                "  {} {}",
-                "💡".blue(),
-                "No sandbox network domains configured. Suggested domains for your project:".blue()
-            );
-            for d in &domains {
-                println!("      - \"{}\"", d);
-            }
-        }
     }
 }
 

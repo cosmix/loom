@@ -349,7 +349,7 @@ flowchart LR
 
 A plan is a markdown file holding a list of stages, each with its dependencies and the commands that prove it is done.
 
-1. **Init.** `loom init <plan-path>` parses the plan and creates the state for every stage under `.loom/work/`.
+1. **Init.** `loom init <plan-path>` parses the plan and creates the state for every stage under `.loom/work/`. When the plan names no sandbox network domains, `loom init` prints the registry domains the project needs, the plan YAML that allows them for every run and the command that re-initializes the plan with them; it asks nothing and changes nothing ([Sandbox Configuration](#sandbox-configuration)).
 2. **Schedule.** `loom run` starts a daemon and an orchestrator. Every stage whose dependencies are met gets its own worktree (`.worktrees/<stage-id>`, branch `loom/<stage-id>`) and its own Claude Code session, briefed by a signal file: the assignment, the relevant knowledge, and the memory of earlier sessions.
 3. **Work.** The plan's units divide the work, the daemon schedules them, and the session's main agent spawns the workers that `loom subagents watch --queue` names (in a stage without units it assigns its own) and records what it learns with `loom memory`.
 4. **Verify.** In a session, `loom stage complete` asks the daemon to run the stage's acceptance criteria and the goal-backward checks in a host job; the operator's shell runs them locally. A failure leaves the stage `Executing`, and the agent has to fix the work and try again.

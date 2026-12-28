@@ -7,6 +7,7 @@ mod base_branch;
 mod cleanup;
 mod execute;
 mod git_hooks;
+mod network_domains;
 mod plan_setup;
 
 #[cfg(test)]
