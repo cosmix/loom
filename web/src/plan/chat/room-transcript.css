@@ -170,6 +170,33 @@
 /* An open decision stands under the log, over the composer, on the panel's gutter as every other
  * part is: the card (chat-decision.css) is not flush with the panel's edges. */
 .chat-room-frame > .chat-decision {
-  flex: none;
+  flex: 0 1 auto;
+  /* A card squeezed by others keeps up to 12rem and never more than its content; the first value
+   * stands where calc-size() is unknown and is below the shortest card. */
+  min-height: min(9rem, 100%);
+  min-height: calc-size(min-content, min(size, 12rem, 100%));
   margin: 0 var(--chat-gutter) var(--space-2);
+}
+
+/* The log with the "New activity" pill over its foot. The frame scrolls between decisions, so a
+ * pill placed against the frame would ride up onto a card. */
+.chat-room-log {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  /* In a window with room for the card alone the log gives up all of its height; its padding cannot
+   * shrink, so it is clipped here and never lies on the card. */
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A tall card must not take the pill with it: from a 13rem frame up the log keeps its height. */
+.chat-room-log:has(> .chat-follow) {
+  min-height: clamp(0px, 100% - 13rem, var(--control-height-sm) + var(--space-3));
+}
+
+/* Several decisions at once keep a usable height each, and the frame scrolls between them. */
+.chat-room-frame:has(> .chat-decision) {
+  overflow-y: auto;
 }

@@ -19,6 +19,7 @@ import {
   settle,
   startPlanner,
 } from "./chat-layout-kit.mjs";
+import { checkPermissionCards } from "./chat-layout-permission.mjs";
 
 // The panel docks from 81rem (1296px: DOCK_FROM_REM in src/plan/chat/panel-width.ts), at 20rem there;
 // under it the chat is a sheet as tall as the window.
@@ -170,6 +171,9 @@ try {
   });
   await chat.close();
   await readerStaysPut();
+  const cards = await checkPermissionCards(browser, planner.origin, shots);
+  failures.push(...cards.failures);
+  checked += cards.checked;
 } finally {
   await browser.close();
   await planner.close();

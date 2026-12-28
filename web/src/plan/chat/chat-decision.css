@@ -9,6 +9,7 @@
   display: grid;
   min-width: 0;
   grid-template-columns: 10px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   border: 1px solid color-mix(in oklab, var(--hazard-warning) 25%, transparent);
   border-radius: var(--chat-card-corner, 14px);
@@ -30,11 +31,64 @@
   background-color: color-mix(in oklab, var(--hazard-warning) 6%, transparent);
 }
 
+/* In a card shorter than its content the request gives way first, so the title and the action
+ * rows stay in view; a card too short for that scrolls as a whole. */
 .chat-decision-body {
-  display: grid;
+  --scroll-ground: var(--background);
+  display: flex;
   min-width: 0;
+  min-height: 0;
+  flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4) var(--space-4);
+  overflow-y: auto;
+  scroll-padding-bottom: calc(var(--control-height-sm) + var(--space-4));
+}
+
+.chat-decision-body > * {
+  flex-shrink: 0;
+}
+
+/* In a card too short for its content, Allow and Deny stay at its foot, over what scrolls under
+ * them; the row's own place in the flow is after the request, so all of it scrolls into view. The
+ * offset leaves --space-2 of the body's padding under the row, which the shadow fills. */
+.chat-decision-body > .chat-decision-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(var(--space-2) - var(--space-4));
+  background: var(--background);
+  box-shadow: 0 0 0 var(--space-2) var(--background);
+}
+
+/* The command, path or patch the holder approves, on --muted. */
+.chat-decision-body > .chat-decision-request {
+  --scroll-ground: var(--muted);
+  flex-shrink: 1;
+  /* About four lines, or all of a shorter request; one line where calc-size() is unknown. */
+  min-height: 2.5rem;
+  min-height: calc-size(min-content, min(size, 6rem));
+  padding: 6px var(--space-2);
+  border-radius: 6px;
+  overflow-y: auto;
+}
+
+.chat-decision-request:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* A box that scrolls says so: a soft edge on the side that has more (the ground's own colour,
+ * scrolling with the content, covers the cue at either end). */
+.chat-decision-body,
+.chat-decision-body > .chat-decision-request {
+  background:
+    linear-gradient(var(--scroll-ground), transparent) top / 100% var(--space-4) local no-repeat,
+    linear-gradient(transparent, var(--scroll-ground)) bottom / 100% var(--space-4) local no-repeat,
+    linear-gradient(var(--scroll-cue), transparent) top / 100% var(--space-2) scroll no-repeat,
+    linear-gradient(transparent, var(--scroll-cue)) bottom / 100% var(--space-2) scroll no-repeat,
+    var(--scroll-ground);
+  --scroll-cue: color-mix(in oklab, var(--foreground) 16%, transparent);
+  scrollbar-width: thin;
 }
 
 .chat-decision-title {
@@ -54,13 +108,6 @@
 
 .chat-decision p {
   margin: 0;
-}
-
-/* The command, path or patch the holder approves: mono at the secondary size on --muted. */
-.chat-decision .chat-tool-pre {
-  padding: 6px var(--space-2);
-  border-radius: 6px;
-  background: var(--muted);
 }
 
 .chat-decision-actions {

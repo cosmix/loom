@@ -112,7 +112,16 @@ function FileEditBody({ edit }: { edit: FileEdit }): JSX.Element {
   );
 }
 
+/** What the holder is asked to approve. It scrolls in a short panel, so it takes the focus. */
 export function PermissionBody({ item }: { item: Permission }): JSX.Element {
+  return (
+    <div className="chat-decision-request" role="group" aria-label="Request details" tabIndex={0}>
+      <RequestText item={item} />
+    </div>
+  );
+}
+
+function RequestText({ item }: { item: Permission }): JSX.Element {
   const input = parsedInput(item.input);
   const fields = asFields(input);
   const edit = fileEdit(item.tool, fields);

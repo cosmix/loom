@@ -165,7 +165,18 @@ function sessionFrame(chat) {
   return { type: "chat", frame: "session_snapshot", session_id: chat.session.id, snapshot };
 }
 
-async function mockServer(page, origin, frames, { rest, hello }) {
+/** A feature room: its list answers `list`, and opening the chat answers its snapshot. */
+function playRoom(socket, room) {
+  room.push = (frame) => socket.send(JSON.stringify({ type: "chat", ...frame }));
+  socket.onMessage((data) => {
+    const sent = JSON.parse(data);
+    if (sent.type !== "chat") return;
+    if (sent.command === "list") room.push(room.list);
+    if (sent.command === "open") room.push(room.snapshot);
+  });
+}
+
+async function mockServer(page, origin, frames, { rest, hello, room }) {
   const { run = null, ...chat } = frames;
   // Vite's fallback page is the dashboard; the planner server answers every route with plan.html,
   // a document's own route (`/files/plans/PLAN-a.md`) included.
@@ -191,6 +202,7 @@ async function mockServer(page, origin, frames, { rest, hello }) {
   await page.routeWebSocket(
     (url) => url.pathname === "/ws",
     (socket) => {
+      if (room) playRoom(socket, room);
       socket.send(JSON.stringify(helloFrame(hello)));
       // A scenario with no session plays no frame: the panel starts with none.
       if (chat.session) socket.send(JSON.stringify(sessionFrame(chat)));
@@ -218,7 +230,16 @@ function shownBody(frames) {
 export async function openChat(
   browser,
   origin,
-  { viewport, scenario, draft = DRAFT, route = "/files", storage = {}, rest = {}, hello = {} },
+  {
+    viewport,
+    scenario,
+    draft = DRAFT,
+    route = "/files",
+    storage = {},
+    rest = {},
+    hello = {},
+    room,
+  },
 ) {
   const frames = typeof scenario === "string" ? SCENARIOS[scenario]() : scenario;
   const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
@@ -230,12 +251,13 @@ export async function openChat(
   await context.addInitScript((entries) => {
     for (const [key, value] of entries) localStorage.setItem(key, value);
   }, Object.entries(seeded));
-  await mockServer(page, origin, frames, { rest, hello });
+  await mockServer(page, origin, frames, { rest, hello, room });
   await page.goto(origin + route, { waitUntil: "load" });
   if (route !== KICKOFF && viewport.width < 1296) await page.click("[data-chat-sheet-trigger]");
+  if (room) await page.locator("button", { hasText: room.list.chats[0].name }).click();
   // An ended run's composer is the ended line, with no field to wait for.
   if (!frames.run?.ended) await page.waitForSelector(`${COLUMN} .chat-composer-field`);
-  await page.waitForSelector(shownBody(frames));
+  await page.waitForSelector(room ? ".chat-decision button" : shownBody(frames));
   await page.evaluate(() => document.fonts.ready);
   await settle(page);
   return { page, errors, close: () => context.close() };

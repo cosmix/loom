@@ -124,20 +124,28 @@ export function RoomTranscript({ room }: { room: RoomSnapshot }) {
   const scroll = useFollow(turns, room.messages);
   return (
     <div className="chat-transcript-frame chat-room-frame">
-      <div
-        ref={scroll.scroller}
-        onScroll={scroll.onScroll}
-        role="log"
-        aria-label="Chat transcript"
-        aria-live="polite"
-        aria-relevant="additions"
-        tabIndex={0}
-        className="chat-transcript chat-room-transcript min-h-0 flex-1 overflow-y-auto overscroll-contain font-sans"
-        style={{ unicodeBidi: "plaintext", direction: "ltr", overflowAnchor: "none" }}
-      >
-        <div ref={scroll.content} className="chat-transcript-flow">
-          <RoomConversation room={room} live={live} />
+      {/* The pill lies on the log, not on the frame, which scrolls between decisions. */}
+      <div className="chat-room-log">
+        <div
+          ref={scroll.scroller}
+          onScroll={scroll.onScroll}
+          role="log"
+          aria-label="Chat transcript"
+          aria-live="polite"
+          aria-relevant="additions"
+          tabIndex={0}
+          className="chat-transcript chat-room-transcript min-h-0 flex-1 overflow-y-auto overscroll-contain font-sans"
+          style={{ unicodeBidi: "plaintext", direction: "ltr", overflowAnchor: "none" }}
+        >
+          <div ref={scroll.content} className="chat-transcript-flow">
+            <RoomConversation room={room} live={live} />
+          </div>
         </div>
+        {scroll.activity && (
+          <button type="button" onClick={scroll.follow} className="chat-follow">
+            New activity
+          </button>
+        )}
       </div>
       {room.prompts
         .filter(({ answer }) => answer == null)
@@ -153,11 +161,6 @@ export function RoomTranscript({ room }: { room: RoomSnapshot }) {
             }
           />
         ))}
-      {scroll.activity && (
-        <button type="button" onClick={scroll.follow} className="chat-follow">
-          New activity
-        </button>
-      )}
     </div>
   );
 }
