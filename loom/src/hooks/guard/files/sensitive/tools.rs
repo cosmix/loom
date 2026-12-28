@@ -5,9 +5,11 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::super::super::context::Context;
-use super::judge::{Judge, Rule};
+use super::judge::{Closed, Judge, Rule};
 use super::message::Hit;
 use super::names::{selects_path, split_globs, Scope};
+use super::recursive::exclusions::{exclusions, shown, Left};
+use super::recursive::types::Types;
 use super::recursive::{reached, Walk};
 
 pub(super) fn judge(judge: &Judge, ctx: &Context, dir: Option<&Path>) -> Option<Hit> {
@@ -42,28 +44,42 @@ fn input_text<'v>(input: &'v Value, key: &str) -> Option<&'v str> {
 /// A `Grep` that prints the lines of a directory's files. It runs ripgrep with
 /// hidden files on and ignore files honoured, so it reads an env file git does
 /// not ignore. The other output modes, the default among them, print no
-/// contents, and a type filter selects source files alone.
+/// contents.
 fn grep_of_directory(judge: &Judge, ctx: &Context, dir: Option<&Path>) -> Option<Hit> {
     let input = ctx.tool_input();
-    if input_text(input, "output_mode") != Some("content") || input_text(input, "type").is_some() {
+    let typed = input_text(input, "type");
+    let extras = || judge.policy().has_extras();
+    if input_text(input, "output_mode") != Some("content") || (typed.is_some() && !extras()) {
         return None;
     }
     let root = judge.directory_at(dir, input_text(input, "path").unwrap_or("."))?;
+    if judge.closes_directory(&root) {
+        let path = root.display().to_string();
+        return Some(Hit::File { path });
+    }
     let globs: Vec<String> = split_globs(input_text(input, "glob").unwrap_or("")).collect();
-    // As for `rg --hidden`: a file that is not hidden is read by any search.
-    let reads = |name: &str| name.starts_with('.') && grep_selects(&globs, name);
+    let types = Types::new(ctx, typed.into_iter().collect());
+    let reads = |name: &str, closed| {
+        let counts = match closed {
+            Closed::Extra => types.select(name),
+            // As for `rg --hidden`: a file that is not hidden is read by any
+            // search. A type filter selects source files, hardly one of these.
+            Closed::BuiltIn => name.starts_with('.') && !name.contains('/') && typed.is_none(),
+        };
+        counts && grep_selects(&globs, name)
+    };
     let walk = Walk {
         root: &root,
         reads: &reads,
         skips_ignored: true,
-        deep: false,
+        deep: extras(),
         follows: false,
     };
     let names = reached(judge, ctx, &walk);
     (!names.is_empty()).then(|| Hit::Search {
         root: root.display().to_string(),
-        flags: grep_exclusions(&names),
-        names,
+        flags: grep_exclusions(&globs, &exclusions(judge, &root, &names)),
+        names: shown(judge, &root, &names),
     })
 }
 
@@ -75,15 +91,13 @@ fn grep_selects(globs: &[String], name: &str) -> bool {
         && !excluding.iter().any(|glob| matches(&glob[1..]))
 }
 
-/// The `glob` parameter that leaves `names` out.
-fn grep_exclusions(names: &[String]) -> String {
-    let mut globs: Vec<String> = names
-        .iter()
-        .map(|name| match name.starts_with(".env") {
-            true => "!.env*".to_owned(),
-            false => format!("!{name}"),
-        })
-        .collect();
+/// The `glob` parameter that leaves `left` out as well as what `globs` do.
+fn grep_exclusions(globs: &[String], left: &[Left]) -> String {
+    let mut globs = globs.to_vec();
+    globs.extend(left.iter().map(|left| match left {
+        Left::Name(name) if name.starts_with(".env") => "!.env*".to_owned(),
+        left => format!("!{}", left.glob()),
+    }));
     globs.dedup();
     format!("the glob '{}' or a narrower path", globs.join(" "))
 }

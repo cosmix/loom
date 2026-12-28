@@ -1,7 +1,7 @@
 //! Layer 1 of a planning session: the `sandbox` object of its settings.
 //!
-//! The project's existing sensitive files (`fs::sensitive`) join `denyRead`
-//! here, so that `cat .env` in Bash fails; the file tools are judged by name,
+//! The project's existing sensitive files (`fs::sensitive`), the user's extra
+//! ones included, join `denyRead` here, so that `cat .env` in Bash fails; the file tools are judged by name,
 //! live, by the guard. They are not part of [`read_denies`]: the guard
 //! recomputes that on every tool call, and the list takes a walk of the project.
 //!
@@ -55,7 +55,8 @@ pub(super) fn sandbox_layer(build: &Build<'_>) -> Result<Value> {
 }
 
 /// The `denyRead` entries of the existing sensitive files of the project at
-/// `root`. Only existing files are listed: an absent `denyRead` path mounts
+/// `root`, and of what an absolute extra entry names elsewhere; a directory the
+/// user closed as a whole is one entry. Only existing files are listed: an absent `denyRead` path mounts
 /// nothing (the placeholder bubblewrap leaves on the host is a `denyWrite`
 /// matter), so naming a file ahead of its creation would not close it.
 fn sensitive_denies(root: &Path) -> Vec<String> {

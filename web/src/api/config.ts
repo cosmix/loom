@@ -14,6 +14,8 @@ export const configKindSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("number") }),
   z.object({ type: z.literal("enum"), variants: z.array(z.string()) }),
   z.object({ type: z.literal("string") }),
+  /// One comma-separated string, edited entry by entry.
+  z.object({ type: z.literal("list") }),
 ]);
 /// `value` is the value resolved at that scope (the inherited one when the
 /// file does not set it); `set` is whether the file itself sets it.

@@ -171,7 +171,7 @@ function SettingsCard({
 }): ReactElement {
   const headingId = `${id}-${rowKey(row)}-h`;
   const entries = rowEntries(row);
-  const help = row.kind === "pair" ? row.caption : row.entry.help;
+  const help = row.kind === "pair" ? row.caption : (row.caption ?? row.entry.help);
   const figure = row.kind === "pair" ? undefined : row.entry.figure;
   const note = row.kind === "pair" ? undefined : row.entry.note;
   const projectFits = section.projectAllowed && data.project.available;

@@ -1,6 +1,7 @@
 //! Programs handed a key or an env file they use without showing it, and the
 //! command a launcher among them runs.
 
+use crate::fs::sensitive::is_plain_word;
 use crate::parser::shell_lex::Word;
 
 /// Options whose value is a key, certificate or env file handed to a client or
@@ -20,7 +21,7 @@ struct Client {
     identity: bool,
     /// Subcommands: one word of each group must be given.
     needs: &'static [&'static [&'static str]],
-    /// Options that print what was loaded.
+    /// Options that print what was loaded, also with a value attached.
     voided_by: &'static [&'static str],
     /// The first operand, other than `run`, starts a command of its own.
     launches: bool,
@@ -78,12 +79,114 @@ const CLIENTS: &[Client] = &[
         ..CLIENT
     },
     Client {
+        programs: &["rclone"],
+        flags: &["--config"],
+        voided_by: &["dump", "show"],
+        ..CLIENT
+    },
+    Client {
+        programs: &["s3cmd"],
+        flags: &["-c", "--config"],
+        voided_by: &["--dump-config"],
+        ..CLIENT
+    },
+    Client {
+        programs: &["age"],
+        flags: &["-i", "--identity"],
+        ..CLIENT
+    },
+    Client {
         programs: &["kubectl"],
         flags: &["--from-env-file"],
         needs: &[&["create"], &["secret", "configmap", "cm"]],
         ..CLIENT
     },
+    Client {
+        programs: &["kubectl"],
+        flags: &["-f", "--filename"],
+        glued: Some("-f"),
+        needs: &[&["apply", "create", "replace", "delete"]],
+        voided_by: &["-o", "--output", "--dry-run"],
+        ..CLIENT
+    },
+    Client {
+        programs: &["helm"],
+        flags: &["-f", "--values"],
+        glued: Some("-f"),
+        ..CLIENT
+    },
+    Client {
+        programs: &["gcloud"],
+        flags: &["--key-file"],
+        ..CLIENT
+    },
 ];
+
+/// Programs that take nothing but a key or profile to use and print none.
+const KEY_USERS: &[&str] = &["ssh-add", "openvpn"];
+
+/// Programs whose bare words are subcommands, targets, test or resource names.
+/// `make kubeconfig` writes a file its next run would otherwise trip over.
+const TAKES_NAMES: &[&str] = &[
+    "ansible",
+    "ansible-playbook",
+    "apt",
+    "aws",
+    "az",
+    "brew",
+    "bun",
+    "bunx",
+    "bundle",
+    "cargo",
+    "composer",
+    "deno",
+    "docker",
+    "dotnet",
+    "gcloud",
+    "gh",
+    "glab",
+    "gmake",
+    "go",
+    "gradle",
+    "gradlew",
+    "helm",
+    "heroku",
+    "jest",
+    "just",
+    "kind",
+    "kubectl",
+    "loom",
+    "make",
+    "mix",
+    "mvn",
+    "npm",
+    "npx",
+    "nx",
+    "op",
+    "php",
+    "pnpm",
+    "podman",
+    "poetry",
+    "pulumi",
+    "pytest",
+    "rails",
+    "rake",
+    "rspec",
+    "task",
+    "terraform",
+    "tofu",
+    "tox",
+    "turbo",
+    "uv",
+    "vault",
+    "vercel",
+    "vitest",
+    "wrangler",
+    "yarn",
+];
+
+/// Subcommands of those that copy or upload the files they are given.
+const COPIES: &[&str] = &["cat", "cp", "gist", "mv", "sync", "upload"];
 
 /// Archivers whose `-x` and `--exclude` take every word up to the next option.
 const ARCHIVERS: &[&str] = &["zip", "unzip"];
@@ -102,9 +205,8 @@ pub(super) struct Handed {
     pub(super) launched: Vec<Word>,
 }
 
-/// `ssh-add` takes nothing but keys and prints no private one.
 pub(super) fn handed(program: &str, args: &[Word]) -> Handed {
-    if program == "ssh-add" {
+    if KEY_USERS.contains(&program) {
         return Handed {
             kept: Vec::new(),
             launched: Vec::new(),
@@ -112,12 +214,13 @@ pub(super) fn handed(program: &str, args: &[Word]) -> Handed {
     }
     let Some((client, from, own)) = client(program, args) else {
         return Handed {
-            kept: without_keys(program, None, args),
+            kept: without_names(program, without_keys(program, None, args)),
             launched: Vec::new(),
         };
     };
     let mut kept = args[..from].to_vec();
     kept.extend(without_keys(program, Some(client), &args[from..own.end]));
+    let mut kept = without_names(program, kept);
     let launched = match own.launched {
         Some(at) => args[at..].to_vec(),
         None => {
@@ -126,6 +229,17 @@ pub(super) fn handed(program: &str, args: &[Word]) -> Handed {
         }
     };
     Handed { kept, launched }
+}
+
+/// `args` without the ordinary words a program of [`TAKES_NAMES`] is given.
+fn without_names(program: &str, mut args: Vec<Word>) -> Vec<Word> {
+    let copies = args
+        .iter()
+        .any(|word| COPIES.contains(&word.value.as_str()));
+    if TAKES_NAMES.contains(&program) && !copies {
+        args.retain(|word| !is_plain_word(&word.value));
+    }
+    args
 }
 
 fn without_keys(program: &str, client: Option<&Client>, args: &[Word]) -> Vec<Word> {
@@ -180,12 +294,28 @@ fn client(program: &str, args: &[Word]) -> Option<(&'static Client, usize, Own)>
         Some(at) => (args[at].value.as_str(), at + 1),
         None => (program, 0),
     };
-    let client = CLIENTS.iter().find(|c| c.programs.contains(&program))?;
-    let own = client.own(args, from);
-    let words = &args[from..own.end];
-    let given = |names: &[&str]| words.iter().any(|w| names.contains(&w.value.as_str()));
-    let qualified = client.needs.iter().all(|group| given(group)) && !given(client.voided_by);
-    qualified.then_some((client, from, own))
+    let mut clients = CLIENTS.iter().filter(|c| c.programs.contains(&program));
+    clients.find_map(|client| {
+        let own = client.own(args, from);
+        let words = &args[from..own.end];
+        let given = |names: &[&str]| words.iter().any(|w| names.contains(&w.value.as_str()));
+        let voided = words
+            .iter()
+            .any(|w| client.voided_by.iter().any(|flag| gives(&w.value, flag)));
+        let qualified = client.needs.iter().all(|group| given(group)) && !voided;
+        qualified.then_some((client, from, own))
+    })
+}
+
+/// Whether `word` is `flag`, alone or with its value attached (`--output=yaml`,
+/// `-oyaml`).
+fn gives(word: &str, flag: &str) -> bool {
+    let attached = |rest: &str| {
+        rest.is_empty()
+            || rest.starts_with('=')
+            || (flag.starts_with('-') && !flag.starts_with("--"))
+    };
+    word.strip_prefix(flag).is_some_and(attached)
 }
 
 impl Client {

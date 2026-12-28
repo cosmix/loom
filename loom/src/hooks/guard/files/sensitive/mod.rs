@@ -8,7 +8,8 @@
 //! script that reads the file itself. Containment is the sandbox's job.
 //!
 //! `check` serves the installed hooks of Claude Code, Codex and agy;
-//! `refusal` serves the planning sessions' own guard with the same rule.
+//! `refusal` serves the planning sessions' own guard with the same rule. Both
+//! also refuse a change to the files that configure the guards (`control`).
 
 mod bash;
 mod globbed;
@@ -31,6 +32,7 @@ use super::super::context::Context;
 use super::super::paths::containment;
 use super::super::registry::interest::blocks_on_unparsed;
 use super::super::verdict::{Unparsed, Verdict};
+use super::control;
 use crate::fs::sensitive::SensitiveFiles;
 
 pub(crate) const NAME: &str = "sensitive-files";
@@ -50,10 +52,40 @@ pub(crate) const TOOLS: &[&str] = &[
 
 pub(crate) fn check(ctx: &Context) -> Result<Verdict, Unparsed> {
     let judge = Judge::new(SensitiveFiles::load_quietly, ctx.var("HOME")).within(ctx.process_dir());
-    let hit = find(ctx, &judge)?;
-    Ok(hit.map_or(Verdict::Allow, |hit| {
-        Verdict::Block(hit.block(ctx.tool_name()))
-    }))
+    let block = match find(ctx, &judge)? {
+        Some(hit) => Some(hit.block(ctx.tool_name())),
+        None => control::check(ctx, call_dir(ctx).as_deref())?,
+    };
+    Ok(block.map_or(Verdict::Allow, Verdict::Block))
+}
+
+/// What `control` shares in reading a shell word or command.
+pub(super) mod shell {
+    use std::path::{Path, PathBuf};
+
+    use glob::Pattern;
+
+    use super::{judge, names};
+
+    pub(in super::super) use super::bash::{
+        fed, is_interpreter, joined, MAX_SCRIPT_DEPTH, NAMES_ONLY, SHELLS,
+    };
+
+    pub(in super::super) fn absolute_forms(dir: Option<&Path>, text: &str) -> Vec<PathBuf> {
+        judge::absolute_forms(dir, text)
+    }
+
+    pub(in super::super) fn braces(text: &str) -> Vec<String> {
+        names::braces(text)
+    }
+
+    pub(in super::super) fn has_glob(text: &str) -> bool {
+        names::has_glob(text)
+    }
+
+    pub(in super::super) fn pattern(glob: &str) -> Option<Pattern> {
+        names::shell_pattern(glob)
+    }
 }
 
 /// Why the call in `payload` is refused, for a guard that answers in its own

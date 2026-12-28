@@ -2,6 +2,7 @@
 
 use super::registry::{Guard, OnBadPayload};
 
+mod control;
 pub(crate) mod sensitive;
 
 pub(crate) const GUARDS: &[Guard] = &[Guard {

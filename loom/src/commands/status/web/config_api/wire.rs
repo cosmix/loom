@@ -86,6 +86,8 @@ pub enum ConfigKind {
     Enum { variants: Vec<String> },
     /// Free text.
     String,
+    /// A comma-separated list, its value the whole text.
+    List,
 }
 
 /// One tier's view of a key: what it resolves to, and whether that tier's file
@@ -164,6 +166,7 @@ impl From<&ValueKind> for ConfigKind {
                 variants: variants.iter().map(|value| (*value).to_owned()).collect(),
             },
             ValueKind::String => Self::String,
+            ValueKind::List => Self::List,
         }
     }
 }

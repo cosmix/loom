@@ -15,8 +15,10 @@ mod agy;
 mod bash;
 mod bash_programs;
 mod clients;
+mod extra;
 mod files;
 mod findings;
+mod ordinary;
 mod review;
 
 /// A project holding fake sensitive files, beside a home of its own.

@@ -1,6 +1,6 @@
 //! Contracts for `loom hook run sensitive-files` against the built binary: exit 2 with a tagged
 //! stderr line for Claude Code and Codex, a strict JSON deny on stdout for agy, and the user's
-//! allow list read from `~/.loom/config.toml`.
+//! extra and allow lists read from `~/.loom/config.toml`.
 
 use std::fs;
 use std::io::{ErrorKind, Write};
@@ -172,4 +172,70 @@ fn the_users_allow_list_opens_a_file() {
     fs::write(project.home.join(".loom/config.toml"), config).expect("user config");
     let outcome = project.call("Read", json!({"file_path": ".env"}));
     assert_eq!(outcome.code, Some(0), "{}", outcome.stderr);
+}
+
+#[test]
+fn the_users_extra_list_closes_files_in_a_project_loom_never_saw() {
+    let project = Project::new();
+    let secrets = project.root.join("secrets");
+    fs::create_dir(&secrets).expect("directory");
+    for file in ["secrets/db.txt", "dump.sql", "seed.sql", "main.py"] {
+        fs::write(project.root.join(file), "KEY=fake-secret\n").expect("file");
+    }
+    let config = "[guard]\nsensitive_files_extra = \"a[,secrets/,*.sql\"\nsensitive_files_allow = \"seed.sql\"\n";
+    fs::write(project.home.join(".loom/config.toml"), config).expect("user config");
+    for (tool, input) in [
+        ("Read", json!({"file_path": "dump.sql"})),
+        ("Read", json!({"file_path": secrets.join("db.txt")})),
+        ("Read", json!({"file_path": ".env"})),
+        ("Bash", json!({"command": "cat secrets/*"})),
+        ("Bash", json!({"command": "rg KEY"})),
+        (
+            "Bash",
+            json!({"command": "loom config -k guard.sensitive_files_extra ''"}),
+        ),
+        ("Grep", json!({"pattern": "KEY", "path": "secrets"})),
+    ] {
+        let outcome = project.call(tool, input.clone());
+        assert_eq!(outcome.code, Some(2), "{input}: {}", outcome.stderr);
+        assert!(!outcome.stderr.contains("fake-secret"));
+    }
+    for (tool, input) in [
+        ("Read", json!({"file_path": "seed.sql"})),
+        ("Read", json!({"file_path": "main.py"})),
+        ("Write", json!({"file_path": "secrets/new.txt"})),
+        ("Bash", json!({"command": "ls secrets"})),
+    ] {
+        let outcome = project.call(tool, input.clone());
+        assert_eq!(outcome.code, Some(0), "{input}: {}", outcome.stderr);
+    }
+}
+
+/// The lists are the user's own: a project file must not empty or extend them.
+#[test]
+fn a_project_file_supplies_neither_list() {
+    let project = Project::new();
+    let work = project.root.join(".loom/work");
+    fs::create_dir_all(&work).expect("state root");
+    let config = "[guard]\nsensitive_files_extra = \"*.py\"\nsensitive_files_allow = \".env\"\n";
+    fs::write(work.join("config.toml"), config).expect("project config");
+    fs::write(project.root.join("main.py"), "x = 1\n").expect("file");
+    let env = project.call("Read", json!({"file_path": ".env"}));
+    assert_eq!(env.code, Some(2), "{}", env.stderr);
+    let source = project.call("Read", json!({"file_path": "main.py"}));
+    assert_eq!(source.code, Some(0), "{}", source.stderr);
+}
+
+#[test]
+fn a_home_entry_closes_files_outside_the_project() {
+    let project = Project::new();
+    fs::create_dir(project.home.join("vault")).expect("directory");
+    for file in ["vault/a", "vault/README.md"] {
+        fs::write(project.home.join(file), "KEY=fake-secret\n").expect("file");
+    }
+    let config = "[guard]\nsensitive_files_extra = \"~/vault/\"\nsensitive_files_allow = \"~/vault/README.md\"\n";
+    fs::write(project.home.join(".loom/config.toml"), config).expect("user config");
+    let code = |command: &str| project.call("Bash", json!({ "command": command })).code;
+    assert_eq!(code("cat ~/vault/a"), Some(2));
+    assert_eq!(code("cat ~/vault/README.md"), Some(0));
 }

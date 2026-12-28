@@ -42,14 +42,20 @@ pub(super) fn judge(site: Site, code: &str) -> Option<Hit> {
         .find_map(|text| literal(site, text))
 }
 
-/// A literal counts when it names an existing sensitive file, so a script that
-/// only mentions the name of one that exists is refused too. An env file's or
+/// A literal counts when it names an existing sensitive file, a listed one
+/// included, so a script that only mentions the name of one that exists is
+/// refused too. An env file's or
 /// SSH key's name built from an interpolation counts by itself, the path being
 /// unknown. Other sensitive names are ordinary text in code: `'.pem'` in a
 /// suffix test, `'event.key'`.
 fn literal(site: Site, text: &str) -> Option<Hit> {
     let name = text.rsplit('/').next().unwrap_or(text);
-    if !is_sensitive_name(name) || name.contains(char::is_whitespace) {
+    if !is_sensitive_name(name) {
+        let extras = site.judge.policy().has_extras();
+        let path = extras.then(|| site.judge.path(site.dir, text, Rule::Known));
+        return path.flatten().map(|path| Hit::File { path });
+    }
+    if name.contains(char::is_whitespace) {
         return None;
     }
     let rule = if !(name.starts_with(".env") || name.starts_with("id_")) {

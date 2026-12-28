@@ -1,0 +1,58 @@
+/*
+ * Settings dialog: the `list` control rendered by settings-list.tsx. A long
+ * entry wraps and a long list scrolls, so the add field stays in view.
+ */
+@layer components {
+  .settings-slot:has(.settings-list) {
+    display: flex;
+    align-items: flex-start;
+    width: 100%;
+  }
+  .settings-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+  }
+  .settings-list-items {
+    list-style: none;
+    margin: 0;
+    padding: 2px;
+    max-height: 216px;
+    overflow-y: auto;
+  }
+  .settings-list-items li {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 3px 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  .settings-list-items li + li {
+    border-top: 1px solid var(--hairline);
+  }
+  .settings-list-items li span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  /* 24px target beside a 12px line */
+  .settings-list-items .settings-clear {
+    width: 24px;
+    height: 24px;
+    margin: -3px 0;
+  }
+  .settings-list-empty,
+  .settings-builtin-note {
+    margin: 0;
+    font-size: 11px;
+    color: var(--muted-foreground);
+    text-wrap: pretty;
+  }
+  .settings-list-add {
+    width: 100%;
+    min-width: 0;
+  }
+}

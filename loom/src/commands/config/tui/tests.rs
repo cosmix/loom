@@ -7,6 +7,7 @@
 //! `loom config` is the tool that creates that file.
 
 mod cycling;
+mod lists;
 mod quit;
 mod rendering;
 mod save;

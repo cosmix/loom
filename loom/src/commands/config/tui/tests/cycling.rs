@@ -115,6 +115,7 @@ fn enter_edits_only_the_free_form_kinds() {
 
     assert!(opens_editor(&ValueKind::Number));
     assert!(opens_editor(&ValueKind::String));
+    assert!(opens_editor(&ValueKind::List));
     assert!(!opens_editor(&ValueKind::Bool));
     assert!(!opens_editor(&ValueKind::Enum(&["a"])));
 }

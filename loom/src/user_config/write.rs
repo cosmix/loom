@@ -14,7 +14,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use toml_edit::DocumentMut;
 
-use super::{keys::ValueKind, parse_document_lenient, write_config_path, ConfigValue, KeySpec};
+use super::{parse_document_lenient, write_config_path, ConfigValue, KeySpec};
 
 /// Read-modify-write `spec`'s key in `~/.loom/config.toml`, creating the
 /// section if absent. Comments and unrelated keys are preserved verbatim
@@ -52,7 +52,7 @@ pub(super) fn set_all(entries: &[(&KeySpec, &ConfigValue)]) -> Result<()> {
 }
 
 pub(super) fn clears_key(spec: &KeySpec, value: &ConfigValue) -> bool {
-    spec.kind == ValueKind::String && matches!(value, ConfigValue::Text(text) if text.is_empty())
+    spec.kind.is_free_text() && matches!(value, ConfigValue::Text(text) if text.is_empty())
 }
 
 fn set_value(

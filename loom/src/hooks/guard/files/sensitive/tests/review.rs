@@ -122,11 +122,54 @@ fn an_env_file_handed_on_by_a_launcher_is_allowed() {
         "dotenv -e .env -- cat .env",
         "dotenv -e .env -p KEY",
         "dotenvx get -f .env KEY",
-        "kubectl apply -f .env",
+        "kubectl apply -f .env -o yaml",
+        "kubectl get -f .env",
         "zip out.zip .env",
         "zip -x skip out.zip -r .env",
         "tar czf out.tgz .env",
     ]);
+}
+
+#[test]
+fn a_file_handed_to_a_deploy_tool_is_allowed_unless_it_is_printed() {
+    let project = Project::new();
+    project.put("secrets.yaml");
+    project.allows(&[
+        "kubectl apply -f secrets.yaml",
+        "kubectl -n prod create --filename=secrets.yaml",
+        "kubectl replace -f=secrets.yaml",
+        "kubectl delete --filename secrets.yaml",
+        "helm upgrade app ./chart -f secrets.yaml",
+        "helm install app ./chart --values=secrets.yaml",
+        "gcloud auth activate-service-account --key-file=server.pem",
+        "gcloud auth activate-service-account --key-file server.pem",
+        "uvicorn app:app --ssl-keyfile server.pem --ssl-certfile=server.pem",
+        "flutter run --dart-define-from-file=.env",
+    ]);
+    project.blocks(&[
+        "kubectl apply -f secrets.yaml -o yaml",
+        "kubectl apply -f secrets.yaml -oyaml",
+        "kubectl create -f secrets.yaml --output=json",
+        "kubectl create -f secrets.yaml --dry-run=client",
+        "kubectl replace -f secrets.yaml --dry-run",
+        "kubectl apply -f secrets.yaml && cat secrets.yaml",
+        "cat --key-file=secrets.yaml secrets.yaml",
+    ]);
+}
+
+#[test]
+fn a_recursive_search_that_prints_no_line_is_allowed() {
+    let project = Project::new();
+    project.allows(&[
+        "grep -rl KEY .",
+        "grep -rc KEY .",
+        "grep -rq KEY .",
+        "grep -rL KEY .",
+        "grep -r --files-with-matches KEY .",
+        "rg -uu -l KEY",
+        "rg --hidden --count KEY",
+    ]);
+    project.blocks(&["grep -rn KEY .", "rg -uuL KEY"]);
 }
 
 #[test]

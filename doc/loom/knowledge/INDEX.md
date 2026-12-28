@@ -24,7 +24,7 @@
 | --- | --- | --- |
 | [adjudication-lifecycle](architecture/adjudication-lifecycle.md) |  | 182 |
 | [agy-boundary](architecture/agy-boundary.md) | agy login, run homes, boundary launch | 41 |
-| [agy-hooks](architecture/agy-hooks.md) | agy hook keys and contract | 27 |
+| [agy-hooks](architecture/agy-hooks.md) | agy hook keys and contract | 26 |
 | [agy-quota-and-accounting](architecture/agy-quota-and-accounting.md) | agy quota, budget routing, usage, token flow | 21 |
 | [agy-worker-lane](architecture/agy-worker-lane.md) | agy workers: ACP machine, supervisor, selectors | 48 |
 | [check-slots](architecture/check-slots.md) | Check ceiling, exclusive, concurrency | 28 |
@@ -69,7 +69,7 @@
 | [remote-control](architecture/remote-control.md) |  | 84 |
 | [run-handoff](architecture/run-handoff.md) |  | 52 |
 | [security-and-isolation](architecture/security-and-isolation.md) | Deny | 209 |
-| [sensitive-files](architecture/sensitive-files.md) | Secret files: guard, mask, override | 34 |
+| [sensitive-files](architecture/sensitive-files.md) | Secret files: guard, mask, override | 37 |
 | [signal-generation](architecture/signal-generation.md) |  | 275 |
 | [skill-catalog](architecture/skill-catalog.md) |  | 191 |
 | [source-graph](architecture/source-graph.md) |  | 389 |

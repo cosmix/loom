@@ -47,8 +47,10 @@ const SHARED_ONLY: ParseInterest = ParseInterest::Blocking {
 /// - `prefer-modern-tools`: it only advises.
 /// - `graph-answer`: it only advises.
 /// - `sensitive-files`: it blocks a command that opens a file with a sensitive name, or
-///   one that touches the user's allow list. The words are the names an agent meets in
-///   a project; the rarer ones pass, since this guard is a guardrail.
+///   one that touches the user's guard settings or the files that hold and register the
+///   guards. The words are the names an agent meets in a project, and paths spelled far
+///   enough to tell the guards' files from a project's own; the rarer ones pass, since
+///   this guard is a guardrail.
 const INTERESTS: &[(&str, ParseInterest)] = &[
     ("git-add-guard", SHARED_ONLY),
     ("loom-relay-guard", SHARED_ONLY),
@@ -78,7 +80,18 @@ const INTERESTS: &[(&str, ParseInterest)] = &[
             "id_rsa",
             "id_ed25519",
             ".pem",
-            "sensitive_files_allow",
+            "sensitive_files",
+            ".loom/config.toml",
+            ".claude/hooks/loom",
+            ".codex/hooks/loom",
+            ".gemini/config/hooks",
+            ".claude/settings",
+            "disableallhooks",
+            // A project may keep a `.codex` of its own.
+            "~/.codex/hooks.json",
+            "$home/.codex/hooks.json",
+            "~/.codex/config.toml",
+            "$home/.codex/config.toml",
         ]),
     ),
 ];
@@ -220,10 +233,24 @@ mod tests {
             r#"cat ID_ED25519 "oops"#,
             r#"cat server.pem "oops"#,
             r#"loom config -k guard.sensitive_files_allow "oops"#,
+            r#"loom config -k guard.sensitive_files_extra "oops"#,
+            r#"rm ~/.loom/config.toml "oops"#,
+            r#"rm -r ~/.claude/hooks/loom "oops"#,
+            r#"tee /home/user/.gemini/config/hooks.json "oops"#,
+            r#"sed -i x .claude/settings.local.json "oops"#,
+            r#"rm "$HOME/.codex/hooks.json" "oops"#,
         ] {
             assert!(blocks_on_unparsed("sensitive-files", text), "{text:?}");
         }
-        for text in [r#"git add x "oops"#, r#"loom status "oops"#] {
+        for text in [
+            r#"git add x "oops"#,
+            r#"loom status "oops"#,
+            r#"vim .cargo/config.toml "oops"#,
+            r#"cat .loom/work/config.toml "oops"#,
+            r#"rm .codex/hooks.json "oops"#,
+            r#"cp x .git/hooks/pre-commit "oops"#,
+            r#"rg hook loom-hooks/session-start.sh "oops"#,
+        ] {
             assert!(!blocks_on_unparsed("sensitive-files", text), "{text:?}");
         }
     }

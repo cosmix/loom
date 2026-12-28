@@ -414,6 +414,7 @@ const LITERAL_DEFAULTS: &[(&str, &str)] = &[
     ("models.integration_verify_model", "opus"),
     ("models.integration_verify_effort", "high"),
     ("docs.root", "doc"),
+    ("guard.sensitive_files_extra", ""),
     ("guard.sensitive_files_allow", ""),
     ("native.codex_subagents", "true"),
     ("native.agy_subagents", "true"),

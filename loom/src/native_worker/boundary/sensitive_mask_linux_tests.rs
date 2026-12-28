@@ -9,6 +9,7 @@ use super::agy_linux_tests::AgyFixture;
 use super::codex_home_tests::RealFixture;
 use super::spawn_payload;
 use super::tests::{bind_sources, canonical_tempdir, finish, no_boundary, no_bwrap, position, sh};
+use crate::user_config::redirect_user_config;
 
 const NULL: &str = "/dev/null";
 
@@ -94,4 +95,40 @@ fn a_running_boundary_cannot_open_or_move_a_masked_file() {
     assert!(denied >= 6, "{}", done.stderr);
     let kept = std::fs::read_to_string(w.join(".env")).unwrap();
     assert_eq!(kept, "FAKE=1\n", "the host file is untouched");
+}
+
+#[test]
+fn a_running_boundary_cannot_open_extra_files_or_a_closed_directory() {
+    if no_boundary("a_running_boundary_cannot_open_extra_files_or_a_closed_directory") {
+        return;
+    }
+    let (_tmp, w) = canonical_tempdir();
+    let config = w.parent().unwrap().join(format!(
+        "{}-config.toml",
+        w.file_name().unwrap().to_str().unwrap()
+    ));
+    let lists = "[guard]\nsensitive_files_extra = \"*.sql,ops/keys/\"\n";
+    std::fs::write(&config, lists).unwrap();
+    let _redirect = redirect_user_config(config.clone());
+    for file in ["app/dump.sql", "ops/keys/deep/a", "ops/readme"] {
+        put(&w.join(file));
+    }
+    let script = format!(
+        "cd {} || exit 9
+         cat app/dump.sql && exit 1
+         cat ops/keys/deep/a && exit 2
+         ls ops/keys && exit 3
+         echo x > ops/keys/new && exit 4
+         chmod 700 ops/keys && exit 5
+         mv ops/keys ops/other && exit 6
+         cat ops/readme",
+        w.display()
+    );
+    let boundary = spawn_payload(&w, Path::new("/bin/sh"), &sh(&script)).unwrap();
+    let done = finish(boundary, Duration::from_secs(20));
+    std::fs::remove_file(config).unwrap();
+    assert!(done.status.success(), "{:?}: {}", done.status, done.stderr);
+    assert_eq!(done.stdout, "FAKE=1\n", "only the readme is readable");
+    assert!(w.join("ops/keys/deep/a").exists(), "the host is untouched");
+    assert!(!w.join("ops/keys/new").exists());
 }

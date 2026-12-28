@@ -10,10 +10,12 @@ import {
   fieldOf,
   formatValue,
   laneState,
+  listCopy,
   type LaneProvenance,
   type PairRow,
   type WriteStatus,
 } from "@/components/settings-model";
+import { ListField } from "@/components/settings-list";
 
 export interface ControlProps {
   id: string;
@@ -27,7 +29,12 @@ export interface ControlProps {
   /// `${fieldOf(name)} at ${lane} scope`.
   label: string;
   describedBy?: string;
-  onCommit: (value: ConfigValue) => void;
+  /// `null` clears the key at this lane.
+  onCommit: (value: ConfigValue | null) => void;
+  /// The write the server last refused, while its message is showing.
+  refusal?: Extract<WriteStatus, { phase: "error" }>;
+  /// What a `list` control says while it has no entries.
+  emptyText?: string;
 }
 
 /// One control per wire `kind`; the key name never decides the widget.
@@ -41,6 +48,8 @@ export function ValueControl(props: ControlProps): ReactElement {
       return <EnumSelect {...props} variants={props.kind.variants} />;
     case "string":
       return <StringField {...props} />;
+    case "list":
+      return <ListField {...props} />;
   }
 }
 
@@ -243,8 +252,11 @@ function slotView(entry: ConfigEntry, lane: "user" | "project", status: WriteSta
     : pending
       ? (status.value ?? fallback?.value ?? null)
       : state.value;
+  // A `list` clears by removing its entries: one button dropping them all
+  // would read as one more per-entry remove.
+  const clearable = entry.kind.type !== "list";
   const clearTitle =
-    fallback && state.provenance === "set" && !pending
+    fallback && clearable && state.provenance === "set" && !pending
       ? `falls back to ${fallback.tier} ${formatValue(entry.kind, fallback.value)}`
       : null;
   return { effective: state.effective, pending, provenance, unavailable, shown, clearTitle };
@@ -275,6 +287,8 @@ export function LaneSlot({ entry, lane, status, controlId, onWrite }: LaneSlotPr
             label={`${field} at ${lane} scope`}
             describedBy={status.phase === "error" ? errorId : undefined}
             onCommit={onWrite}
+            refusal={status.phase === "error" ? status : undefined}
+            emptyText={listCopy(entry.name).empty}
           />
         )}
         {view.pending && <BusyRoundel busy size={12} busyLabel="saving" idleLabel="" />}
@@ -299,6 +313,7 @@ export function LaneSlot({ entry, lane, status, controlId, onWrite }: LaneSlotPr
 
 export function BuiltinValue({ entry }: { entry: ConfigEntry }): ReactElement {
   const effective = effectiveLane(entry) === "builtin";
+  const list = entry.kind.type === "list";
   return (
     <span
       className="settings-slot"
@@ -306,8 +321,8 @@ export function BuiltinValue({ entry }: { entry: ConfigEntry }): ReactElement {
       data-provenance="readonly"
       data-effective={effective || undefined}
     >
-      <span className="settings-ctl settings-ctl-readonly">
-        {formatValue(entry.kind, entry.default)}
+      <span className={list ? "settings-builtin-note" : "settings-ctl settings-ctl-readonly"}>
+        {list ? listCopy(entry.name).builtin : formatValue(entry.kind, entry.default)}
       </span>
       {effective && <span className="sr-only">in effect</span>}
     </span>

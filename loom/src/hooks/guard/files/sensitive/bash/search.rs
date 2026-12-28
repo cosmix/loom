@@ -61,9 +61,24 @@ pub(super) fn judge(site: Site, program: &str, args: &[Word]) -> Option<Hit> {
 
 /// `git grep` searches tracked files only, so it has no recursive rule.
 pub(super) fn git_grep(site: Site, args: &[Word]) -> Option<Hit> {
-    let mut search = Search::read(Tool::Grep, args);
-    search.operands.retain(|word| !git::excluding(&word.value));
-    search.named(site, "grep", Rule::Named)
+    let search = Search::read(Tool::Grep, args);
+    let paths = args.iter().position(|word| word.value == "--");
+    let is_path = |word: &Word| {
+        args[paths.unwrap_or(args.len())..]
+            .iter()
+            .any(|w| std::ptr::eq(w, word))
+    };
+    let mut operands = search
+        .paths()
+        .iter()
+        .filter(|word| !git::excluding(&word.value));
+    operands
+        .find_map(|word| git::opened(site, word, is_path(word)))
+        .or_else(|| {
+            search
+                .values(&["f", "file"])
+                .find_map(|(word, text)| site.open(word, text, Rule::Exists))
+        })
 }
 
 /// The option grammar `program` follows. `ag` shares ripgrep's short options.
@@ -198,10 +213,18 @@ impl<'a> Search<'a> {
             .filter_map(|(_, value)| *value)
     }
 
+    /// The pattern is given by an option, so that every operand is a path.
+    fn pattern_option(&self) -> bool {
+        self.has(&["e", "regexp", "f", "file"])
+    }
+
+    pub(super) fn has_pattern(&self) -> bool {
+        self.pattern_option() || !self.operands.is_empty()
+    }
+
     /// The operands that are files or directories to search.
     pub(super) fn paths(&self) -> &[&'a Word] {
-        let given = self.has(&["e", "regexp", "f", "file"]);
-        let pattern = usize::from(!given).min(self.operands.len());
+        let pattern = usize::from(!self.pattern_option()).min(self.operands.len());
         &self.operands[pattern..]
     }
 

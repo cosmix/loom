@@ -9,7 +9,7 @@
 //! columns that a narrow terminal needs for values.
 
 use ratatui::{
-    layout::{Constraint, Rect},
+    layout::{Constraint, Layout, Rect},
     style::Modifier,
     text::{Line, Span},
     widgets::{Cell, Row, Table, TableState},
@@ -65,6 +65,8 @@ const OTHER_MIN: usize = 14;
 /// How much room the flexible columns actually got, so their text can be
 /// truncated with an ellipsis rather than hard-clipped at the cell edge.
 struct Flex {
+    /// Cells available to the VALUE column.
+    value: usize,
     /// Cells available to the OTHER column, zero when it is not rendered.
     other: usize,
     /// How many of the five columns this layout renders.
@@ -90,49 +92,33 @@ pub(super) fn render(frame: &mut Frame, area: Rect, state: &ConfigState) {
 
 /// The columns this width can carry, and how much room the flexible ones got.
 ///
-/// The flexible widths are computed rather than read back from the layout
-/// solver: they are only used to place an ellipsis, and being a cell or two
-/// out costs a slightly early `…`, never a misdrawn row.
+/// The widths come from the same solver and one-cell spacing the table uses:
+/// the edit cursor sits at the end of VALUE, so an estimate would clip it.
 fn layout(width: u16) -> (Vec<Constraint>, Flex) {
-    let inner = usize::from(width.saturating_sub(2));
-    let marker = Constraint::Length(2);
-    let key = Constraint::Length(KEY_WIDTH);
-    let value = Constraint::Min(VALUE_MIN as u16);
-    let source = Constraint::Length(11);
-    if inner < DROP_SOURCE {
-        return (
-            vec![marker, key, value],
-            Flex {
-                other: 0,
-                columns: 3,
-            },
-        );
-    }
-    if inner < DROP_OTHER {
-        return (
-            vec![marker, key, value, source],
-            Flex {
-                other: 0,
-                columns: 4,
-            },
-        );
-    }
-    // VALUE and OTHER share the slack in the ratio of their own minimums, the
-    // way the solver hands out the excess. Four gaps sit between five columns.
-    let slack = inner.saturating_sub(2 + usize::from(KEY_WIDTH) + 11 + 4);
-    (
-        vec![
-            marker,
-            key,
-            value,
-            source,
-            Constraint::Min(OTHER_MIN as u16),
-        ],
-        Flex {
-            other: slack * OTHER_MIN / (VALUE_MIN + OTHER_MIN),
-            columns: 5,
-        },
-    )
+    let inner = width.saturating_sub(2);
+    let mut constraints = vec![
+        Constraint::Length(2),
+        Constraint::Length(KEY_WIDTH),
+        Constraint::Min(VALUE_MIN as u16),
+        Constraint::Length(11),
+        Constraint::Min(OTHER_MIN as u16),
+    ];
+    let columns = match usize::from(inner) {
+        narrow if narrow < DROP_SOURCE => 3,
+        narrow if narrow < DROP_OTHER => 4,
+        _ => 5,
+    };
+    constraints.truncate(columns);
+    let widths = Layout::horizontal(&constraints)
+        .spacing(1)
+        .split(Rect::new(0, 0, inner, 1));
+    let room = |column: usize| widths.get(column).map_or(0, |area| usize::from(area.width));
+    let flex = Flex {
+        value: room(2),
+        other: room(4),
+        columns,
+    };
+    (constraints, flex)
 }
 
 /// Every registry row in `KEYS` order, with a heading row opening each section.
@@ -171,7 +157,7 @@ fn key_row(row: &ConfigRow, selected: bool, state: &ConfigState, flex: &Flex) ->
     let mut cells = vec![
         marker_cell(selected, row.is_modified(scope)),
         key_cell(row, scope),
-        value_cell(row, selected, state),
+        value_cell(row, selected, state, flex.value),
         source_cell(row, scope),
         other_cell(row, scope, flex.other),
     ];
@@ -205,12 +191,14 @@ fn key_cell(row: &ConfigRow, scope: Scope) -> Cell<'static> {
 }
 
 /// The active scope's value, by the key's registry kind.
-fn value_cell(row: &ConfigRow, selected: bool, state: &ConfigState) -> Cell<'static> {
+fn value_cell(row: &ConfigRow, selected: bool, state: &ConfigState, width: usize) -> Cell<'static> {
     let scope = state.scope();
     if selected && state.is_editing() {
         let buffer = state.edit_buffer().unwrap_or_default();
+        // The end of the buffer, so the cursor stays on screen.
+        let shown = super::tail(buffer, width.saturating_sub(1));
         return Cell::from(Line::from(Span::styled(
-            format!("{buffer}▏"),
+            format!("{shown}▏"),
             theme::staged().bg(theme::SELECT_BG),
         )));
     }
@@ -232,10 +220,13 @@ fn value_cell(row: &ConfigRow, selected: bool, state: &ConfigState) -> Cell<'sta
     } else {
         theme::primary()
     };
-    let mut spans = vec![Span::styled(text, style)];
-    if matches!(row.pending(scope), Some(Pending::Clear)) {
-        spans.push(Span::styled(" (cleared)", theme::secondary()));
-    }
+    let suffix = match row.pending(scope) {
+        Some(Pending::Clear) => " (cleared)",
+        _ => "",
+    };
+    let room = width.saturating_sub(text_width(suffix));
+    let mut spans = vec![Span::styled(truncate(&text, room), style)];
+    spans.push(Span::styled(suffix, theme::secondary()));
     Cell::from(Line::from(spans))
 }
 

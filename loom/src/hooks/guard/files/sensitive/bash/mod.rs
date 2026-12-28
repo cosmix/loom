@@ -18,7 +18,7 @@ use crate::parser::shell_lex::{parse, Command, Parsed, Redirect, Word};
 
 /// Commands that see a file's name or metadata, print their own words, or
 /// remove a file: none of them delivers its contents.
-const NAMES_ONLY: &[&str] = &[
+pub(in crate::hooks::guard::files) const NAMES_ONLY: &[&str] = &[
     ":", "[", "[[", "alias", "basename", "break", "case", "cd", "chattr", "chgrp", "chmod",
     "chown", "continue", "declare", "dirname", "du", "echo", "exa", "exit", "export", "eza",
     "false", "file", "for", "function", "kill", "let", "ll", "local", "ls", "mkdir", "popd",
@@ -28,13 +28,13 @@ const NAMES_ONLY: &[&str] = &[
 ];
 
 const COPIERS: &[&str] = &["cp", "mv", "ln", "install", "rsync", "scp"];
-const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh"];
+pub(in crate::hooks::guard::files) const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh"];
 
 /// Programs whose `run`/`exec` subcommand runs the rest of their words.
 const RUNNERS: &[&str] = &["uv", "poetry", "pipenv", "pdm", "bundle"];
 
 /// How deep scripts fed to a shell inside one another are followed.
-const MAX_SCRIPT_DEPTH: u8 = 4;
+pub(in crate::hooks::guard::files) const MAX_SCRIPT_DEPTH: u8 = 4;
 
 /// Where a command runs.
 #[derive(Clone, Copy)]
@@ -42,7 +42,7 @@ struct Site<'a> {
     judge: &'a Judge,
     ctx: &'a Context<'a>,
     dir: Option<&'a Path>,
-    /// The command reads another one's output.
+    /// The command reads another one's output or a file on its standard input.
     piped: bool,
     depth: u8,
 }
@@ -83,7 +83,7 @@ fn scan<'d>(base: Site, parsed: &Parsed, dir: impl Fn(usize) -> Option<&'d Path>
         .find_map(|(at, command)| {
             let site = Site {
                 dir: dir(at),
-                piped,
+                piped: piped || reads_file(command),
                 ..base
             };
             piped = command.terminator.is_pipe();
@@ -91,8 +91,14 @@ fn scan<'d>(base: Site, parsed: &Parsed, dir: impl Fn(usize) -> Option<&'d Path>
         })
 }
 
+/// Whether a redirect gives `command` its input.
+fn reads_file(command: &Command) -> bool {
+    let mut redirects = command.redirects.iter();
+    redirects.any(|redirect| redirect.op.starts_with('<'))
+}
+
 fn command(site: Site, command: &Command) -> Option<Hit> {
-    if changes_allow_list(command) {
+    if changes_guard_settings(site, command) {
         return Some(Hit::AllowList);
     }
     command
@@ -102,17 +108,44 @@ fn command(site: Site, command: &Command) -> Option<Hit> {
         .or_else(|| program(site, command))
 }
 
-fn changes_allow_list(command: &Command) -> bool {
+/// Programs that run a command line in a terminal of its own.
+const TERMINALS: &[&str] = &["expect", "screen", "script", "tmux", "unbuffer"];
+
+/// Whether `command` names one of the user's guard settings to `loom config`,
+/// or opens that command's editor, which reaches them all.
+fn changes_guard_settings(site: Site, command: &Command) -> bool {
+    let args = command.args();
     let loom = command.invokes("loom")
         || command
             .effective()
             .first()
             .is_some_and(|word| word.value.contains("LOOM_BIN"));
-    loom && command.has_arg("config")
-        && command
-            .args()
-            .iter()
-            .any(|word| word.value.to_lowercase().contains("sensitive_files_allow"))
+    if command
+        .program()
+        .is_some_and(|name| TERMINALS.contains(&name))
+    {
+        let line = joined(args).to_lowercase();
+        return line
+            .split_once("loom config")
+            .is_some_and(|(_, rest)| !rest.trim_start().starts_with('-') || names_guards(rest));
+    }
+    let mut operands = args.iter().filter(|word| !word.value.starts_with('-'));
+    if !loom || operands.next().is_none_or(|word| word.value != "config") {
+        return false;
+    }
+    let hidden = |word: &Word| word.expands && word.value.contains('$');
+    let prints = command.terminator.is_pipe() || command.redirects.iter().any(|r| r.op == ">");
+    args.iter().any(|word| names_guards(&word.value))
+        || (args.iter().any(hidden) && names_guards(site.ctx.command().unwrap_or("")))
+        || (args.len() == 1 && !prints)
+}
+
+fn names_guards(text: &str) -> bool {
+    let text = text.to_lowercase();
+    text.contains("sensitive_files")
+        || text
+            .split(|c: char| c.is_whitespace() || "='\";".contains(c))
+            .any(|word| word.trim_start_matches("-k").starts_with("guard."))
 }
 
 /// A heredoc's marker and a here-string's text name no file.
@@ -193,7 +226,7 @@ fn read_as_code(site: Site, name: &str, command: &Command) -> Option<Hit> {
 }
 
 /// The heredoc bodies and here-strings of `command`.
-fn fed(command: &Command) -> impl Iterator<Item = &str> {
+pub(in crate::hooks::guard::files) fn fed(command: &Command) -> impl Iterator<Item = &str> {
     let strings = command
         .redirects
         .iter()
@@ -223,9 +256,13 @@ fn script(site: Site, text: &str) -> Option<Hit> {
     scan(inner, &parsed, |_| dir)
 }
 
-fn joined(args: &[Word]) -> String {
+pub(in crate::hooks::guard::files) fn joined(args: &[Word]) -> String {
     let words: Vec<&str> = args.iter().map(|word| word.value.as_str()).collect();
     words.join(" ")
+}
+
+pub(in crate::hooks::guard::files) fn is_interpreter(program: &str) -> bool {
+    code::is_interpreter(program)
 }
 
 fn runs_command(args: &[Word]) -> bool {

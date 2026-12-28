@@ -194,12 +194,14 @@ function useSettingsWrites(client: ConfigClient) {
       { scope, name, value },
       applyEntry,
     );
+    // A later write of this cell is still queued and will report instead.
+    if (result === null) return;
     if (result.ok) {
       setStatus(key, { phase: "saved" });
       setToast(savedToast(result.entry, scope, value));
       return;
     }
-    setStatus(key, { phase: "error", message: result.message });
+    setStatus(key, { phase: "error", message: result.message, value });
     setToast("the server rejected the write");
     // A CSRF rejection means the token this dialog holds is stale; reading
     // the config again fetches a fresh one along with the current values.
@@ -213,6 +215,7 @@ function useSettingsWrites(client: ConfigClient) {
 /// back to.
 function savedToast(entry: ConfigEntry, scope: ConfigScope, value: ConfigValue | null): string {
   if (value !== null) return "saved";
+  if (entry.kind.type === "list") return "cleared";
   const fallback = fallbackFor(entry, scope);
   return `cleared, falls back to ${fallback.tier} ${formatValue(entry.kind, fallback.value)}`;
 }

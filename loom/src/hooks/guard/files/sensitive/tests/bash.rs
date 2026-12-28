@@ -256,11 +256,12 @@ fn a_command_that_touches_the_allow_list_is_refused() {
         "/usr/local/bin/loom config -k 'guard.sensitive_files_allow' x",
         "\"$LOOM_BIN\" config guard.sensitive_files_allow",
         "bash -c \"loom config -k guard.sensitive_files_allow .env\"",
+        "loom config -k guard.sensitive_files_extra ''",
     ] {
         assert_eq!(project.bash(command), Some(Hit::AllowList), "{command}");
     }
     project.allows(&[
-        "loom config -k guard.other x",
+        "loom config -k docs.root x",
         "rg sensitive_files_allow src",
         "echo loom config sensitive_files_allow",
     ]);

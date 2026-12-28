@@ -5,8 +5,29 @@ type Flight = { pending: number; revision: number; overlapping: boolean };
 /** Whole-entry responses cannot be ordered by the order requests were sent. */
 export class SettingsWriteCoordinator {
   private readonly flights = new Map<string, Flight>();
+  private readonly tails = new Map<string, Promise<WriteResult>>();
 
+  /** Writes of one key at one scope are sent one at a time, in order, so a list
+   *  edit built on a pending one cannot be overtaken by it. Resolves null when a
+   *  later write of the same cell is queued behind this one. */
   async write(
+    client: ConfigClient,
+    csrf: string,
+    request: ConfigWrite,
+    apply: (entry: ConfigEntry) => void,
+  ): Promise<WriteResult | null> {
+    const cell = `${request.scope}:${request.name}`;
+    const send = () => this.send(client, csrf, request, apply);
+    const before = this.tails.get(cell);
+    const sent = before ? before.then(send) : send();
+    this.tails.set(cell, sent);
+    const result = await sent;
+    if (this.tails.get(cell) !== sent) return null;
+    this.tails.delete(cell);
+    return result;
+  }
+
+  private async send(
     client: ConfigClient,
     csrf: string,
     request: ConfigWrite,

@@ -140,6 +140,8 @@ export interface PairRow {
 export interface SingleRow {
   kind: "single";
   entry: ConfigEntry;
+  /// Shown in place of the key's help; set for `list` keys only.
+  caption: string | null;
 }
 
 export type SettingsRow = PairRow | SingleRow;
@@ -162,6 +164,7 @@ export const SECTION_TITLES: Readonly<Record<string, string>> = {
   ceilings: "run ceilings",
   lanes: "unit workers",
   ask: "loom ask",
+  guard: "sensitive files",
 };
 
 export const SECTION_CAPTIONS: Readonly<Record<string, string>> = {
@@ -171,6 +174,7 @@ export const SECTION_CAPTIONS: Readonly<Record<string, string>> = {
   ceilings: "limits on what runs at once, and how long jobs waited for a slot",
   lanes: "reasoning effort of each unit worker lane",
   ask: "reasoning effort of each loom ask backend",
+  guard: "files closed to agents in every project, and the exceptions",
 };
 
 export const ROW_CAPTIONS: Readonly<Record<string, string>> = {
@@ -190,7 +194,27 @@ export const ROW_CAPTIONS: Readonly<Record<string, string>> = {
   "plan.summary_codex_model": "summary and overview model, Codex",
   "plan.summary_codex_effort": "summary and overview effort, Codex",
   "plan.findings_sort": "findings sorting: on page load, on request or off",
+  "guard.sensitive_files_extra":
+    "more files to close, on top of the built-in names, such as secrets/ or *.sql.gz",
+  "guard.sensitive_files_allow":
+    "exceptions agents may open; they win over the built-in names and the extra list",
 };
+
+/// What an empty `list` key means: in a file lane, and as the built-in default.
+const LIST_COPY: Readonly<Record<string, { empty: string; builtin: string }>> = {
+  "guard.sensitive_files_extra": {
+    empty: "nothing added; built-in names (.env, keys, credentials) stay covered",
+    builtin: "built-in names (.env, keys, credentials) are covered without any entry",
+  },
+  "guard.sensitive_files_allow": {
+    empty: "no exceptions",
+    builtin: "no exceptions; .env, keys and credentials stay closed",
+  },
+};
+
+export function listCopy(name: string): { empty: string; builtin: string } {
+  return LIST_COPY[name] ?? { empty: "empty", builtin: "empty" };
+}
 
 /// A `_model`/`_effort` suffix's prefix, or null when the field doesn't end
 /// in either.
@@ -222,7 +246,8 @@ export function sectionRows(entries: ConfigEntry[]): SectionRows[] {
           effort,
         });
       } else {
-        rows.push({ kind: "single", entry });
+        const caption = entry.kind.type === "list" ? (ROW_CAPTIONS[entry.name] ?? null) : null;
+        rows.push({ kind: "single", entry, caption });
       }
     }
     return {
@@ -245,7 +270,7 @@ export function rowLabel(row: SettingsRow): string {
 
 function rowHaystack(section: SectionRows, row: SettingsRow): string {
   const parts = [section.section, section.title, section.caption ?? "", rowLabel(row)];
-  if (row.kind === "pair") parts.push(row.caption ?? "");
+  parts.push(row.caption ?? "");
   for (const entry of rowEntries(row)) {
     parts.push(
       entry.name,
@@ -302,7 +327,7 @@ export type WriteStatus =
   | { phase: "idle" }
   | { phase: "pending"; value: ConfigValue | null }
   | { phase: "saved" }
-  | { phase: "error"; message: string };
+  | { phase: "error"; message: string; value?: ConfigValue | null };
 
 export function statusKey(scope: ConfigScope, name: string): string {
   return `${scope}:${name}`;

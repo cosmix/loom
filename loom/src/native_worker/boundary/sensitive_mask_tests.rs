@@ -79,3 +79,22 @@ fn a_path_no_profile_can_name_does_not_stop_the_launch() {
     let text = seatbelt_rules(&w, &policy).unwrap();
     assert!(text.contains("b.pem") && !text.contains("a\u{1}"), "{text}");
 }
+
+#[test]
+fn the_seatbelt_rules_deny_extra_files_and_closed_directories() {
+    let (_dir, w) = tree(&["app/dump.sql", "ops/keys/a", "ops/readme"]);
+    let policy = SensitiveFiles::with_lists(&["*.sql", "ops/keys/"], &[]);
+    let mut text = profile(&spec(&w, true)).unwrap();
+    text.push_str(&seatbelt_rules(&w, &policy).unwrap());
+    let rules = rules(&text);
+    let permitted = |op: &str, name: &str| {
+        let path = w.join(name);
+        permits(&rules, op, &Target::File(path.to_str().unwrap()))
+    };
+    for name in ["app/dump.sql", "ops/keys/a", "ops/keys/later"] {
+        assert!(!permitted(READ, name), "{name}:\n{text}");
+        assert!(WRITES.iter().all(|op| !permitted(op, name)), "{name}");
+    }
+    assert!(permitted(READ, "ops/readme") && permitted(READ, "app/new"));
+    assert!(!permitted("file-write-unlink", "ops"), "the parent stays");
+}

@@ -119,7 +119,7 @@ fn agy_present(gemini_dir: &Path, cli_found: bool) -> bool {
     cli_found || gemini_dir.join("antigravity-cli").is_dir()
 }
 
-fn hooks_file(gemini_dir: &Path) -> PathBuf {
+pub(crate) fn hooks_file(gemini_dir: &Path) -> PathBuf {
     gemini_dir.join("config/hooks.json")
 }
 

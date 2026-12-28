@@ -46,7 +46,7 @@ impl ConfigValue {
             ValueKind::Bool => Self::parse_bool(name, raw),
             ValueKind::Number => Self::parse_number(name, raw),
             ValueKind::Enum(variants) => Self::parse_enum(name, raw, variants),
-            ValueKind::String => Self::parse_text(name, raw),
+            ValueKind::String | ValueKind::List => Self::parse_text(name, raw),
         }
     }
 
@@ -132,7 +132,7 @@ impl ConfigValue {
                 .ok_or_else(|| Self::shape_error(name, "a bool", value)),
             ValueKind::Number => Self::number_from_toml(name, value),
             ValueKind::Enum(variants) => Self::enum_from_toml(name, value, variants),
-            ValueKind::String => value
+            ValueKind::String | ValueKind::List => value
                 .as_str()
                 .map(|s| Self::Text(s.to_owned()))
                 .ok_or_else(|| Self::shape_error(name, "a string", value)),
@@ -161,7 +161,7 @@ impl ConfigValue {
 
     /// Validate a value that arrived already-deserialized (from JSON, via a
     /// dashboard write) against `kind`: the variant must match
-    /// (`Bool`↔`Bool`, `Number`↔`Number`, `Text`↔`Enum`/`String`) and, for
+    /// (`Bool`↔`Bool`, `Number`↔`Number`, `Text`↔`Enum`/`String`/`List`) and, for
     /// `Enum`, the text must be a listed variant.
     ///
     /// On a mismatch this errors — never coerces, even when this value's
@@ -180,7 +180,7 @@ impl ConfigValue {
         if let (Self::Number(number), ValueKind::Number) = (&self, kind) {
             return Self::in_range(name, *number);
         }
-        if let (Self::Text(text), ValueKind::String) = (&self, kind) {
+        if let (Self::Text(text), ValueKind::String | ValueKind::List) = (&self, kind) {
             return Self::parse_text(name, text);
         }
         if let (Self::Text(text), ValueKind::Enum(variants)) = (&self, kind) {
@@ -193,7 +193,7 @@ impl ConfigValue {
             (&self, kind),
             (Self::Bool(_), ValueKind::Bool)
                 | (Self::Number(_), ValueKind::Number)
-                | (Self::Text(_), ValueKind::String)
+                | (Self::Text(_), ValueKind::String | ValueKind::List)
         );
         if matches {
             return Ok(self);
@@ -203,7 +203,7 @@ impl ConfigValue {
             ValueKind::Bool => Self::bool_error(name, &raw),
             ValueKind::Number => Self::number_error(name, &raw),
             ValueKind::Enum(variants) => Self::enum_error(name, &raw, variants),
-            ValueKind::String => Self::string_error(name, &raw),
+            ValueKind::String | ValueKind::List => Self::string_error(name, &raw),
         })
     }
 

@@ -22,6 +22,8 @@ mod header;
 mod inspector;
 #[cfg(test)]
 pub(super) use inspector::strip_height;
+/// Comma-separated list values.
+mod list;
 /// The key table.
 mod table;
 

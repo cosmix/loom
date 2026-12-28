@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 /// The running loom binary. There is no bare-`loom` fallback: a bare program
 /// resolves through the session's own `PATH`, which can name another file.
-pub(in crate::fs::permissions) fn loom_binary() -> Result<PathBuf> {
+pub(crate) fn loom_binary() -> Result<PathBuf> {
     resolve(std::env::current_exe())
 }
 

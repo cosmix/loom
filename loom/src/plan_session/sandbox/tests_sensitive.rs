@@ -15,11 +15,18 @@ use crate::user_config::{redirect_user_config, UserConfigRedirect};
 /// A project holding fake sensitive files, away from the host's config, whose allow list
 /// is `allow`.
 fn fixture(files: &[&str], allow: &str) -> (Fixture, UserConfigRedirect) {
+    fixture_with(files, "", allow)
+}
+
+/// [`fixture`] with an extra list as well.
+fn fixture_with(files: &[&str], extra: &str, allow: &str) -> (Fixture, UserConfigRedirect) {
     let f = Fixture::new();
     let path = f.home.join("config.toml");
     fs::write(
         &path,
-        format!("[guard]\nsensitive_files_allow = \"{allow}\"\n"),
+        format!(
+            "[guard]\nsensitive_files_extra = \"{extra}\"\nsensitive_files_allow = \"{allow}\"\n"
+        ),
     )
     .unwrap();
     let redirect = redirect_user_config(path);
@@ -66,6 +73,30 @@ fn every_kind_denies_the_existing_sensitive_files_and_nothing_else() {
         let settings = f.build(&kind, &[]).unwrap();
         let denied = denied_in_project(&f, &settings);
         assert_eq!(denied, [".env", "packages/api/.env.local"], "{kind:?}");
+        assert_planning_settings(&settings, true).unwrap();
+    }
+}
+
+#[test]
+fn extra_files_and_closed_directories_are_denied() {
+    let files = [
+        ".env",
+        "db/dump.sql",
+        "db/seed.sql",
+        "ops/keys/deep/a",
+        "ops/readme",
+        "vault/a",
+        "vault/README.md",
+    ];
+    let (f, _config) = fixture_with(&files, "*.sql,ops/keys/,vault/", "seed.sql,vault/README.md");
+    for kind in kinds() {
+        let settings = f.build(&kind, &[]).unwrap();
+        let denied = denied_in_project(&f, &settings);
+        assert_eq!(
+            denied,
+            [".env", "db/dump.sql", "ops/keys", "vault/a"],
+            "{kind:?}"
+        );
         assert_planning_settings(&settings, true).unwrap();
     }
 }
@@ -136,4 +167,30 @@ fn without_the_os_sandbox_there_is_no_list() {
     )
     .unwrap();
     assert!(settings["sandbox"].get("filesystem").is_none());
+}
+
+/// Bash in a planning session can read the whole host, so an entry naming a
+/// place outside the project counts too.
+#[test]
+fn an_absolute_entry_outside_the_project_is_denied() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path().canonicalize().unwrap();
+    for file in ["vault/deep/a", "notes/x.txt", "notes/x.md", "other/.env"] {
+        let file = home.join(file);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "KEY=fake\n").unwrap();
+    }
+    let base = home.display();
+    let extra = format!("{base}/vault/,{base}/no*/*.txt");
+    let (f, _config) = fixture_with(&[], &extra, "");
+    let denied = deny_read(&f.build(&kinds()[0], &[]).unwrap());
+    let outside = denied
+        .iter()
+        .filter(|entry| entry.starts_with(&format!("{base}/")));
+    let mut outside: Vec<&String> = outside.collect();
+    outside.sort();
+    assert_eq!(
+        outside,
+        [&format!("{base}/notes/x.txt"), &format!("{base}/vault")]
+    );
 }

@@ -56,6 +56,10 @@ pub use trust::{trust_project, trust_worktree, untrust_worktree};
 /// Whether a hook command runs a built-in guard, as loom registers it.
 pub(crate) use hooks::ownership::is_loom_guard_command;
 
+/// What the guard over loom's own hook files protects.
+pub(crate) use agy_hooks::hooks_file as agy_hooks_file;
+pub(crate) use hooks::loom_bin::loom_binary;
+
 /// Loom's global guard-hook registrations with every script under `hooks_dir`
 /// and every built-in guard run by `loom_bin`, for the session capsule, which
 /// renders hooks against its own verified hooks directory and loom binary

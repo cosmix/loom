@@ -56,7 +56,10 @@ fn problems_status(problems: &[ConfigProblem]) -> Option<String> {
 
 /// Whether `kind` is edited as text; Bool and Enum values are stepped instead.
 pub(crate) fn opens_editor(kind: &ValueKind) -> bool {
-    matches!(kind, ValueKind::Number | ValueKind::String)
+    matches!(
+        kind,
+        ValueKind::Number | ValueKind::String | ValueKind::List
+    )
 }
 
 /// All selection, inline-edit, validation, and staged-save behavior for the screen.

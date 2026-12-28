@@ -14,11 +14,11 @@ pub(super) enum Hit {
         names: Vec<String>,
         flags: String,
     },
-    /// The command touches the user's allow list.
+    /// The command names one of the user's guard settings, or opens their editor.
     AllowList,
 }
 
-const ADVICE: &str = "Sensitive files are closed to agents. Do not look for another way to read it. Ask the user for the specific non-secret value or the variable names you need, or read a committed template such as .env.example. The user can allow a path by running: loom config -k guard.sensitive_files_allow '<glob>'";
+const ADVICE: &str = "Sensitive files are closed to agents. Do not look for another way to read it. Ask the user for the specific non-secret value or the variable names you need, or read a committed template such as .env.example. The user can add the file to guard.sensitive_files_allow in `loom config` or on the web settings page.";
 
 impl Hit {
     pub(super) fn block(self, tool: &str) -> Block {
@@ -40,8 +40,8 @@ impl Hit {
             ),
             Hit::AllowList => (
                 "allow-list",
-                " LOOM: BLOCKED - guard.sensitive_files_allow is the user's own setting. Tell the user which file you need and why, and let them change it.".to_owned(),
-                "guard.sensitive_files_allow".to_owned(),
+                " LOOM: BLOCKED - the guard settings (guard.*) and the loom config editor are the user's own. Tell the user which file you need and why, and let them change the setting. Other settings are open with loom config --list and loom config -k <key>.".to_owned(),
+                "loom config guard.*".to_owned(),
             ),
         };
         Block::new(rule, message)

@@ -17,10 +17,10 @@ use serde_json::{json, Map, Value};
 use super::block_ledger::{json_object, json_string};
 use super::payload;
 
-/// Arguments that name the file or directory a tool works on. The tool names
-/// and arguments agy sends differ from the documented ones (`read_file` with
-/// `Path`, documented as `view_file` with `AbsolutePath`), so a file tool is
-/// known by its argument.
+/// Arguments that name the file or directory a tool works on, or the source of
+/// a move. The tool names and arguments agy sends differ from the documented
+/// ones (`read_file` with `Path`, documented as `view_file` with
+/// `AbsolutePath`), so a file tool is known by its argument.
 const PATH_ARGS: &[&str] = &[
     "Path",
     "AbsolutePath",
@@ -30,7 +30,28 @@ const PATH_ARGS: &[&str] = &[
     "SearchPath",
     "DirectoryPath",
     "SearchDirectory",
+    "SourcePath",
+    "OldPath",
 ];
+
+/// Arguments that name where a tool puts a file.
+const DESTINATION_ARGS: &[&str] = &["DestinationPath", "NewPath", "TargetPath"];
+
+/// Arguments that carry the whole new text of a file.
+const CONTENT_ARGS: &[&str] = &["CodeContent", "FileContent", "Content"];
+
+/// What a tool does to the file it names, told by the tool's name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Action {
+    Read,
+    /// A search that prints the lines it finds.
+    Search,
+    Write,
+    Edit,
+    Delete,
+    Move,
+    Copy,
+}
 
 /// The calls to judge, in the shape every guard reads: one Bash call, one file
 /// call per path argument, or none for a tool that names no file. `None` is a
@@ -56,17 +77,104 @@ pub(super) fn translate(sent: &Value) -> Option<Vec<Value>> {
         let input = json!({"command": command.as_str()?});
         return Some(vec![guard_payload(sent, "Bash", input, cwd)]);
     }
-    let tool = if name.starts_with("write_") || name.starts_with("create_") {
-        "Write"
-    } else {
-        "Read"
+    let action = action(name);
+    let named = |keys: &'static [&'static str]| {
+        keys.iter()
+            .filter_map(|key| Some((*key, args.get(*key)?.as_str()?)))
     };
-    let paths = PATH_ARGS.iter().filter_map(|key| args.get(*key)?.as_str());
-    let calls = paths.map(|path| {
-        let path = path.strip_prefix("file://").unwrap_or(path);
-        guard_payload(sent, tool, json!({"file_path": path}), dir.map(Path::new))
+    let call = |path: &str, (tool, mut input): (&str, Value)| {
+        let key = if tool == "Grep" { "path" } else { "file_path" };
+        input[key] = json!(path.strip_prefix("file://").unwrap_or(path));
+        guard_payload(sent, tool, input, dir.map(Path::new))
+    };
+    let sources = named(PATH_ARGS).map(|(key, path)| {
+        // `copy` with a `TargetFile` names its destination there.
+        let copied_to = action == Action::Copy && key == "TargetFile";
+        call(
+            path,
+            if copied_to {
+                ("Write", json!({}))
+            } else {
+                input(action, args)
+            },
+        )
     });
-    Some(calls.collect())
+    // What a destination receives is not in the payload.
+    let destinations = named(DESTINATION_ARGS).map(|(_, path)| call(path, ("Write", json!({}))));
+    Some(sources.chain(destinations).collect())
+}
+
+fn action(name: &str) -> Action {
+    let name = name.to_ascii_lowercase();
+    let holds = |words: &[&str]| words.iter().any(|word| name.contains(word));
+    if holds(&["delete", "remove"]) {
+        Action::Delete
+    } else if holds(&["move", "rename"]) {
+        Action::Move
+    } else if holds(&["copy"]) {
+        Action::Copy
+    } else if holds(&["replace", "edit"]) {
+        Action::Edit
+    } else if name.starts_with("write_") || name.starts_with("create_") {
+        Action::Write
+    } else if holds(&["grep"]) {
+        Action::Search
+    } else {
+        Action::Read
+    }
+}
+
+/// The guard's tool for `action` with its input, but for the path.
+fn input(action: Action, args: &Map<String, Value>) -> (&'static str, Value) {
+    match action {
+        Action::Read | Action::Copy => ("Read", json!({})),
+        Action::Search => {
+            let mut input = json!({"pattern": args.get("Query"), "output_mode": "content"});
+            if let Some(globs) = args.get("Includes").and_then(globs) {
+                input["glob"] = json!(globs);
+            }
+            ("Grep", input)
+        }
+        // The file leaves its path either way.
+        Action::Delete | Action::Move => ("Write", json!({"content": ""})),
+        Action::Write => {
+            let content = CONTENT_ARGS.iter().find_map(|key| args.get(*key)?.as_str());
+            let empty = args.get("EmptyFile") == Some(&Value::Bool(true));
+            match content.or(empty.then_some("")) {
+                Some(content) => ("Write", json!({ "content": content })),
+                None => ("Write", json!({})),
+            }
+        }
+        Action::Edit => match args.get("ReplacementChunks").and_then(Value::as_array) {
+            Some(chunks) => {
+                let edits: Vec<Value> = chunks.iter().map(replacement).collect();
+                ("MultiEdit", json!({ "edits": edits }))
+            }
+            None => ("Edit", replacement(&Value::Object(args.clone()))),
+        },
+    }
+}
+
+/// The globs of one text or a list, separated as Claude Code's Grep tool takes them.
+fn globs(includes: &Value) -> Option<String> {
+    let globs = match includes {
+        Value::Array(list) => list
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => includes.as_str()?.to_owned(),
+    };
+    Some(globs).filter(|globs| !globs.is_empty())
+}
+
+/// One replacement as Claude Code's Edit tool spells it; an absent text is null.
+fn replacement(change: &Value) -> Value {
+    json!({
+        "old_string": change["TargetContent"],
+        "new_string": change["ReplacementContent"],
+        "replace_all": change["AllowMultiple"],
+    })
 }
 
 /// The directory agy works in: the payload's `cwd`, else the first workspace.

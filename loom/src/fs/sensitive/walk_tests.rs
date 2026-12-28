@@ -201,3 +201,67 @@ fn a_bound_keeps_the_files_near_the_root_and_reports_the_gap() {
     }
     assert_eq!(found(&w, &[]).gap, None);
 }
+
+/// What the policy with these lists finds below `w`, relative to it.
+fn listed(w: &Path, extra: &[&str], allow: &[&str]) -> Vec<String> {
+    let policy = SensitiveFiles::with_lists(extra, allow);
+    let found = find(w, &policy, WITHIN, LIMITS);
+    assert_eq!(found.gap, None);
+    let relative = |file: &PathBuf| file.strip_prefix(w).unwrap().to_str().unwrap().to_owned();
+    let mut names: Vec<String> = found.files.iter().map(relative).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn an_extra_file_is_listed_and_a_closed_directory_stands_for_its_files() {
+    let (_dir, w) = tree(&[
+        "a.sql",
+        "db/b.sql",
+        "ops/keys/x",
+        "ops/keys/deep/y",
+        "ops/z",
+    ]);
+    assert_eq!(
+        listed(&w, &["*.sql", "ops/keys/"], &[]),
+        ["a.sql", "db/b.sql", "ops/keys"]
+    );
+}
+
+#[test]
+fn a_closed_directory_with_an_exception_is_listed_by_its_files() {
+    let (_dir, w) = tree(&["ops/a", "ops/README.md", "ops/keys/b", "vault/c"]);
+    let extra = ["ops/", "vault/"];
+    assert_eq!(
+        listed(&w, &extra, &["ops/README.md"]),
+        ["ops/a", "ops/keys", "vault"]
+    );
+}
+
+#[test]
+fn an_entry_leads_into_a_dependency_directory_and_built_in_names_do_not() {
+    let (_dir, w) = tree(&[
+        "node_modules/acme/keys/a",
+        "node_modules/acme/.env",
+        "node_modules/other/keys/b",
+        ".git/keys/c",
+    ]);
+    let extra = ["node_modules/acme/keys/", ".git/", "keys/"];
+    assert_eq!(listed(&w, &extra, &[]), ["node_modules/acme/keys"]);
+}
+
+#[test]
+fn a_link_to_a_closed_directory_lists_its_target_and_never_the_project() {
+    let (dir, w) = tree(&["real/a", "src/b"]);
+    let outside = dir.path().canonicalize().unwrap().join("outside");
+    put(&outside.join("c"));
+    symlink("real", w.join("secrets")).unwrap();
+    symlink(&outside, w.join("vault")).unwrap();
+    symlink("..", w.join("src/secrets")).unwrap();
+    let extra = ["secrets/", "vault/"];
+    assert_eq!(listed(&w, &extra, &[]), ["real"]);
+    let policy = SensitiveFiles::with_lists(&extra, &[]);
+    let mut found = find(&w, &policy, LinkReach::Anywhere, LIMITS).files;
+    found.sort();
+    assert_eq!(found, [outside, w.join("real")]);
+}

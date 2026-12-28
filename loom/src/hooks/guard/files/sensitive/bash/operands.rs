@@ -5,12 +5,21 @@ use super::super::message::Hit;
 use super::Site;
 use crate::parser::shell_lex::Word;
 
-/// Options whose value is no file the command opens for the agent: an env file
-/// is handed to the program being run, as its own dotenv loading would do, and
-/// an exclusion is left unread.
+/// Options whose value is no file the command opens for the agent: an env,
+/// credential or state file is handed to the program being run, as its own
+/// default loading would do, and an exclusion is left unread.
 const NOT_OPENED: &[&str] = &[
     "--env-file",
     "--env-file-if-exists",
+    "--kubeconfig",
+    "-var-file",
+    "--var-file",
+    "-state",
+    "--defaults-file",
+    "--defaults-extra-file",
+    "--ssl-keyfile",
+    "--ssl-certfile",
+    "--dart-define-from-file",
     "--exclude",
     "--ignore",
     "--ignore-pattern",

@@ -2,11 +2,29 @@
 
 use std::path::Path;
 
+use super::super::judge::Closed;
 use super::super::message::Hit;
 use super::super::names::{selects_path, Scope};
+use super::super::recursive::exclusions::{exclusions, shown, Left};
+use super::super::recursive::types::Types;
 use super::super::recursive::{reached, Walk};
 use super::search::Search;
 use super::Site;
+
+/// Options that print names, counts or nothing in place of lines.
+const NO_LINES: &[&str] = &[
+    "l",
+    "files-with-matches",
+    "files-without-match",
+    "files-without-matches",
+    "c",
+    "count",
+    "count-matches",
+    "q",
+    "quiet",
+    "silent",
+    "type-list",
+];
 
 impl Search<'_> {
     /// Whether the search walks directories and reads the hidden or ignored
@@ -38,7 +56,7 @@ impl Search<'_> {
         program != "rg" || self.has(&["hidden", "."]) || unrestricted > 1
     }
 
-    /// Whether ignore files still hold: only hidden files were asked for.
+    /// Whether ignore files hold for the search.
     fn skips_ignored(&self, program: &str) -> bool {
         let unignoring: &[&str] = match program {
             "rg" => &["u", "unrestricted"],
@@ -52,7 +70,15 @@ impl Search<'_> {
             ],
             _ => return false,
         };
-        self.has(&["hidden", "."]) && !self.has(unignoring) && !self.has_prefix("no-ignore")
+        !self.has(unignoring) && !self.has_prefix("no-ignore")
+    }
+
+    /// Whether the search prints the lines of files it finds by itself.
+    fn prints_lines(&self, program: &str) -> bool {
+        let walks = matches!(program, "rg" | "ag") || self.reads_everything(program);
+        // `-L` lists the files without a match; ripgrep's follows links.
+        let names = self.has(NO_LINES) || (program != "rg" && self.has(&["L"]));
+        walks && self.has_pattern() && !names
     }
 
     fn follows(&self, program: &str) -> bool {
@@ -63,9 +89,7 @@ impl Search<'_> {
         }
     }
 
-    /// Whether the search's filters let it read the file at `relative`. When
-    /// only hidden files were asked for, those alone count: the same search
-    /// without the option reads the others too and is allowed.
+    /// Whether the search's name filters let it read the file at `relative`.
     fn selects(&self, program: &str, relative: &str) -> bool {
         let scope = if program == "rg" {
             Scope::Any
@@ -75,22 +99,47 @@ impl Search<'_> {
         let mut included = self.included(program).peekable();
         let wanted =
             included.peek().is_none() || included.any(|glob| selects_path(glob, relative, scope));
-        let hidden = relative.split('/').any(|part| part.starts_with('.'));
         wanted
-            && (self.reads_hidden(program) || !hidden)
-            && (hidden || !self.skips_ignored(program))
             && !self
                 .excluded()
                 .any(|(glob, scope)| selects_path(glob, relative, scope))
     }
 
+    /// Whether the search, which prints lines, is refused over the file at
+    /// `relative`, which `closed` closes. A file the user listed always counts. One with a built-in name may be a committed test certificate,
+    /// which a plain search reads too, so it counts only for a search told to
+    /// read hidden or ignored files; one that asked for hidden files alone is
+    /// judged by those.
+    fn reads(&self, program: &str, types: &Types, relative: &str, closed: Closed) -> bool {
+        let hidden = relative.split('/').any(|part| part.starts_with('.'));
+        let listed = || {
+            let unhidden = match program {
+                "ag" => self.reads_everything(program),
+                _ => self.reads_hidden(program),
+            };
+            closed == Closed::Extra && (unhidden || !hidden) && types.select(relative)
+        };
+        // A type filter selects source files, hardly one of the built-in names.
+        let built_in = || {
+            self.reads_everything(program)
+                && !self.typed(program)
+                && (self.reads_hidden(program) || !hidden)
+                && (hidden || !(self.skips_ignored(program) && self.has(&["hidden", "."])))
+        };
+        self.selects(program, relative) && (built_in() || listed())
+    }
+
+    fn typed(&self, program: &str) -> bool {
+        program == "rg" && self.has(&["t", "type"])
+    }
+
     /// A walk that reaches a sensitive file nothing leaves out.
     pub(super) fn walked(&self, site: Site, program: &str) -> Option<Hit> {
-        if !self.reads_everything(program) || self.lists_names(program) {
+        if self.lists_names(program) || !self.prints_lines(program) {
             return None;
         }
-        // A type filter selects source files, never a file of the policy.
-        if program == "rg" && self.has(&["t", "type"]) {
+        let built_in = self.reads_everything(program) && !self.typed(program);
+        if !built_in && !site.judge.policy().has_extras() {
             return None;
         }
         if !self.paths().is_empty() {
@@ -107,7 +156,17 @@ impl Search<'_> {
     }
 
     fn unguarded(&self, site: Site, program: &str, root: &Path) -> Option<Hit> {
-        let reads = |relative: &str| self.selects(program, relative);
+        if site.judge.closes_directory(root) {
+            let path = root.display().to_string();
+            return Some(Hit::File { path });
+        }
+        let named = self.values(&["t", "type"]).map(|(_, name)| name);
+        let types = match program {
+            "rg" => named.collect(),
+            _ => Vec::new(),
+        };
+        let types = Types::new(site.ctx, types);
+        let reads = |relative: &str, closed| self.reads(program, &types, relative, closed);
         let walk = Walk {
             root,
             reads: &reads,
@@ -119,20 +178,14 @@ impl Search<'_> {
         if names.is_empty() {
             return None;
         }
-        let flags: Vec<String> = names
+        let left = exclusions(site.judge, root, &names);
+        let flags: Vec<String> = left
             .iter()
-            .map(|path| {
-                let name = path.rsplit('/').next().unwrap_or(path);
-                match program {
-                    "rg" => format!("-g '!{name}'"),
-                    "ag" => format!("--ignore '{name}'"),
-                    _ => format!("--exclude='{name}'"),
-                }
-            })
+            .map(|left| Left::option(left, program))
             .collect();
         Some(Hit::Search {
             root: root.display().to_string(),
-            names,
+            names: shown(site.judge, root, &names),
             flags: flags.join(" "),
         })
     }

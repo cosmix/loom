@@ -18,6 +18,7 @@ use ratatui::{
 
 use super::super::state::{ConfigRow, ConfigState, Scope, Source, SCOPES};
 use super::super::theme;
+use super::list;
 use crate::commands::status::ui::tui::ledger::text::{cut_line, padded, spans_width, text_width};
 use crate::user_config::keys::ValueKind;
 
@@ -56,7 +57,7 @@ pub(super) fn render_panel(frame: &mut Frame, area: Rect, state: &ConfigState) {
         ])
         .split(inner);
     frame.render_widget(
-        Paragraph::new(summary_lines(row)).wrap(Wrap { trim: true }),
+        Paragraph::new(panel_summary(state, areas[0])).wrap(Wrap { trim: true }),
         areas[0],
     );
     frame.render_widget(Paragraph::new(tier_lines(row, state.scope())), areas[1]);
@@ -64,6 +65,28 @@ pub(super) fn render_panel(frame: &mut Frame, area: Rect, state: &ConfigState) {
         Paragraph::new(write_line(state)).wrap(Wrap { trim: true }),
         areas[2],
     );
+}
+
+/// The summary, followed for a list key by as many of the active scope's
+/// entries (the buffer's while editing) as `area` has rows left for.
+fn panel_summary(state: &ConfigState, area: Rect) -> Vec<Line<'static>> {
+    let row = state.selected_row();
+    let mut lines = summary_lines(row);
+    if !matches!(row.spec().kind, ValueKind::List) {
+        return lines;
+    }
+    let raw = state
+        .edit_buffer()
+        .map(str::to_owned)
+        .or_else(|| row.displayed_text(state.scope()));
+    if let Some(raw) = raw {
+        let width = usize::from(area.width);
+        // The help as wrapped, then the blank line and the kind.
+        let used = wrapped_rows(row.spec().help, width).saturating_add(2);
+        let room = usize::from(area.height.saturating_sub(used));
+        lines.extend(list::entry_lines(&raw, width, room));
+    }
+    lines
 }
 
 /// Whether a panel `width` by `height` shows everything it must. Only a waiting
@@ -191,7 +214,7 @@ fn strip_facts(row: &ConfigRow, state: &ConfigState, width: u16) -> Line<'static
     }
     spans.push(separator());
     spans.push(Span::styled("built-in ", theme::secondary()));
-    spans.push(Span::styled(row.built_in().to_string(), theme::primary()));
+    spans.push(Span::styled(built_in_value(row), theme::primary()));
 
     let mut spans = cut_line(Line::from(spans), room).spans;
     spans.extend(write);
@@ -210,6 +233,7 @@ fn strip_tier(row: &ConfigRow, scope: Scope) -> Vec<Span<'static>> {
         return spans;
     };
     let source = row.source(scope);
+    let value = list::tier_value(&row.spec().kind, value.to_string(), VALUE_WIDTH);
     spans.push(Span::styled(format!("{value} "), theme::primary()));
     spans.push(Span::styled(
         source.label(),
@@ -229,6 +253,7 @@ fn strip_tier(row: &ConfigRow, scope: Scope) -> Vec<Span<'static>> {
 fn strip_write(state: &ConfigState) -> Vec<Span<'static>> {
     let targets = save_scopes(state);
     vec![
+        separator(),
         Span::styled("s", theme::key_hint()),
         Span::styled(" → ", theme::secondary()),
         Span::styled(targets, theme::primary()),
@@ -285,6 +310,7 @@ fn kind_word(kind: &ValueKind) -> &'static str {
         ValueKind::Bool => "bool",
         ValueKind::Number => "number",
         ValueKind::String => "text",
+        ValueKind::List => "list",
         ValueKind::Enum(_) => "enum",
     }
 }
@@ -298,20 +324,22 @@ fn tier_lines(row: &ConfigRow, active: Scope) -> Vec<Line<'static>> {
     lines.push(Line::from(vec![
         Span::raw("  "),
         Span::styled(padded("built-in", TIER_WIDTH), theme::secondary()),
-        Span::styled(
-            padded(&row.built_in().to_string(), VALUE_WIDTH),
-            theme::primary(),
-        ),
+        Span::styled(padded(&built_in_value(row), VALUE_WIDTH), theme::primary()),
     ]));
     lines
+}
+
+fn built_in_value(row: &ConfigRow) -> String {
+    list::tier_value(&row.spec().kind, row.built_in().to_string(), VALUE_WIDTH)
 }
 
 /// One tier: the scope the keyboard is on is marked, the tier in force is
 /// marked separately — they are different questions and often different rows.
 fn tier_line(row: &ConfigRow, scope: Scope, active: Scope) -> Line<'static> {
-    let value = row
-        .displayed(scope)
-        .map_or_else(|| "—".to_owned(), |value| value.to_string());
+    let value = row.displayed(scope).map_or_else(
+        || "—".to_owned(),
+        |value| list::tier_value(&row.spec().kind, value.to_string(), VALUE_WIDTH),
+    );
     Line::from(vec![
         Span::styled(if scope == active { "▸ " } else { "  " }, theme::staged()),
         Span::styled(

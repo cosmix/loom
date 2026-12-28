@@ -45,7 +45,9 @@ impl HostedPlanSection {
                 ValueKind::Enum(allowed) => {
                     parse::get_enum(doc, section, field, allowed).map(ConfigValue::Text)
                 }
-                ValueKind::String => parse::get_string(doc, section, field).map(ConfigValue::Text),
+                ValueKind::String | ValueKind::List => {
+                    parse::get_string(doc, section, field).map(ConfigValue::Text)
+                }
             };
             if let Some(value) = value {
                 values.insert(key.name, value);

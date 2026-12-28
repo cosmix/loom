@@ -25,6 +25,16 @@ pub enum ValueKind {
     Enum(&'static [&'static str]),
     /// Free text: any string the operator types.
     String,
+    /// Free text holding a comma-separated list. It is parsed, stored and
+    /// typed as [`Self::String`]; an editor may offer it entry by entry.
+    List,
+}
+
+impl ValueKind {
+    /// Whether the value is text the operator types, which empty text clears.
+    pub(super) fn is_free_text(self) -> bool {
+        matches!(self, Self::String | Self::List)
+    }
 }
 
 /// One entry in the user config's typed key registry: a dotted CLI key, the
@@ -67,19 +77,21 @@ pub fn number_max(name: &str) -> u32 {
     }
 }
 
-/// Reject free text a [`ValueKind::String`] key cannot hold. `docs.root` is
+/// Reject free text a [`ValueKind::String`] or [`ValueKind::List`] key cannot hold. `docs.root` is
 /// spliced into globs, pathspecs and shell patterns, so it must pass
-/// [`crate::fs::docs_root::DocsRoot::parse`]; `guard.sensitive_files_allow`
-/// lifts a restriction, so each glob must be valid and narrower than every
-/// file. Every other string key takes any text.
+/// [`crate::fs::docs_root::DocsRoot::parse`]; the two `guard.*` lists close
+/// and open files, so each glob must be valid and narrower than every file.
+/// Every other string key takes any text.
 /// Empty text passes: it clears a string key (`write::clears_key`).
 pub fn check_text(name: &str, raw: &str) -> Result<()> {
     match name {
         "docs.root" if !raw.is_empty() => crate::fs::docs_root::DocsRoot::parse(raw)
             .map(drop)
             .map_err(|error| anyhow::anyhow!("{name}: {error}")),
-        "guard.sensitive_files_allow" => crate::fs::sensitive::check_allow_list(raw)
-            .map_err(|error| anyhow::anyhow!("{name}: {error}")),
+        "guard.sensitive_files_extra" | "guard.sensitive_files_allow" => {
+            crate::fs::sensitive::check_list(raw)
+                .map_err(|error| anyhow::anyhow!("{name}: {error}"))
+        }
         _ => Ok(()),
     }
 }
@@ -284,11 +296,18 @@ const TAIL_KEYS: &[KeySpec] = &[
         help: "First-level directory holding loom plans, product docs and knowledge (default doc); an existing loom tree wins",
     },
     KeySpec {
+        name: "guard.sensitive_files_extra",
+        section: "guard",
+        field: "sensitive_files_extra",
+        kind: ValueKind::List,
+        help: "Comma-separated globs of files and directories closed to agents on top of .env, key and credential files (such as secrets/ or *.sql.gz)",
+    },
+    KeySpec {
         name: "guard.sensitive_files_allow",
         section: "guard",
         field: "sensitive_files_allow",
-        kind: ValueKind::String,
-        help: "Comma-separated globs of files agents may open although their names look sensitive (such as tests/fixtures/*.pem)",
+        kind: ValueKind::List,
+        help: "Comma-separated globs of files agents may open although their names look sensitive or guard.sensitive_files_extra lists them (such as tests/fixtures/*.pem)",
     },
 ];
 

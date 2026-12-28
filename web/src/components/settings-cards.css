@@ -47,8 +47,12 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
+    gap: 12px;
     padding: 26px 6px 0;
     border-top: 2px solid color-mix(in oklch, var(--foreground) 18%, var(--card));
+  }
+  .settings-cards-sec .settings-section-title {
+    white-space: nowrap;
   }
   .settings-cards-key + .settings-cards-sec {
     border-top: 0;

@@ -3,8 +3,11 @@
 //! opening a `.env` or a private key of the worktree.
 //!
 //! Both platforms use one walk (`fs::sensitive::sensitive_files`) and one name
-//! rule ([`SensitiveFiles`], with the user's allow list): Linux binds
-//! `/dev/null` over each file found, macOS denies its literal path. A Seatbelt
+//! rule ([`SensitiveFiles`], with the user's extra and allow lists): Linux
+//! binds `/dev/null` over each file found, macOS denies its literal path. A
+//! directory the extra list closes as a whole is closed itself: an unreadable
+//! empty one is mounted over it on Linux, its subpath is denied on macOS. That
+//! also covers files created in it later. A Seatbelt
 //! regex would restate the name rule, its template exemptions and the allow
 //! globs in a second language that has to be kept in step, so the profile has
 //! none.
@@ -12,7 +15,7 @@
 //! Accepted effects, the same on both platforms:
 //! - a tracked file with a sensitive name (a test certificate key, say) cannot
 //!   be opened inside, and git there shows it as changed or unreadable;
-//! - a file created after the launch is not masked;
+//! - a file created after the launch outside a closed directory is not masked;
 //! - a file the walk skips or does not reach within its bounds is not masked;
 //! - a link with a sensitive name masks its target whatever that is called, so
 //!   `.env -> .env.example` makes `.env.example` unreadable too.
@@ -25,7 +28,9 @@ use std::process::Command;
 use crate::fs::sensitive::{sensitive_files, LinkReach, SensitiveFiles};
 
 /// Binds `/dev/null` read-only over each sensitive file of the canonical
-/// `worktree`. bubblewrap binds are `nodev`, so opening one fails with
+/// `worktree`, and mounts an empty directory without permissions over each closed
+/// one: git then reports it as unreadable, where an empty readable one would
+/// pass for deleted files. bubblewrap binds are `nodev`, so opening one fails with
 /// "permission denied" while `stat` still works, and a mount point can be
 /// neither removed nor renamed inside. Must follow every bind of the worktree
 /// or of a path in it, or that bind would expose the file again.
@@ -38,7 +43,12 @@ use crate::fs::sensitive::{sensitive_files, LinkReach, SensitiveFiles};
 #[cfg(target_os = "linux")]
 pub(super) fn bind(command: &mut Command, worktree: &Path, policy: &SensitiveFiles) {
     for file in sensitive_files(worktree, policy, LinkReach::WithinRoot) {
-        command.arg("--ro-bind").arg("/dev/null").arg(file);
+        if file.is_dir() {
+            command.args(["--perms", "0000", "--tmpfs"]).arg(&file);
+            command.arg("--remount-ro").arg(file);
+        } else {
+            command.arg("--ro-bind").arg("/dev/null").arg(file);
+        }
     }
 }
 
@@ -70,7 +80,10 @@ pub(super) fn seatbelt_rules(worktree: &Path, policy: &SensitiveFiles) -> anyhow
         .collect();
     parents.sort();
     parents.dedup();
+    let (dirs, files): (Vec<PathBuf>, Vec<PathBuf>) =
+        files.into_iter().partition(|file| file.is_dir());
     let mut rules = rule("deny file-read-data file-write*", "literal", &files)?;
+    rules.push_str(&rule("deny file-read-data file-write*", "subpath", &dirs)?);
     rules.push_str(&rule("deny file-write*", "literal", &parents)?);
     Ok(rules)
 }

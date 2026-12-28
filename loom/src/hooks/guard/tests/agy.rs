@@ -77,6 +77,105 @@ fn an_agy_call_carries_no_loom_identity() {
     }
 }
 
+/// The tool, path and rest of the input of each call `name` becomes.
+fn translated(name: &str, args: Value) -> Vec<(String, String, Value)> {
+    let sent = json!({"cwd": "/p", "toolCall": {"name": name, "args": args}});
+    let calls = translate(&sent).unwrap();
+    let mut read = Vec::new();
+    for call in calls {
+        let mut input = call["tool_input"].clone();
+        let path = input.as_object_mut().unwrap().remove("file_path").unwrap();
+        let tool = call["tool_name"].as_str().unwrap().to_owned();
+        read.push((tool, path.as_str().unwrap().to_owned(), input));
+    }
+    read
+}
+
+#[test]
+fn a_tool_that_changes_a_file_is_handed_on_with_its_text() {
+    let one =
+        |tool: &str, path: &str, input: Value| vec![(tool.to_owned(), path.to_owned(), input)];
+    let edit = json!({"old_string": "a", "new_string": "b", "replace_all": true});
+    let change = json!({"TargetContent": "a", "ReplacementContent": "b", "AllowMultiple": true});
+    let mut single = change.clone();
+    single["TargetFile"] = json!("/f");
+    assert_eq!(
+        translated("replace_file_content", single),
+        one("Edit", "/f", edit.clone())
+    );
+    let several = json!({"TargetFile": "/f", "ReplacementChunks": [change]});
+    assert_eq!(
+        translated("multi_replace_file_content", several),
+        one("MultiEdit", "/f", json!({"edits": [edit]}))
+    );
+    let nothing = json!({"old_string": null, "new_string": null, "replace_all": null});
+    for (name, args, tool, input) in [
+        (
+            "write_to_file",
+            json!({"TargetFile": "/f", "CodeContent": "x"}),
+            "Write",
+            json!({"content": "x"}),
+        ),
+        (
+            "write_to_file",
+            json!({"TargetFile": "/f", "EmptyFile": true}),
+            "Write",
+            json!({"content": ""}),
+        ),
+        ("create_file", json!({"Path": "/f"}), "Write", json!({})),
+        ("edit_file", json!({"Path": "file:///f"}), "Edit", nothing),
+        (
+            "delete_file",
+            json!({"Path": "/f"}),
+            "Write",
+            json!({"content": ""}),
+        ),
+        ("read_file", json!({"Path": "/f"}), "Read", json!({})),
+    ] {
+        assert_eq!(translated(name, args), one(tool, "/f", input), "{name}");
+    }
+}
+
+#[test]
+fn a_search_is_handed_on_as_one_and_a_listing_is_not() {
+    let search = |includes: Value| {
+        let args = json!({"SearchPath": "/d", "Query": "KEY", "Includes": includes});
+        let sent = json!({"cwd": "/p", "toolCall": {"name": "grep_search", "args": args}});
+        let call = translate(&sent).unwrap().remove(0);
+        assert_eq!(call["tool_name"], "Grep");
+        call["tool_input"].clone()
+    };
+    let plain = json!({"path": "/d", "pattern": "KEY", "output_mode": "content"});
+    assert_eq!(search(Value::Null), plain);
+    assert_eq!(search(json!([])), plain);
+    assert_eq!(search(json!(["*.rs", "*.md"]))["glob"], "*.rs *.md");
+    for (name, key) in [
+        ("list_dir", "DirectoryPath"),
+        ("find_by_name", "SearchDirectory"),
+    ] {
+        let read = vec![("Read".to_owned(), "/d".to_owned(), json!({}))];
+        assert_eq!(translated(name, json!({key: "/d"})), read, "{name}");
+    }
+}
+
+#[test]
+fn a_move_changes_both_of_its_paths_and_a_copy_only_one() {
+    let pair = |source: (&str, Value)| {
+        vec![
+            (source.0.to_owned(), "/a".to_owned(), source.1),
+            ("Write".to_owned(), "/b".to_owned(), json!({})),
+        ]
+    };
+    let left = || pair(("Write", json!({"content": ""})));
+    let paths = json!({"SourcePath": "/a", "DestinationPath": "/b"});
+    assert_eq!(translated("move_file", paths.clone()), left());
+    assert_eq!(
+        translated("rename_file", json!({"OldPath": "/a", "NewPath": "/b"})),
+        left()
+    );
+    assert_eq!(translated("copy_file", paths), pair(("Read", json!({}))));
+}
+
 #[test]
 fn attribution_and_broad_staging_are_denied() {
     let project = tempfile::tempdir().unwrap();

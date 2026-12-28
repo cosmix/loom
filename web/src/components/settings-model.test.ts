@@ -123,7 +123,7 @@ describe("sectionRows", () => {
     };
     const rows = sectionRows([lonely]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.rows).toEqual([{ kind: "single", entry: lonely }]);
+    expect(rows[0]?.rows).toEqual([{ kind: "single", entry: lonely, caption: null }]);
   });
 
   it("titles a section from SECTION_TITLES, else from its prefix", () => {

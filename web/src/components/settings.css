@@ -6,6 +6,7 @@
  * and loom's `--tone-*`.
  */
 @import "./settings-control.css";
+@import "./settings-list.css";
 
 @layer components {
   .settings-dialog {

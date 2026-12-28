@@ -1071,10 +1071,28 @@
       }
     },
     {
-      "name": "guard.sensitive_files_allow",
-      "help": "Comma-separated globs of files agents may open although their names look sensitive (such as tests/fixtures/*.pem)",
+      "name": "guard.sensitive_files_extra",
+      "help": "Comma-separated globs of files and directories closed to agents on top of .env, key and credential files (such as secrets/ or *.sql.gz)",
       "kind": {
-        "type": "string"
+        "type": "list"
+      },
+      "scopes": ["user"],
+      "default": "",
+      "user": {
+        "value": "",
+        "set": false
+      },
+      "project": null,
+      "effective": {
+        "value": "",
+        "source": "default"
+      }
+    },
+    {
+      "name": "guard.sensitive_files_allow",
+      "help": "Comma-separated globs of files agents may open although their names look sensitive or guard.sensitive_files_extra lists them (such as tests/fixtures/*.pem)",
+      "kind": {
+        "type": "list"
       },
       "scopes": ["user"],
       "default": "",

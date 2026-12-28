@@ -3,6 +3,7 @@
 use super::super::judge::Rule;
 use super::super::message::Hit;
 use super::{command, Site, NAMES_ONLY};
+use crate::fs::sensitive::is_plain_word;
 use crate::parser::shell_lex::{Command, Terminator, Word};
 
 const FIND_EXEC: &[&str] = &["-exec", "-execdir", "-ok", "-okdir"];
@@ -61,15 +62,19 @@ fn find_selection(site: Site, own: &[Word]) -> Option<Hit> {
     let start = starts
         .filter_map(|word| site.open(word, &word.value, Rule::Exists))
         .next();
-    start.or_else(|| {
-        own.iter().enumerate().find_map(|(at, word)| {
-            let negated = at > 0 && is_one_of(&own[at - 1], &["!", "-not"]);
-            if negated || !is_one_of(word, FIND_NAMES) {
-                return None;
-            }
-            let path = site.judge.filter(&own.get(at + 1)?.value)?;
-            Some(Hit::File { path })
-        })
+    let directories = own
+        .windows(2)
+        .any(|pair| pair[0].value == "-type" && pair[1].value == "d");
+    if start.is_some() || directories {
+        return start;
+    }
+    own.iter().enumerate().find_map(|(at, word)| {
+        let negated = at > 0 && is_one_of(&own[at - 1], &["!", "-not"]);
+        if negated || !is_one_of(word, FIND_NAMES) {
+            return None;
+        }
+        let path = site.judge.filter(&own.get(at + 1)?.value)?;
+        Some(Hit::File { path })
     })
 }
 
@@ -87,6 +92,8 @@ fn fd_selection(site: Site, own: &[Word]) -> Option<Hit> {
         let glob = match extension {
             Some(extension) => format!("*.{extension}"),
             None if value.starts_with('-') => continue,
+            // Unanchored, an ordinary word is found in any longer name.
+            None if is_plain_word(value) => continue,
             None => value.replace(['^', '$', '\\'], ""),
         };
         if let Some(path) = site.judge.filter(&glob) {

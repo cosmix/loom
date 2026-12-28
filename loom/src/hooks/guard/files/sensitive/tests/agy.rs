@@ -170,7 +170,7 @@ fn the_hook_form_tags_stderr_and_exits_two() {
         "{err}"
     );
     assert!(
-        err.contains("loom config -k guard.sensitive_files_allow '<glob>'"),
+        err.contains("add the file to guard.sensitive_files_allow in `loom config`"),
         "{err}"
     );
     let (code, err) = run(String::new());

@@ -51,7 +51,7 @@ use crate::fs::work_dir::{
     insert_key, read_config, remove_key, update_config, ContextConfig, ModelsConfig, PlanConfig,
     PressureConfig, WorkDir,
 };
-use crate::user_config::keys::{KeySpec, ValueKind};
+use crate::user_config::keys::KeySpec;
 use crate::user_config::{ConfigValue, UserConfig};
 
 use super::write::{clears_key, require_writable};
@@ -194,7 +194,7 @@ pub(super) fn setting<'a>(
 ) -> Option<&'a toml::Value> {
     section?
         .get(spec.field)
-        .filter(|value| spec.kind != ValueKind::String || value.as_str() != Some(""))
+        .filter(|value| !spec.kind.is_free_text() || value.as_str() != Some(""))
 }
 
 /// The table of `<repo>/.loom/work/config.toml` that backs registry section

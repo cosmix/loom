@@ -2,7 +2,7 @@
 
 use glob::{MatchOptions, Pattern};
 
-use crate::fs::sensitive::is_sensitive_name;
+use crate::fs::sensitive::{in_env_family, is_sensitive_name};
 
 /// Sensitive names a glob is tried against.
 const PROBES: &[&str] = &[
@@ -13,6 +13,7 @@ const PROBES: &[&str] = &[
     ".env.staging",
     ".env.test",
     ".envrc",
+    ".dev.vars",
     "id_rsa",
     "id_ed25519",
 ];
@@ -63,7 +64,7 @@ pub(super) fn split_name(text: &str) -> (&str, &str) {
 pub(super) fn targets(name: &str, dialect: Dialect) -> Vec<&str> {
     // Under the name rule `.env.example*` is an env file, its suffix being no
     // template's, so a glob of that family is judged by the probes alone.
-    if is_sensitive_name(name) && !name.starts_with(".env.") {
+    if is_sensitive_name(name) && !in_env_family(name) {
         return vec![name];
     }
     let Ok(pattern) = Pattern::new(name) else {
@@ -111,7 +112,11 @@ pub(super) enum Scope {
 /// the searched root.
 pub(super) fn selects_path(glob: &str, relative: &str, scope: Scope) -> bool {
     braces(glob).iter().any(|glob| {
-        let glob = glob.trim_start_matches("**/");
+        // Before one name `**/` says nothing; before a path it frees it from
+        // the root.
+        let bare = glob.trim_start_matches("**/");
+        let path = bare.trim_end_matches("/**").trim_end_matches('/');
+        let glob = if path.contains('/') { glob } else { bare };
         let below = glob.strip_suffix("/**").or_else(|| glob.strip_suffix('/'));
         let scope = match (below, scope) {
             (Some(_), Scope::Any) => Scope::Directory,

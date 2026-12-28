@@ -133,6 +133,22 @@ fn the_string_kind_serializes_as_type_string() {
 }
 
 #[test]
+fn a_list_key_is_typed_list_and_its_value_is_the_comma_separated_text() {
+    let scratch = scratch();
+    let name = "guard.sensitive_files_extra";
+    let body = format!(r#"{{"scope":"user","name":"{name}","value":"secrets/,*.sql"}}"#);
+    let (status, body) = update(&scratch.base, body.as_bytes());
+
+    assert_eq!(status, 200, "{body}");
+    let answer: serde_json::Value = serde_json::from_str(&body).expect("a JSON answer");
+    assert_eq!(
+        answer["entry"]["kind"],
+        serde_json::json!({ "type": "list" })
+    );
+    assert_eq!(answer["entry"]["user"]["value"], "secrets/,*.sql");
+}
+
+#[test]
 fn an_off_list_project_value_falls_through_like_the_daemon() {
     let scratch = scratch();
     crate::user_config::set(

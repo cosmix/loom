@@ -16,7 +16,11 @@ impl ConfigState {
             return;
         };
         self.edit_buffer = Some(text);
-        self.set_status(false, "Editing: Enter commits; Esc cancels.".to_owned());
+        let status = match self.selected_row().spec().kind {
+            ValueKind::List => "Editing: comma-separated; Enter commits; Esc cancels.",
+            _ => "Editing: Enter commits; Esc cancels.",
+        };
+        self.set_status(false, status.to_owned());
     }
 
     /// Step the active scope's value without opening the text editor.
@@ -40,7 +44,7 @@ impl ConfigState {
                 let next = (index + delta).rem_euclid(variants.len() as i32) as usize;
                 ConfigValue::Text(variants[next].to_owned())
             }
-            (ValueKind::Number | ValueKind::String, _) => {
+            (ValueKind::Number | ValueKind::String | ValueKind::List, _) => {
                 self.set_status(
                     true,
                     format!(

@@ -1571,6 +1571,7 @@
   "src/components/settings-dialog.tsx",
   "src/components/settings-lanes-cells.tsx",
   "src/components/settings-lanes.tsx",
+  "src/components/settings-list.tsx",
   "src/components/settings-model.ts",
   "src/components/settings-webui.tsx",
   "src/components/settings-write-coordinator.ts",

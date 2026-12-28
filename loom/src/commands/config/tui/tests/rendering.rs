@@ -21,7 +21,7 @@ fn screen(state: &ConfigState) -> Vec<String> {
 }
 
 /// Render at an exact terminal size, so the responsive forms are testable.
-fn screen_sized(state: &ConfigState, width: u16, height: u16) -> Vec<String> {
+pub(super) fn screen_sized(state: &ConfigState, width: u16, height: u16) -> Vec<String> {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| render::draw(frame, state)).unwrap();
     terminal
@@ -39,7 +39,7 @@ fn screen_sized(state: &ConfigState, width: u16, height: u16) -> Vec<String> {
         .collect()
 }
 
-fn contains(rows: &[String], needle: &str) -> bool {
+pub(super) fn contains(rows: &[String], needle: &str) -> bool {
     rows.iter().any(|row| row.contains(needle))
 }
 

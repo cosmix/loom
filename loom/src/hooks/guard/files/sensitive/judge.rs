@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use super::names::{self, Dialect};
 use crate::fs::lexical::normalize_lexically;
-use crate::fs::sensitive::{is_sensitive_name, is_system_target, SensitiveFiles};
+use crate::fs::sensitive::{is_plain_word, is_system_target, SensitiveFiles};
 use crate::parser::shell_lex::Word;
 
 /// What makes a word that names a sensitive file a refusal.
@@ -20,11 +20,19 @@ pub(super) enum Rule {
     Named,
 }
 
+/// Which part of the policy closes a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Closed {
+    BuiltIn,
+    /// The user listed it, under a built-in name or not.
+    Extra,
+}
+
 /// The policy, with what turns a word into a path.
 pub(super) struct Judge {
     load: fn() -> SensitiveFiles,
-    /// Loaded once a name matched: reading the user config on every tool call
-    /// would cost each of them a file read.
+    /// Loaded once a word is judged as a path, since only the user's lists tell
+    /// which names count. A call that opens nothing reads no config.
     policy: OnceCell<SensitiveFiles>,
     home: Option<String>,
     /// The project: a link leading out of it to a system file opens no secret.
@@ -46,31 +54,42 @@ impl Judge {
         self
     }
 
-    fn policy(&self) -> &SensitiveFiles {
+    pub(super) fn policy(&self) -> &SensitiveFiles {
         self.policy.get_or_init(self.load)
     }
 
-    /// Whether `path` is a sensitive file, by the walk's rule
-    /// (`crate::fs::sensitive`): a link to a sensitive name is judged by its
-    /// target, so that an allowed file stays readable by any name, and any
-    /// other path by its own. A directory is none: `.env` is also a common name
-    /// for a Python environment.
-    fn sensitive(&self, path: &Path) -> bool {
-        let target = path
-            .canonicalize()
-            .ok()
-            .or_else(|| dangling_target(path))
-            .filter(|target| target != path);
+    /// What closes the file `path`, by the walk's rule (`crate::fs::sensitive`):
+    /// a link to a sensitive file is judged by its target, so that an allowed
+    /// file stays readable by any name, and any other path by its own. A
+    /// directory is none: `.env` is also a common name for a Python environment.
+    fn sensitive(&self, path: &Path) -> Option<Closed> {
+        let policy = self.policy();
+        let target = target(path);
         let judged = match &target {
-            Some(target) if has_sensitive_name(target) => target,
+            Some(target) if policy.names(target) => target,
             _ => path,
         };
-        has_sensitive_name(judged)
+        let closed = policy.matches(judged)
             && !path.is_dir()
             && !target
                 .as_deref()
-                .is_some_and(|target| self.leaves_for_system(path, target))
-            && self.policy().matches(judged)
+                .is_some_and(|target| self.leaves_for_system(path, target));
+        closed.then(|| match policy.names_extra(judged) {
+            true => Closed::Extra,
+            false => Closed::BuiltIn,
+        })
+    }
+
+    /// Whether `path` is a directory whose files the user closed.
+    pub(super) fn closes_directory(&self, path: &Path) -> bool {
+        let policy = self.policy();
+        if !policy.has_extras() || !path.is_dir() {
+            return false;
+        }
+        match target(path).filter(|target| policy.names_dir(target)) {
+            Some(target) => policy.closes_dir(&target),
+            None => policy.closes_dir(path),
+        }
     }
 
     /// Whether `path` is a link out of the project to a system file.
@@ -84,20 +103,31 @@ impl Judge {
             && is_system_target(target)
     }
 
-    /// Whether the unresolvable `text` has a sensitive name.
+    /// Whether the unresolvable `text` names a sensitive file. An ordinary word
+    /// may be anything.
     fn sensitive_text(&self, text: &str) -> bool {
-        has_sensitive_name(Path::new(text)) && self.policy().matches(Path::new(text))
+        !is_plain_word(text) && self.policy().matches(Path::new(text))
     }
 
     /// Whether `path` is a sensitive file that exists, a dangling link included.
     pub(super) fn closes(&self, path: &Path) -> bool {
-        // Asked of every entry of a listing: only a sensitive name or a link
-        // is worth resolving.
-        fs::symlink_metadata(path).is_ok_and(|meta| meta.is_symlink() || has_sensitive_name(path))
-            && self.sensitive(path)
+        self.closed(path).is_some()
     }
 
-    /// The sensitive file `text` names from `dir`.
+    /// What closes the existing file `path`.
+    pub(super) fn closed(&self, path: &Path) -> Option<Closed> {
+        // Asked of every entry of a listing: only a sensitive name or a link is
+        // worth resolving. An extra entry may name a directory above, which a
+        // link anywhere in the path can reach.
+        let meta = fs::symlink_metadata(path).ok()?;
+        let policy = self.policy();
+        if !(meta.is_symlink() || policy.has_extras() || policy.names(path)) {
+            return None;
+        }
+        self.sensitive(path)
+    }
+
+    /// The sensitive file, or closed directory, `text` names from `dir`.
     pub(super) fn path(&self, dir: Option<&Path>, text: &str, rule: Rule) -> Option<String> {
         let text = self.expand_home(text);
         let forms = absolute_forms(dir, &text);
@@ -107,8 +137,10 @@ impl Judge {
         forms
             .into_iter()
             .find(|path| match rule {
-                Rule::Named => self.sensitive(path),
-                Rule::Exists | Rule::Known => self.closes(path),
+                Rule::Named => self.sensitive(path).is_some() || self.closes_directory(path),
+                Rule::Exists => self.closes(path) || self.closes_directory(path),
+                // Copying a new file into a closed directory reads none of it.
+                Rule::Known => self.closes(path),
             })
             .map(|path| path.display().to_string())
     }
@@ -173,11 +205,16 @@ impl Judge {
         reached.map(|path| path.display().to_string())
     }
 
+    /// Whether the glob `name` below `parent` is written for a sensitive file: it
+    /// spells an extra entry, or matches a built-in name.
     fn targets_closed(&self, parent: &str, name: &str, dialect: Dialect) -> bool {
-        names::targets(name, dialect).iter().any(|target| {
-            self.policy()
-                .matches(Path::new(&format!("{parent}{target}")))
-        })
+        let policy = self.policy();
+        let glob = format!("{parent}{name}");
+        let glob = Path::new(&glob);
+        (policy.names_extra(glob) && policy.matches(glob))
+            || names::targets(name, dialect)
+                .iter()
+                .any(|target| policy.matches(Path::new(&format!("{parent}{target}"))))
     }
 
     /// The first sensitive name in the search filter `globs`, a list separated
@@ -243,9 +280,12 @@ pub(super) fn absolute_forms(dir: Option<&Path>, text: &str) -> Vec<PathBuf> {
     folded.into_iter().chain([joined]).collect()
 }
 
-pub(super) fn has_sensitive_name(path: &Path) -> bool {
-    path.file_name()
-        .is_some_and(|name| is_sensitive_name(&name.to_string_lossy()))
+/// What `path` resolves to, when that is another path.
+fn target(path: &Path) -> Option<PathBuf> {
+    let resolved = path.canonicalize().ok();
+    resolved
+        .or_else(|| dangling_target(path))
+        .filter(|target| target != path)
 }
 
 /// Where a link that does not resolve points: a write through it creates that file.
